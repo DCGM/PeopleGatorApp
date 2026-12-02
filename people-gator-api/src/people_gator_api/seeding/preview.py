@@ -1039,6 +1039,12 @@ async def seed_preview(database: Database, filesystem: Filesystem) -> SeedResult
                 f"/pages/{next(item.page_id for item in PAGES if item.key == 'page-strip-1')}"
                 + "?" + urlencode({"selectedPerson": manifest.entities["strip-person"], "gallery_person_only": "on"})
             ),
+            # #211: every strip page but the empty page 6 has a face or mention.
+            "page-strip-annotated": (
+                f"/libraries/preview-page-strip/documents/{next(item.document_id for item in DOCUMENTS if item.key == 'page-strip')}"
+                f"/pages/{next(item.page_id for item in PAGES if item.key == 'page-strip-1')}"
+                + "?" + urlencode({"gallery_annotated": "on"})
+            ),
             # #140: expanded entry points reuse the stable, media-backed #131
             # document and its face-or-mention membership beyond the first batch.
             "document-page-browser": (

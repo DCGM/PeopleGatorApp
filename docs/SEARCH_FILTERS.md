@@ -561,11 +561,18 @@ selector or active-filter tags. While enabled, the toggle follows changes to the
 selected person. Turn it off to restore all pages. Without a selected person it
 is disabled.
 
-The header stays on one line: document name, current/total page position,
-face and mention verification progress, then the person-only toggle and Sort.
+**With annotations** keeps pages with at least one face or text mention in any
+state, unassigned included (`filter.min_annotations_total_count=1`,
+URL `gallery_annotated=on`). It combines with the person and not-verified
+filters and survives strip navigation, previous/next, reload and history.
+
+The header shows document name, current/total page position, face and mention
+verification progress, then the filters and Sort. From 58rem of header width
+the filters are inline toggles; below that they collapse into one **Filters**
+menu listing every option, with the active count on its button. Each option
+has the same icon in both presentations.
 The name opens the document, and the position the current page, in the digital
-library in a new tab. It scrolls horizontally in narrow panes
-instead of wrapping or adding mobile filter rows. The position uses the stored
+library in a new tab. The position uses the stored
 page number and complete registered-page count, even while filtering.
 
 The filter stays within the current library/document and runs before pagination

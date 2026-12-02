@@ -40,6 +40,7 @@ function mountGallery(
   batchSize = 2,
   personId = ref(''),
   selectedPersonId = personId,
+  annotatedOnly = ref(false),
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const current = ref(currentPageId)
@@ -55,6 +56,8 @@ function mountGallery(
           undefined,
           personId,
           selectedPersonId,
+          false,
+          annotatedOnly,
         )
         return () => h('div')
       },
@@ -185,6 +188,25 @@ describe('document page gallery', () => {
     expect(
       mocks.listPages.mock.calls[mocks.listPages.mock.calls.length - 1]![0].query[
         'filter.entity_id'
+      ],
+    ).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('keeps only annotated pages on the server without draining batches', async () => {
+    respond({ first: { items: [page(2)], cursor: 'next' } })
+    const annotated = ref(true)
+    const { wrapper } = mountGallery(page(99).page_id, 2, ref(''), ref(''), annotated)
+    await flushPromises()
+    // The excluded current page is not searched for across further batches.
+    expect(mocks.listPages).toHaveBeenCalledTimes(1)
+    expect(mocks.listPages.mock.calls[0]![0].query['filter.min_annotations_total_count']).toBe(1)
+    respond({ first: { items: [page(1), page(2)], cursor: null } })
+    annotated.value = false
+    await flushPromises()
+    expect(
+      mocks.listPages.mock.calls[mocks.listPages.mock.calls.length - 1]![0].query[
+        'filter.min_annotations_total_count'
       ],
     ).toBeUndefined()
     wrapper.unmount()
