@@ -157,13 +157,23 @@ screen's filter semantics.
   items or equal-width columns. Cap them at the available parent width to avoid
   overflow. Use no external labels on panel selectors: every selector identifies
   its filter inside the control, including dates, and retains an accessible name.
-- Below 640px, keep search available beside a sliders icon button. Filters are
-  collapsed by default and expand below that row across the full panel width.
-  Use the standard shadcn-vue `Collapsible`; the toggle needs an accessible name,
-  `aria-expanded`, and keyboard operation. Collapsing preserves search and all
-  selected values.
+- When filters do not fit, collapse them behind one sliders icon button and keep
+  search available beside it. Use the pattern the screen already has:
+  - List screens (Documents, People): the filter sidebar becomes a `Sheet`
+    drawer below 1024px.
+  - Shared `SearchFilterPanel` panels: below 640px a `Collapsible` expands the
+    filters below the search row across the full panel width.
+  - Compact headers with a few on/off filters, such as the page strip: inline
+    `Toggle`s when the header is wide enough for one line, otherwise a
+    `DropdownMenu` of checkbox items. Switch on the header's own width with a
+    container query, not the viewport, and show the active count on the button.
+
+  The button needs an accessible name, an expanded state and keyboard operation.
+  Collapsing preserves search and all selected values.
+- Give each on/off filter option an icon, the same one inline and in the menu.
 - Use standard shadcn-vue setting controls: Input/InputGroup, Select,
-  Popover/Command or Combobox for multi-select, Calendar, Button and Collapsible.
+  Popover/Command or Combobox for multi-select, Calendar, Button, Toggle,
+  DropdownMenu, Sheet and Collapsible.
   Use standard variants and sizes; panel combobox triggers share the default
   control height. Use comboboxes for assignment and unassigned-face choices too.
   Show the result count as the last element in the search InputGroup, after the
