@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent } from 'vue'
+import { defineComponent, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -250,6 +250,8 @@ describe('DocumentPageGallery', () => {
     expect(wrapper.findAll('button').map((button) => button.text())).toEqual([
       'Person only',
       'Not verified only',
+      'With annotations',
+      'Filters',
       '',
       'Retry pages',
     ])
@@ -374,4 +376,52 @@ describe('DocumentPageGallery', () => {
       wrapper.unmount()
     },
   )
+
+  it('filters pages with annotations and counts active filters on the narrow menu', async () => {
+    const { wrapper } = await mountGallery({ documentPageCount: null, totalCount: 1 })
+    expect(wrapper.text()).toContain('This document has one registered page.')
+    const menu = wrapper.get('[data-slot=page-filters-menu]')
+    expect(menu.attributes('aria-label')).toBe('Filters')
+    // Container queries pick one presentation: inline when wide, the menu otherwise.
+    expect(menu.classes()).toContain('@3xl:hidden')
+    const inline = wrapper.get('[data-slot=page-filters-inline]')
+    expect(inline.classes()).toEqual(expect.arrayContaining(['hidden', '@3xl:contents']))
+    const toggle = inline.findAll('button').find((button) => button.text() === 'With annotations')!
+    expect(toggle.attributes('aria-pressed')).toBe('false')
+    await toggle.trigger('click')
+    expect(wrapper.emitted('update:annotatedOnly')).toEqual([[true]])
+    await wrapper.setProps({ annotatedOnly: true, notVerifiedOnly: true, personOnly: true })
+    // Person-only without a selected person narrows nothing, so it is not counted.
+    expect(menu.attributes('aria-label')).toBe('Filters, 2 active')
+    expect(menu.text()).toBe('Filters 2')
+    // A filtered total says nothing about the size of the document.
+    expect(wrapper.text()).not.toContain('This document has one registered page.')
+    wrapper.unmount()
+  })
+
+  it('offers every filter in the menu and keeps it open while choosing', async () => {
+    const { wrapper } = await mountGallery({
+      selectedPersonId: 'nora',
+      selectedPersonName: 'Nora Page',
+      notVerifiedOnly: true,
+    })
+    const trigger = wrapper.get('[data-slot=page-filters-menu]')
+    await trigger.trigger('keydown', { key: 'Enter' })
+    await nextTick()
+    const items = [...document.querySelectorAll<HTMLElement>('[role=menuitemcheckbox]')]
+    expect(
+      items.map((item) => [item.textContent?.trim(), item.getAttribute('aria-checked')]),
+    ).toEqual([
+      ['Nora Page only', 'false'],
+      ['Not verified only', 'true'],
+      ['With annotations', 'false'],
+    ])
+    items[2]!.click()
+    items[0]!.click()
+    await nextTick()
+    expect(wrapper.emitted('update:annotatedOnly')).toEqual([[true]])
+    expect(wrapper.emitted('update:personOnly')).toEqual([[true]])
+    expect(document.querySelector('[role=menu]')).not.toBeNull()
+    wrapper.unmount()
+  })
 })

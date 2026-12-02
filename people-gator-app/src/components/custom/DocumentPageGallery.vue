@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { ExternalLink, ImageOff, Maximize2, Minimize2, ScanFace, TextQuote } from '@lucide/vue'
+import {
+  ExternalLink,
+  ImageOff,
+  Maximize2,
+  Minimize2,
+  ScanFace,
+  SlidersHorizontal,
+  TextQuote,
+} from '@lucide/vue'
 import { useAutomaticPagination } from '@/composables/automatic-pagination'
 import { computed, nextTick, ref, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
@@ -7,7 +15,14 @@ import type { RouteLocationRaw } from 'vue-router'
 import LoadableImage from '@/components/custom/LoadableImage.vue'
 import { Toggle } from '@/components/ui/toggle'
 import PagePosition from './PagePosition.vue'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { PageGalleryItem } from '@/viewmodels/document-page-gallery'
 import type { EntityLinkStats, PageSortField } from '@/client'
@@ -43,6 +58,8 @@ const props = defineProps<{
 const expanded = defineModel<boolean>('expanded', { default: false })
 const personOnly = defineModel<boolean>('personOnly', { default: false })
 const notVerifiedOnly = defineModel<boolean>('notVerifiedOnly', { default: false })
+/** Only pages with at least one face or text mention. */
+const annotatedOnly = defineModel<boolean>('annotatedOnly', { default: false })
 const sort = defineModel<SortState<PageSortField>>('sort')
 
 const emit = defineEmits<{
@@ -59,6 +76,17 @@ const LINK_KINDS = [
 const list = ref<HTMLElement | null>(null)
 const sentinel = ref<HTMLElement | null>(null)
 const anyVerified = computed(() => props.items.some((item) => item.verified))
+
+const personLabel = computed(() =>
+  props.selectedPersonId ? `${props.selectedPersonName || 'Selected person'} only` : 'Person only',
+)
+const personHint = computed(() =>
+  props.selectedPersonId ? personLabel.value : 'Select a person in the right panel to filter pages',
+)
+const personActive = computed(() => personOnly.value && Boolean(props.selectedPersonId))
+const activeFilterCount = computed(
+  () => [personActive.value, notVerifiedOnly.value, annotatedOnly.value].filter(Boolean).length,
+)
 
 watch(
   [list, expanded],
@@ -135,7 +163,7 @@ useAutomaticPagination({
     @keydown.stop
   >
     <div class="px-3 pt-2 sm:px-5" :class="expanded && 'flex min-h-0 flex-1 flex-col'">
-      <div class="flex shrink-0 items-start gap-2">
+      <div class="@container flex shrink-0 items-start gap-2">
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 pb-1">
           <!-- One icon size for links, rings and glyphs, matched to the 12px text. -->
           <div class="flex min-h-7 min-w-0 flex-[1_1_12rem] items-center gap-2 [&_svg]:size-3.5">
@@ -171,7 +199,7 @@ useAutomaticPagination({
             <PagePosition
               class="shrink-0"
               :number="pageNumber"
-              :total="documentPageCount ?? (personOnly || notVerifiedOnly ? undefined : totalCount)"
+              :total="documentPageCount ?? (activeFilterCount ? undefined : totalCount)"
               :url="pageUrl"
             />
             <template v-if="linkStats">
@@ -190,30 +218,67 @@ useAutomaticPagination({
             </template>
           </div>
           <div class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            <Toggle
-              :model-value="personOnly && Boolean(selectedPersonId)"
-              variant="outline"
-              size="sm"
-              class="min-w-0 max-w-28 sm:max-w-36"
-              :disabled="!selectedPersonId"
-              :aria-label="
-                selectedPersonId
-                  ? `${selectedPersonName || 'Selected person'} only`
-                  : 'Select a person in the right panel to filter pages'
-              "
-              :title="
-                selectedPersonId
-                  ? `${selectedPersonName || 'Selected person'} only`
-                  : 'Select a person in the right panel to filter pages'
-              "
-              @update:model-value="personOnly = $event"
-              ><span class="truncate">{{
-                selectedPersonId ? `${selectedPersonName || 'Selected person'} only` : 'Person only'
-              }}</span></Toggle
-            >
-            <Toggle v-model="notVerifiedOnly" variant="outline" size="sm">
-              Not verified only
-            </Toggle>
+            <!-- Wide header: filters inline. Narrow header: one menu holds them. -->
+            <div class="hidden @3xl:contents" data-slot="page-filters-inline">
+              <Toggle
+                :model-value="personActive"
+                variant="outline"
+                size="sm"
+                class="min-w-0 max-w-36"
+                :disabled="!selectedPersonId"
+                :aria-label="personHint"
+                :title="personHint"
+                @update:model-value="personOnly = $event"
+                ><span class="truncate">{{ personLabel }}</span></Toggle
+              >
+              <Toggle v-model="notVerifiedOnly" variant="outline" size="sm">
+                Not verified only
+              </Toggle>
+              <Toggle
+                v-model="annotatedOnly"
+                variant="outline"
+                size="sm"
+                title="Pages with a face or text mention"
+              >
+                With annotations
+              </Toggle>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger as-child>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="@3xl:hidden"
+                  :aria-label="
+                    activeFilterCount ? `Filters, ${activeFilterCount} active` : 'Filters'
+                  "
+                  data-slot="page-filters-menu"
+                >
+                  <SlidersHorizontal aria-hidden="true" />
+                  Filters
+                  <Badge v-if="activeFilterCount" variant="secondary">{{
+                    activeFilterCount
+                  }}</Badge>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" class="max-w-64">
+                <DropdownMenuCheckboxItem
+                  :model-value="personActive"
+                  :disabled="!selectedPersonId"
+                  :title="personHint"
+                  @update:model-value="personOnly = $event"
+                  @select.prevent
+                  ><span class="truncate">{{ personLabel }}</span></DropdownMenuCheckboxItem
+                >
+                <DropdownMenuCheckboxItem v-model="notVerifiedOnly" @select.prevent>
+                  Not verified only
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem v-model="annotatedOnly" @select.prevent>
+                  With annotations
+                </DropdownMenuCheckboxItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <div v-if="sort && sortOptions" class="min-w-0 max-w-full sm:max-w-44">
               <SortControl
                 v-model="sort"
@@ -248,10 +313,7 @@ useAutomaticPagination({
         v-else-if="
           !props.loading &&
           (documentPageCount === 1 ||
-            (documentPageCount == null &&
-              !personOnly &&
-              !notVerifiedOnly &&
-              props.totalCount === 1))
+            (documentPageCount == null && !activeFilterCount && props.totalCount === 1))
         "
         class="sr-only"
         role="status"

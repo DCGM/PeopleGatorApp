@@ -31,14 +31,20 @@ export function useGalleryPerson(selectedPersonId: MaybeRefOrGetter<string | nul
 }
 
 export const GALLERY_NOT_VERIFIED_KEY = 'gallery_not_verified'
+export const GALLERY_ANNOTATED_KEY = 'gallery_annotated'
 
-/** The strip's "Not verified" setting (#149), kept in the URL like the person scope. */
-export function useGalleryNotVerified() {
+/** An on/off strip setting kept in the URL like the person scope. */
+function useGalleryFlag(key: string) {
   const route = useRoute()
   const patch = useRouteQueryPatch()
   return computed({
-    get: () => route.query[GALLERY_NOT_VERIFIED_KEY] === 'on',
-    set: (value: boolean) =>
-      patch({ [GALLERY_NOT_VERIFIED_KEY]: value ? 'on' : undefined }, 'push'),
+    get: () => route.query[key] === 'on',
+    set: (value: boolean) => patch({ [key]: value ? 'on' : undefined }, 'push'),
   })
 }
+
+/** The strip's "Not verified" setting (#149). */
+export const useGalleryNotVerified = () => useGalleryFlag(GALLERY_NOT_VERIFIED_KEY)
+
+/** The strip's "With annotations" setting (#211): pages with a face or mention. */
+export const useGalleryAnnotated = () => useGalleryFlag(GALLERY_ANNOTATED_KEY)
