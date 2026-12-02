@@ -1536,6 +1536,10 @@ Enable **Nora Page only**, or open `page-strip-person`, for 15 matching pages
 across two batches. Turn it off to restore all 18 pages. The current scan stays
 open when excluded by the filter. The compact strip shows no annotation counts.
 
+Enable **With annotations**, or open `page-strip-annotated`, for the 17 pages
+with a face or text mention; only the empty page 6 is hidden. In a narrow
+header the three filters sit in one **Filters** menu showing the active count.
+
 Open `page-strip-current-assigned` (page 2) to compare the current page's double
 orange border with the single outer border on Nora's other pages. Page 3 matches
 through a linked mention alone. The same document UUID in
