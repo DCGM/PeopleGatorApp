@@ -383,9 +383,9 @@ describe('DocumentPageGallery', () => {
     const menu = wrapper.get('[data-slot=page-filters-menu]')
     expect(menu.attributes('aria-label')).toBe('Filters')
     // Container queries pick one presentation: inline when wide, the menu otherwise.
-    expect(menu.classes()).toContain('@[54rem]:hidden')
+    expect(menu.classes()).toContain('@[58rem]:hidden')
     const inline = wrapper.get('[data-slot=page-filters-inline]')
-    expect(inline.classes()).toEqual(expect.arrayContaining(['hidden', '@[54rem]:contents']))
+    expect(inline.classes()).toEqual(expect.arrayContaining(['hidden', '@[58rem]:contents']))
     const toggle = inline.findAll('button').find((button) => button.text() === 'With annotations')!
     expect(toggle.attributes('aria-pressed')).toBe('false')
     await toggle.trigger('click')
@@ -422,6 +422,11 @@ describe('DocumentPageGallery', () => {
     expect(wrapper.emitted('update:annotatedOnly')).toEqual([[true]])
     expect(wrapper.emitted('update:personOnly')).toEqual([[true]])
     expect(document.querySelector('[role=menu]')).not.toBeNull()
+    // Each option carries its icon in the menu and inline, hidden from the name.
+    const inline = wrapper.get('[data-slot=page-filters-inline]').findAll('button')
+    expect(inline).toHaveLength(3)
+    for (const option of [...items, ...inline.map((button) => button.element)])
+      expect(option.querySelectorAll('svg[aria-hidden=true]').length).toBeGreaterThan(0)
     wrapper.unmount()
   })
 })

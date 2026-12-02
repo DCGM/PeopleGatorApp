@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import {
+  CircleDashed,
   ExternalLink,
+  Highlighter,
   ImageOff,
   Maximize2,
   Minimize2,
   ScanFace,
   SlidersHorizontal,
   TextQuote,
+  User,
 } from '@lucide/vue'
 import { useAutomaticPagination } from '@/composables/automatic-pagination'
 import { computed, nextTick, ref, watch } from 'vue'
@@ -219,7 +222,7 @@ useAutomaticPagination({
           </div>
           <div class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <!-- Wide header: filters inline. Narrow header: one menu holds them. -->
-            <div class="hidden @[54rem]:contents" data-slot="page-filters-inline">
+            <div class="hidden @[58rem]:contents" data-slot="page-filters-inline">
               <Toggle
                 :model-value="personActive"
                 variant="outline"
@@ -229,9 +232,10 @@ useAutomaticPagination({
                 :aria-label="personHint"
                 :title="personHint"
                 @update:model-value="personOnly = $event"
-                ><span class="truncate">{{ personLabel }}</span></Toggle
+                ><User aria-hidden="true" /><span class="truncate">{{ personLabel }}</span></Toggle
               >
               <Toggle v-model="notVerifiedOnly" variant="outline" size="sm">
+                <CircleDashed aria-hidden="true" />
                 Not verified only
               </Toggle>
               <Toggle
@@ -240,6 +244,7 @@ useAutomaticPagination({
                 size="sm"
                 title="Pages with a face or text mention"
               >
+                <Highlighter aria-hidden="true" />
                 With annotations
               </Toggle>
             </div>
@@ -249,7 +254,7 @@ useAutomaticPagination({
                   type="button"
                   variant="outline"
                   size="sm"
-                  class="@[54rem]:hidden"
+                  class="@[58rem]:hidden"
                   :aria-label="
                     activeFilterCount ? `Filters, ${activeFilterCount} active` : 'Filters'
                   "
@@ -269,12 +274,16 @@ useAutomaticPagination({
                   :aria-label="personHint"
                   @update:model-value="personOnly = $event"
                   @select.prevent
-                  ><span class="truncate">{{ personLabel }}</span></DropdownMenuCheckboxItem
+                  ><User aria-hidden="true" /><span class="truncate">{{
+                    personLabel
+                  }}</span></DropdownMenuCheckboxItem
                 >
                 <DropdownMenuCheckboxItem v-model="notVerifiedOnly" @select.prevent>
+                  <CircleDashed aria-hidden="true" />
                   Not verified only
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuCheckboxItem v-model="annotatedOnly" @select.prevent>
+                  <Highlighter aria-hidden="true" />
                   With annotations
                 </DropdownMenuCheckboxItem>
               </DropdownMenuContent>

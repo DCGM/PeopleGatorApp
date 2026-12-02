@@ -567,9 +567,10 @@ URL `gallery_annotated=on`). It combines with the person and not-verified
 filters and survives strip navigation, previous/next, reload and history.
 
 The header shows document name, current/total page position, face and mention
-verification progress, then the filters and Sort. From 54rem of header width
+verification progress, then the filters and Sort. From 58rem of header width
 the filters are inline toggles; below that they collapse into one **Filters**
-menu listing every option, with the active count on its button.
+menu listing every option, with the active count on its button. Each option
+has the same icon in both presentations.
 The name opens the document, and the position the current page, in the digital
 library in a new tab. The position uses the stored
 page number and complete registered-page count, even while filtering.
