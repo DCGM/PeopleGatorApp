@@ -383,9 +383,9 @@ describe('DocumentPageGallery', () => {
     const menu = wrapper.get('[data-slot=page-filters-menu]')
     expect(menu.attributes('aria-label')).toBe('Filters')
     // Container queries pick one presentation: inline when wide, the menu otherwise.
-    expect(menu.classes()).toContain('@3xl:hidden')
+    expect(menu.classes()).toContain('@[54rem]:hidden')
     const inline = wrapper.get('[data-slot=page-filters-inline]')
-    expect(inline.classes()).toEqual(expect.arrayContaining(['hidden', '@3xl:contents']))
+    expect(inline.classes()).toEqual(expect.arrayContaining(['hidden', '@[54rem]:contents']))
     const toggle = inline.findAll('button').find((button) => button.text() === 'With annotations')!
     expect(toggle.attributes('aria-pressed')).toBe('false')
     await toggle.trigger('click')

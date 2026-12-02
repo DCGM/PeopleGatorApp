@@ -219,7 +219,7 @@ useAutomaticPagination({
           </div>
           <div class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <!-- Wide header: filters inline. Narrow header: one menu holds them. -->
-            <div class="hidden @3xl:contents" data-slot="page-filters-inline">
+            <div class="hidden @[54rem]:contents" data-slot="page-filters-inline">
               <Toggle
                 :model-value="personActive"
                 variant="outline"
@@ -249,7 +249,7 @@ useAutomaticPagination({
                   type="button"
                   variant="outline"
                   size="sm"
-                  class="@3xl:hidden"
+                  class="@[54rem]:hidden"
                   :aria-label="
                     activeFilterCount ? `Filters, ${activeFilterCount} active` : 'Filters'
                   "
