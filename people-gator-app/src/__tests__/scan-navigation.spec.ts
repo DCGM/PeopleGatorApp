@@ -15,13 +15,21 @@ describe('retired Scans entry links', () => {
         document: 'source',
         selectedPerson: 'ada',
         gallery_person_only: '1',
+        gallery_not_verified: 'on',
+        gallery_annotated: 'on',
         q: 'name',
         link_state: 'manual',
       }),
     ).toEqual({
       name: 'document-source',
       params: { documentSourceId: 'source' },
-      query: { selectedPerson: 'ada', gallery_person_only: '1', pages_view: 'expanded' },
+      query: {
+        selectedPerson: 'ada',
+        gallery_person_only: '1',
+        gallery_not_verified: 'on',
+        gallery_annotated: 'on',
+        pages_view: 'expanded',
+      },
     })
     expect(legacyScanLocation({ library: 'lib', archive_document: 'archive' })).toEqual({
       name: 'document-pages',

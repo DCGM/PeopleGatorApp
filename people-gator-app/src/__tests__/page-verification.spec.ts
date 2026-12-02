@@ -65,6 +65,7 @@ async function mountControls(current: PageResponse) {
     query: {
       panel: 'info',
       gallery_not_verified: 'on',
+      gallery_annotated: 'on',
       person: 'face',
       line: 'l1',
       pages_view: 'expanded',
@@ -130,10 +131,10 @@ describe('page verification (#149)', () => {
       payload: { verification_state: 'verified' },
     })
     expect(wrapper.get('a[aria-label="Previous page"]').attributes('href')).toBe(
-      '/libraries/lib/documents/doc/pages/a?panel=info&face_scope=document&page_link_state=manual&lines=annotated&gallery_not_verified=on&pages_view=expanded',
+      '/libraries/lib/documents/doc/pages/a?panel=info&face_scope=document&page_link_state=manual&lines=annotated&gallery_not_verified=on&gallery_annotated=on&pages_view=expanded',
     )
     expect(wrapper.get('a[aria-label="Next page"]').attributes('href')).toBe(
-      '/libraries/lib/documents/doc/pages/c?panel=info&face_scope=document&page_link_state=manual&lines=annotated&gallery_not_verified=on&pages_view=expanded',
+      '/libraries/lib/documents/doc/pages/c?panel=info&face_scope=document&page_link_state=manual&lines=annotated&gallery_not_verified=on&gallery_annotated=on&pages_view=expanded',
     )
     wrapper.unmount()
   })

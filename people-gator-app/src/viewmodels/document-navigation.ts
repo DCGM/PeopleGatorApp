@@ -1,11 +1,23 @@
 import type { LocationQuery, LocationQueryRaw, RouteLocationRaw } from 'vue-router'
 import type { DocumentResponse, PageResponse } from '@/client'
 import { fetchDocuments, fetchPages } from '@/query/media'
+import {
+  GALLERY_ANNOTATED_KEY,
+  GALLERY_NOT_VERIFIED_KEY,
+  GALLERY_PERSON_KEY,
+} from '@/viewmodels/gallery-person'
 import { GALLERY_VIEW_KEY } from '@/viewmodels/gallery-view'
 
 /** Forward only the context supported by document-page browsing, never scan filters. */
 export function documentBrowseQuery(query: LocationQuery): LocationQueryRaw {
-  const keys = ['selectedPerson', 'gallery_person_only', 'gallery_sort', 'gallery_dir']
+  const keys = [
+    'selectedPerson',
+    GALLERY_PERSON_KEY,
+    GALLERY_NOT_VERIFIED_KEY,
+    GALLERY_ANNOTATED_KEY,
+    'gallery_sort',
+    'gallery_dir',
+  ]
   return {
     ...Object.fromEntries(
       keys.flatMap((key) => (typeof query[key] === 'string' ? [[key, query[key]]] : [])),

@@ -266,7 +266,7 @@ useAutomaticPagination({
                 <DropdownMenuCheckboxItem
                   :model-value="personActive"
                   :disabled="!selectedPersonId"
-                  :title="personHint"
+                  :aria-label="personHint"
                   @update:model-value="personOnly = $event"
                   @select.prevent
                   ><span class="truncate">{{ personLabel }}</span></DropdownMenuCheckboxItem
