@@ -145,7 +145,30 @@ const countLabel = computed(() =>
     : `${props.totalCount} ${props.totalCount === 1 ? 'result' : 'results'}`,
 )
 const group = ref<HTMLElement | null>(null)
+const context = ref<HTMLElement | null>(null)
 const results = ref<HTMLElement | null>(null)
+
+// Removing a tag removes its focused button. Focus moves to the tag that takes
+// its place, else the one before it, else to the add button.
+let focusAfterRemoval: number | null = null
+function removeAttachment(index: number, remove: () => void) {
+  focusAfterRemoval = index
+  remove()
+}
+watch(
+  attachmentCount,
+  (count, previous) => {
+    const index = focusAfterRemoval
+    focusAfterRemoval = null
+    if (index === null || count >= previous) return
+    const buttons = context.value?.querySelectorAll<HTMLElement>('[data-search-attachment] button')
+    const next = buttons?.[Math.min(index, count - 1)]
+    ;(
+      next ?? context.value?.querySelector<HTMLElement>('[aria-label="Add search context"]')
+    )?.focus()
+  },
+  { flush: 'post' },
+)
 const resetKey = computed(
   () =>
     `${scope.value}:${order.value}:${text.value}:${props.searchFaceId}:${JSON.stringify(props.searchTexts ?? [])}`,
@@ -207,9 +230,10 @@ defineExpose({ focus: () => group.value?.querySelector('input')?.focus() })
           </InputGroupButton>
         </InputGroupAddon>
       </InputGroup>
-      <!-- Always present at a fixed height, so attaching context never shifts results. -->
+      <!-- Always present with the add button, so the first attachment never shifts results. -->
       <div
-        class="flex h-8 min-w-0 flex-row flex-nowrap items-center gap-2 overflow-x-auto"
+        ref="context"
+        class="flex min-h-8 min-w-0 flex-row flex-wrap items-center gap-2"
         role="group"
         aria-label="Search context"
       >
@@ -240,13 +264,13 @@ defineExpose({ focus: () => group.value?.querySelector('input')?.focus() })
         <SearchFaceAttachment
           v-if="searchFaceId"
           :face-id="searchFaceId"
-          @remove="emit('removeFace')"
+          @remove="removeAttachment(0, () => emit('removeFace'))"
         />
         <SearchTextAttachment
-          v-for="item in searchTexts"
+          v-for="(item, index) in searchTexts"
           :key="item"
           :text="item"
-          @remove="emit('removeText', item)"
+          @remove="removeAttachment(index + (searchFaceId ? 1 : 0), () => emit('removeText', item))"
         />
         <Button
           v-if="attachmentCount > 1"
@@ -254,7 +278,7 @@ defineExpose({ focus: () => group.value?.querySelector('input')?.focus() })
           variant="ghost"
           size="xs"
           class="shrink-0"
-          @click="emit('clearAttachments')"
+          @click="removeAttachment(-1, () => emit('clearAttachments'))"
         >
           Remove all
         </Button>

@@ -238,12 +238,41 @@ describe('People panel (#103)', () => {
     wrapper.unmount()
   })
 
-  it('keeps an empty, fixed-height attachment row without context', () => {
+  it('keeps the attachment row without context, and wraps its tags (#205)', () => {
     const wrapper = panel()
     const context = wrapper.get('[aria-label="Search context"]')
-    expect(context.classes()).toContain('h-8')
+    expect(context.classes()).toEqual(expect.arrayContaining(['min-h-8', 'flex-wrap']))
+    expect(context.classes()).not.toContain('overflow-x-auto')
     expect(context.find('[data-search-face]').exists()).toBe(false)
     expect(context.find('[aria-label="Add search context"]').exists()).toBe(true)
+  })
+
+  it('shows attachments as outline tags and keeps focus in the row on removal (#205)', async () => {
+    const wrapper = panel({ searchFaceId: 'face-a', searchTexts: ['Ada', 'Lina'], scored: true })
+    document.body.append(wrapper.element)
+    const context = wrapper.get('[aria-label="Search context"]')
+    const tags = context.findAll('[data-search-attachment]')
+    expect(tags.map((tag) => tag.element.tagName)).toEqual(['SMALL', 'SMALL', 'SMALL'])
+    expect(tags.map((tag) => tag.attributes('data-slot'))).toEqual(['badge', 'badge', 'badge'])
+    const remove = context.get('[aria-label="Remove mention text Ada"]')
+    expect(remove.classes()).toContain('rounded-full')
+    ;(remove.element as HTMLElement).focus()
+    await remove.trigger('click')
+    expect(wrapper.emitted('removeText')).toEqual([['Ada']])
+    // The parent drops the text; the tag that takes its place gets focus.
+    await wrapper.setProps({ searchTexts: ['Lina'] })
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove mention text Lina')
+    // Removing the last tag falls back to the tag before it.
+    await context.get('[aria-label="Remove mention text Lina"]').trigger('click')
+    await wrapper.setProps({ searchTexts: [] })
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove search face')
+    // Remove all leaves only the add button.
+    await wrapper.setProps({ searchTexts: ['Ada'] })
+    const all = context.findAll('button').find((button) => button.text() === 'Remove all')!
+    await all.trigger('click')
+    await wrapper.setProps({ searchFaceId: null, searchTexts: [] })
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Add search context')
+    wrapper.unmount()
   })
 
   it('reveals a newly previewed person once, not again as more results load', async () => {
