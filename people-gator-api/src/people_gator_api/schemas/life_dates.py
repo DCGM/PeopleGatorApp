@@ -30,7 +30,7 @@ MIN_STORED_PRECISION = 0
 
 LIFE_DATE_FIELDS = ("birth_date", "death_date")
 PRECISION_SUFFIX = "_precision"
-LIFE_DATE_PATTERN = r"^\d{4}(-\d{2}(-\d{2})?)?$"
+LIFE_DATE_PATTERN = r"^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$"
 LIFE_DATE_FORMAT_MESSAGE = "dates must be YYYY, YYYY-MM or YYYY-MM-DD"
 PERSON_DATES_MESSAGE = "death_date must not be earlier than birth_date"
 
@@ -98,6 +98,9 @@ def normalize_life_dates(data: MutableMapping[str, object]) -> None:
                 raise ValueError(f"{key} requires {name}")
             if value is None:
                 data[key] = None
+            else:
+                # A null precision without its date changes nothing, like omitting it.
+                data.pop(key, None)
             continue
         start, derived = parse_life_date(value)
         if precision is None:

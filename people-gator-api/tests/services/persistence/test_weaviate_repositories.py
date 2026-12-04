@@ -188,8 +188,40 @@ async def test_person_fields_round_trip_and_validate_stored_dates() -> None:
     await repository.put_person(stored.uuid, PersonCreateRequest(name="Ada", first_name="Ada"), actor)
     assert sent[0]["first_name"] == "Ada" and sent[0]["surname"] is None and sent[0]["birth_date"] is None
     assert sent[0]["birth_date_precision"] is None and sent[0]["death_date_precision"] is None
+    # A null precision without its date sends nothing (#213).
+    sent.clear()
+    await repository.patch_person(stored.uuid, PersonPatchRequest(birth_date_precision=None), actor)
+    assert "birth_date_precision" not in (sent[0] if sent else {})
     with pytest.raises(NotImplementedError, match="date filters require PostgreSQL"):
         await repository.list_people(PersonListRequest(limit=1, filter_={"birth_date_from": "1890-01-01"}))
+
+
+@pytest.mark.asyncio
+async def test_person_merge_validates_and_writes_date_precisions() -> None:
+    """#213: a merge checks a death period against the stored birth before moving evidence."""
+    from people_gator_api.persistence.contracts import InvalidPersonFieldsError
+    from people_gator_api.schemas.entities import PersonMergeBatchRequest
+    collection = _collection()
+    collection.data.delete_by_id = AsyncMock()
+    stored = _stored(
+        {"name": "Ada", "entity_type": "person", "birth_date": "1890-05-03", "birth_date_precision": 11},
+        user=uuid.uuid4(),
+    )
+    collection.query.fetch_object_by_id.return_value = stored
+    sent: list[dict] = []
+    collection.data.update.side_effect = lambda **kwargs: sent.append(dict(kwargs["properties"]))
+    repository = WeaviateEntityRepository(_client(collection))
+    actor = GenericActor(user_id=uuid.uuid4())
+    target, source = uuid.uuid4(), uuid.uuid4()
+    with pytest.raises(InvalidPersonFieldsError):
+        await repository.merge_people(target, PersonMergeBatchRequest(
+            source_entity_ids=[source], death_date="1890-04"), context=actor)
+    assert sent == [] and collection.query.fetch_objects.await_count == 0
+    await repository.merge_people(target, PersonMergeBatchRequest(
+        source_entity_ids=[source], death_date="1890", birth_date_precision=None), context=actor)
+    written = {key: value for item in sent for key, value in item.items()}
+    assert (written["death_date"], written["death_date_precision"]) == ("1890-01-01", 9)
+    assert "birth_date_precision" not in written
 
 
 @pytest.mark.asyncio

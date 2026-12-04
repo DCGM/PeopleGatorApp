@@ -157,6 +157,9 @@ def test_patch_distinguishes_omitted_and_null_and_404s_non_people() -> None:
     response = _client(patch_person=patch).patch(f"/api/v1/people/{uuid.uuid4()}", json={"death_date": None})
     assert response.status_code == 200
     assert patch.await_args.args[1].person_values() == {"death_date": None, "death_date_precision": None}
+    # A null precision without its date is no write, like omitting it (#213).
+    _client(patch_person=patch).patch(f"/api/v1/people/{uuid.uuid4()}", json={"birth_date_precision": None})
+    assert patch.await_args.args[1].person_values() == {}
     missing = AsyncMock(return_value=None)
     assert _client(get_person=missing).get(f"/api/v1/people/{uuid.uuid4()}").status_code == 404
     assert _client(patch_person=missing).patch(f"/api/v1/people/{uuid.uuid4()}", json={}).status_code == 404
@@ -169,6 +172,17 @@ def test_put_creates_or_replaces_and_rejects_other_types(created, code) -> None:
     assert response.status_code == code and response.json()["surname"] == "Novak"
     conflict = AsyncMock(side_effect=EntityTypeConflictError("entity_type cannot change"))
     assert _client(put_person=conflict).put(f"/api/v1/people/{uuid.uuid4()}", json={"name": "Ada"}).status_code == 409
+
+
+@pytest.mark.parametrize("fields", [{"death_date_precision": 9}, {"birth_date": "1890", "birth_date_precision": 11}])
+def test_batch_patch_and_merge_reject_invalid_precisions(fields) -> None:
+    patch, merge = AsyncMock(), AsyncMock()
+    client = _client(patch_person_batch=patch, merge_people=merge)
+    assert client.patch("/api/v1/people:batch", json=[{"entity_id": str(uuid.uuid4()), **fields}]).status_code == 422
+    assert client.post(f"/api/v1/people/{uuid.uuid4()}:merge-batch", json={
+        "source_entity_ids": [str(uuid.uuid4())], **fields}).status_code == 422
+    patch.assert_not_awaited()
+    merge.assert_not_awaited()
 
 
 def test_merge_validates_stored_dates_and_404s_non_people() -> None:
