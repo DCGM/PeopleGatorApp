@@ -73,6 +73,9 @@ export function searchParams(
   return {
     ...(base as EntitySearchParams),
     ...(terms.length > 0 && { 'query.text': terms }),
+    // Several terms are alternative spellings: a person ranks by their best
+    // match, so matching more of them never lowers the score (#205).
+    ...(terms.length > 1 && { 'query.score_aggregation': 'max' as const }),
     ...(input.face && {
       'query.face_id': [input.face.id],
       'query.face_embedding_model': input.face.embeddingModel,

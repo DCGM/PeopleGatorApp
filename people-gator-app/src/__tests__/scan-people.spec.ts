@@ -43,6 +43,22 @@ describe('People tiers (#103)', () => {
     ).not.toHaveProperty('query.text')
   })
 
+  it('ranks several terms by the best match, one term by the default (#205)', () => {
+    const relevance = { field: 'relevance', direction: 'desc' } as const
+    expect(
+      searchParams({ limit: 20 }, { text: '', texts: ['Jan Bulk', 'J. Bulk'] }, relevance)[
+        'query.score_aggregation'
+      ],
+    ).toBe('max')
+    const single = searchParams(
+      { limit: 20 },
+      { text: 'Jan Bulk', texts: ['Jan Bulk'], face: { id: 'face', embeddingModel: 'm' } },
+      relevance,
+    )
+    expect(single).not.toHaveProperty('query.score_aggregation')
+    expect(single['query.face_id']).toEqual(['face'])
+  })
+
   it('nests page, document and others for context order only', () => {
     expect(peopleTiers('all', 'context')).toEqual(['page', 'document', 'all'])
     expect(peopleTiers('document', 'context')).toEqual(['page', 'document'])
