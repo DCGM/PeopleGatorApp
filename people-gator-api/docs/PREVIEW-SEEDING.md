@@ -1715,8 +1715,9 @@ linked evidence, portrait, a replacement and rerun preservation.
 
 ## Person names and life dates (#123)
 
-Six people carry structured names and life dates; every other person has none,
-so they sort last and fall outside date ranges:
+Six people carry structured names and full life dates, and Bohumil Sláma
+(`life-partial`, #213 below) carries a birth year and a month of death; every
+other person has none, so they sort last and fall outside date ranges:
 
 | Person | First / middle / surname | Born | Died |
 | --- | --- | --- | --- |
@@ -1734,7 +1735,7 @@ so they sort last and fall outside date ranges:
   for example `1890–1962`, or `b. 1948` and `d. 1931` when one date is known.
 - `people-surname-sort` sorts People by **Surname** (then first and middle
   names): Bartošová, Dvorak, Hrubý, Novak, Sláma, Vrba, then Zdeněk and everyone
-  without a surname. **Name** keeps the display-name order (Ada, Alena, Emil,
+  without a surname. **Name** keeps the display-name order (Ada, Alena, Bohumil, Emil,
   Karel, Photographer, Zdeněk).
 - `people-born-1870-1910` applies **Born from** / **Born to** and sorts by
   **Birth date** (Zdeněk, Karel, Emil, Ada). `people-died-before-1950` applies

@@ -121,16 +121,16 @@ function cancel() {
               <Input
                 v-model="draft[field.key]"
                 type="text"
-                placeholder="YYYY-MM-DD"
+                placeholder="YYYY[-MM-DD]"
                 :aria-label="field.label"
                 :aria-invalid="!!error"
                 :aria-describedby="error ? errorId : undefined"
-                class="h-8 w-32 max-w-full"
+                class="h-8 w-36 max-w-full"
                 @keydown.enter.prevent="save"
                 @keydown.esc.prevent="cancel"
               />
               <Select
-                :model-value="typedPrecision(field.key) ?? 11"
+                :model-value="typedPrecision(field.key)"
                 :disabled="!typedPrecision(field.key)"
                 @update:model-value="choosePrecision(field.key, $event)"
               >
@@ -139,7 +139,7 @@ function cancel() {
                   size="sm"
                   class="max-w-full"
                 >
-                  <SelectValue />
+                  <SelectValue placeholder="—" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem

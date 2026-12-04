@@ -159,6 +159,11 @@ describe('PersonEditableDetails', () => {
         .find((select) => select.find(`[aria-label="${label} precision"]`).exists())!
     const input = (label: string) =>
       wrapper.get<HTMLInputElement>(`input[aria-label="${label}"]`).element.value
+    // An unknown date claims no precision.
+    expect(precision('Born').props('modelValue')).toBe(9)
+    await wrapper.get('input[aria-label="Born"]').setValue('')
+    expect(precision('Born').props('modelValue')).toBeUndefined()
+    expect(precision('Born').get('[aria-label="Born precision"]').text()).toBe('—')
     // The precision follows the typed format both ways: typing sets it, and
     // choosing a coarser one shortens the typed date.
     expect(precision('Died').props('modelValue')).toBe(10)
