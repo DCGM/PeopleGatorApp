@@ -21,6 +21,8 @@ from sqlalchemy.schema import SchemaItem
 from people_gator_api.persistence.postgres.models import (
     Base,
     INDEX_NAME_PREFIX,
+    PERSON_LIFE_DATES_CHECK,
+    PERSON_PRECISION_CHECKS,
     TABLE_NAME_PREFIX,
 )
 from people_gator_api.persistence.postgres.thumbnail_ddl import THUMBNAIL_DDL
@@ -126,10 +128,20 @@ def validate_schema(
         _validate_thumbnail_invariants(connection)
 
     if "pg_demo_persons" in expected_metadata.tables and "pg_demo_persons" not in ignored_tables:
-        constraint = next((item for item in inspect(connection).get_check_constraints("pg_demo_persons") if item["name"] == "ck_pg_demo_persons_life_dates"), None)
-        expected = "death_date IS NULL OR birth_date IS NULL OR death_date >= birth_date"
-        if constraint is None or "".join(constraint["sqltext"].lower().split()).replace("(", "").replace(")", "") != "".join(expected.lower().split()):
-            raise SchemaValidationError("Missing or incompatible person life-date constraint")
+        # Alembic does not compare CHECK constraints; life dates rely on these (#213).
+        def normalized_check(value: str) -> str:
+            return "".join(value.lower().split()).replace("(", "").replace(")", "")
+        reflected = {
+            item["name"]: normalized_check(item["sqltext"])
+            for item in inspect(connection).get_check_constraints("pg_demo_persons")
+        }
+        expected_checks = {
+            "ck_pg_demo_persons_life_dates": PERSON_LIFE_DATES_CHECK,
+            **{f"ck_pg_demo_persons_{name}_precision": check for name, check in PERSON_PRECISION_CHECKS.items()},
+        }
+        for name, check in expected_checks.items():
+            if reflected.get(name) != normalized_check(check):
+                raise SchemaValidationError(f"Missing or incompatible person life-date constraint: {name}")
         _validate_person_rows(connection)
 
     # Alembic reports unsupported generated-column changes as warnings. Treat

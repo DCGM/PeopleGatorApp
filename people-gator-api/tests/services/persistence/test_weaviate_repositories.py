@@ -167,8 +167,18 @@ async def test_person_fields_round_trip_and_validate_stored_dates() -> None:
         await repository.patch_person(stored.uuid, PersonPatchRequest(death_date="1800-01-01"), actor)
     assert sent == []
     result = await repository.patch_person(stored.uuid, PersonPatchRequest(death_date="1962-05-04"), actor)
-    assert sent == [{"death_date": "1962-05-04"}]
-    assert (result.surname, str(result.birth_date), str(result.death_date)) == ("Novak", "1890-03-01", "1962-05-04")
+    assert sent == [{"death_date": "1962-05-04", "death_date_precision": 11}]
+    assert (result.surname, result.birth_date, result.death_date) == ("Novak", "1890-03-01", "1962-05-04")
+    # A mirror written before #213 has no precision: its full dates are days.
+    assert (result.birth_date_precision, result.death_date_precision) == (11, 11)
+    # Dates are stored as their period start with the precision (#213); a death
+    # year containing the stored birth day is consistent.
+    sent.clear()
+    result = await repository.patch_person(stored.uuid, PersonPatchRequest(death_date="1890"), actor)
+    assert sent == [{"death_date": "1890-01-01", "death_date_precision": 9}]
+    assert (result.death_date, result.death_date_precision) == ("1890", 9)
+    with pytest.raises(InvalidPersonFieldsError):
+        await repository.patch_person(stored.uuid, PersonPatchRequest(death_date="1890-02"), actor)
     # A shared entity patch neither sends nor clears person fields.
     sent.clear()
     await repository.patch(stored.uuid, EntityPatchRequest(name="Ada N."), actor)
@@ -177,6 +187,7 @@ async def test_person_fields_round_trip_and_validate_stored_dates() -> None:
     sent.clear()
     await repository.put_person(stored.uuid, PersonCreateRequest(name="Ada", first_name="Ada"), actor)
     assert sent[0]["first_name"] == "Ada" and sent[0]["surname"] is None and sent[0]["birth_date"] is None
+    assert sent[0]["birth_date_precision"] is None and sent[0]["death_date_precision"] is None
     with pytest.raises(NotImplementedError, match="date filters require PostgreSQL"):
         await repository.list_people(PersonListRequest(limit=1, filter_={"birth_date_from": "1890-01-01"}))
 

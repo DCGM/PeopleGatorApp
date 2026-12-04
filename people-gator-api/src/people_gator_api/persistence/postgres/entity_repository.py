@@ -24,6 +24,7 @@ from people_gator_api.persistence.contracts import (
     InvalidPersonFieldsError,
 )
 from people_gator_api.schemas.common import GenericActor
+from people_gator_api.schemas.life_dates import death_precedes_birth
 from people_gator_api.schemas.entities import (
     EntityCreateRequest,
     EntityDeleteManyRequest,
@@ -249,11 +250,7 @@ class PostgresEntityRepository(EntityRepository):
             if getattr(entity, name) != value:
                 setattr(entity, name, value)
                 changed = True
-        if (
-            entity.birth_date is not None
-            and entity.death_date is not None
-            and entity.death_date < entity.birth_date
-        ):
+        if death_precedes_birth(entity.birth_date, entity.death_date, entity.death_date_precision):
             raise InvalidPersonFieldsError(PERSON_DATES_MESSAGE)
         return changed
 

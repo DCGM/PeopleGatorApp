@@ -25,6 +25,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -218,6 +219,22 @@ class Entity(RecordedCreation, RecordedTouch, Base):
     }
 
 
+# A death known to its year or month must not end before the birth starts (#213).
+# Written as PostgreSQL reflects it, so schema validation can compare the text.
+PERSON_LIFE_DATES_CHECK = (
+    "death_date IS NULL OR birth_date IS NULL OR death_date >= date_trunc("
+    "CASE WHEN death_date_precision >= 11 THEN 'day'::text "
+    "WHEN death_date_precision = 10 THEN 'month'::text ELSE 'year'::text END, "
+    "birth_date::timestamp without time zone)"
+)
+# A date and its precision are known together, on Wikidata's 0-11 scale.
+PERSON_PRECISION_CHECKS = {
+    name: f"({name} IS NULL) = ({name}_precision IS NULL)"
+    f" AND {name}_precision >= 0 AND {name}_precision <= 11"
+    for name in ("birth_date", "death_date")
+}
+
+
 class Person(Entity):
     """A person identity with optional structured names and life dates.
 
@@ -227,9 +244,10 @@ class Person(Entity):
 
     __tablename__ = TABLE_NAME_FORMAT.format("persons")
     __table_args__ = (
-        CheckConstraint(
-            "death_date IS NULL OR birth_date IS NULL OR death_date >= birth_date",
-            name="ck_pg_demo_persons_life_dates",
+        CheckConstraint(PERSON_LIFE_DATES_CHECK, name="ck_pg_demo_persons_life_dates"),
+        *(
+            CheckConstraint(check, name=f"ck_pg_demo_persons_{name}_precision")
+            for name, check in PERSON_PRECISION_CHECKS.items()
         ),
         Index(INDEX_NAME_FORMAT.format("persons_birth_date"), "birth_date"),
         Index(INDEX_NAME_FORMAT.format("persons_death_date"), "death_date"),
@@ -242,8 +260,11 @@ class Person(Entity):
     first_name: Mapped[str | None] = mapped_column(Text)
     middle_names: Mapped[str | None] = mapped_column(Text)
     surname: Mapped[str | None] = mapped_column(Text)
+    # Period start and Wikidata precision (9 year, 10 month, 11 day) (#213).
     birth_date: Mapped[date | None] = mapped_column(Date)
+    birth_date_precision: Mapped[int | None] = mapped_column(SmallInteger)
     death_date: Mapped[date | None] = mapped_column(Date)
+    death_date_precision: Mapped[int | None] = mapped_column(SmallInteger)
 
     __mapper_args__ = {  # noqa: RUF012
         "polymorphic_identity": "person",
@@ -251,7 +272,10 @@ class Person(Entity):
     }
 
 
-PERSON_FIELDS = ("first_name", "middle_names", "surname", "birth_date", "death_date")
+PERSON_FIELDS = (
+    "first_name", "middle_names", "surname",
+    "birth_date", "birth_date_precision", "death_date", "death_date_precision",
+)
 
 
 class Alias(Base):
