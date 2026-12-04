@@ -1769,9 +1769,10 @@ as their period start, so sorts and ranges compare `1868` as 1868-01-01.
 | Bohumil Sláma (`life-partial`) | `1868` (year) | `1921-07` (month) |
 
 - `person-partial-dates` opens Bohumil's **Details** tab: the dates read
-  "1868" and "Jul 1921", and his card shows `1868–1921`. Type `1868-03`, or
-  lower a full date's **Day** precision to **Month** or **Year**, and save; the
-  selector never offers a precision finer than the typed date.
+  "1868" and "Jul 1921", and his card shows `1868–1921`. Edit them: the
+  precision selector follows the typed format (`1868-03` reads **Month**), and
+  choosing a coarser precision shortens the typed date (`1868-03-12` becomes
+  `1868-03` for **Month**). It never offers a precision finer than the date.
 - The six earlier life-date people keep full dates with day precision.
 - He is new, so the seed creates him with these values through
   `create_person`; no upgrade changes existing records. Reruns find him by

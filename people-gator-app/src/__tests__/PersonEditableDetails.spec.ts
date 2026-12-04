@@ -141,7 +141,7 @@ describe('PersonEditableDetails', () => {
     })
   })
 
-  it('shows dates at their precision and lowers a precision without retyping (#213)', async () => {
+  it('shows dates at their precision and shortens the date when a coarser precision is chosen (#213)', async () => {
     const wrapper = mount(PersonEditableDetails, {
       global: { stubs: { PersonPortrait: true } },
       props: { ...base, nameDates: { ...nameDates, birthDate: '1868', deathDate: '1921-07' } },
@@ -157,18 +157,29 @@ describe('PersonEditableDetails', () => {
       wrapper
         .findAllComponents(Select)
         .find((select) => select.find(`[aria-label="${label} precision"]`).exists())!
-    // The precision follows the typed format and offers nothing finer.
+    const input = (label: string) =>
+      wrapper.get<HTMLInputElement>(`input[aria-label="${label}"]`).element.value
+    // The precision follows the typed format both ways: typing sets it, and
+    // choosing a coarser one shortens the typed date.
     expect(precision('Died').props('modelValue')).toBe(10)
     await wrapper.get('input[aria-label="Born"]').setValue('1868-04-12')
     expect(precision('Born').props('modelValue')).toBe(11)
     precision('Born').vm.$emit('update:modelValue', 10)
     precision('Died').vm.$emit('update:modelValue', 9)
     await wrapper.vm.$nextTick()
+    expect([input('Born'), input('Died')]).toEqual(['1868-04', '1921'])
     expect(precision('Born').props('modelValue')).toBe(10)
+    expect(precision('Died').props('modelValue')).toBe(9)
+    // Typing more detail raises it again.
+    await wrapper.get('input[aria-label="Died"]').setValue('1921-07-14')
+    expect(precision('Died').props('modelValue')).toBe(11)
+    precision('Died').vm.$emit('update:modelValue', 10)
+    await wrapper.vm.$nextTick()
+    expect(input('Died')).toBe('1921-07')
     await wrapper.get('[aria-label="Save name and life dates"]').trigger('click')
     expect(wrapper.emitted('update:nameDates')?.[0]?.[0]).toMatchObject({
       birthDate: '1868-04',
-      deathDate: '1921',
+      deathDate: '1921-07',
     })
   })
 
