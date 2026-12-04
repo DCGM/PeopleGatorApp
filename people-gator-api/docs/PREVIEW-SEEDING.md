@@ -85,7 +85,7 @@ This does not automatically seed the actual staging environment.
 | Page evidence filters | Mixed pages, a face-only page, a mention-only page and an empty page |
 | Page and document verification (#149) | Open `document-verification`: **Verification: all pages verified** (2 / 2) and **Verification: in progress** (1 / 3) and **Verification: mostly done** (3 / 4) in `preview-verification`; `document-verification-percentage` sorts them by **Verified %**. See [Page verification](#page-verification-149). |
 | Create or replace a person by ID (#173) | Open `put-replace-person`: **Pia Replace**, created through `PUT /api/v1/entities/{id}` at a fixed UUID, with one face and one mention. See [Create or replace by ID](#create-or-replace-by-id-173). |
-| Scan mention editing (#176) | Open `mention-editing`: **Jan Bulk** in verified, automatic, unlinked and manual (`J. Bulk`) mentions on one **Mention editing practice** page, plus plain-text **Marta Plain**. See [Scan mention editing](#scan-mention-editing-176). |
+| Scan mention editing (#176) | Open `mention-editing`: **Jan Bulk** in verified, automatic, unlinked and manual (`J. Bulk`) mentions on one **Mention editing practice** page, plus plain-text **Marta Plain**. Searching the selected **Jan Bulk** and **J. Bulk** mentions attaches each name to People search (#205). See [Scan mention editing](#scan-mention-editing-176). |
 | Deactivated reviewer attribution (#66) | Open `deactivated-reviewer`: **Olga Expiry** matches **Modified by: Preview former reviewer**, an inactive user |
 | Face geometry | Eight faces with pixel bounding boxes and all five alignment keypoints |
 | OCR highlights | Six mentions with matching text, baselines and polygons in stored OCR layouts |
@@ -1783,6 +1783,12 @@ Open `mention-editing`:
   their name, then **Assign to mentions** on another result; or Create a new
   person in place, pre-filled with the name. A face can stay selected at the
   same time; **Assign to face** targets only it.
+- People search attachments (#205): Shift-select from L1 to L5 and choose
+  Search. The distinct names **Jan Bulk** and **J. Bulk** become two tags, each
+  a search term, and **Jan Bulk** scores as a full match (100). Type text beside them and clear
+  it with the X in the field; the tags stay. With mentions selected, **+** →
+  **Selected mentions** adds their texts not yet attached. Each tag has its own
+  remove button, and **Remove all** keeps the typed text.
 - Select the words **Marta Plain** to get **Create mention**: the new unlinked
   mention is selected and its card opens. A selection across consecutive lines
   creates one mention whose context is those lines. Select **Bulk** inside a
