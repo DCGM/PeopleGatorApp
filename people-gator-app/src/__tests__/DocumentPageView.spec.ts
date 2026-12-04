@@ -1524,6 +1524,40 @@ describe('scan name mentions and their person card (#176)', () => {
     wrapper.unmount()
   })
 
+  it('adds the selected mention texts to the People search, once each (#205)', async () => {
+    route.query = { candidate_text: 'Ada', candidate_mention: 'Eva' }
+    const wrapper = await mountView(true, true)
+    await choose(wrapper, 0, m1)
+    await choose(wrapper, 1, m3, 'range')
+    wrapper.findComponent({ name: 'ScanPeoplePanel' }).vm.$emit('attach-selected-mentions')
+    await flushPromises()
+    // Attached texts stay first; the selection adds only names not yet attached.
+    expect(lastQuery(mocks.push)).toMatchObject({
+      candidate_text: 'Ada',
+      candidate_mention: ['Eva', 'Jan Bulk'],
+    })
+    wrapper.unmount()
+  })
+
+  it('searches names that differ only by surrounding space as one name (#205)', async () => {
+    const padded = mention('m4', 'l1', 0, ' Eva ')
+    const plain = mention('m5', 'l2', 0, 'Eva')
+    lines.value = [
+      { id: 'l1', text: ' Eva  wrote', position: box, entities: [padded] },
+      { id: 'l2', text: 'Eva', position: { ...box, top: 70 }, entities: [plain] },
+    ]
+    const wrapper = await mountView(true, true)
+    await choose(wrapper, 0, padded)
+    await choose(wrapper, 1, plain, 'range')
+    await mentionCard(wrapper)!.get('[aria-label="Search people by these names"]').trigger('click')
+    await flushPromises()
+    expect(lastQuery(mocks.push)).toMatchObject({
+      candidate_text: 'Eva',
+      candidate_mention: undefined,
+    })
+    wrapper.unmount()
+  })
+
   it('reports a failed update and keeps the selection and its person', async () => {
     const wrapper = await mountView(true, true)
     await choose(wrapper, 0, m1)

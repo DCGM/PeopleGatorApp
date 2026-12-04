@@ -94,6 +94,7 @@ import { GALLERY_DEFAULT, GALLERY_SORT_KEYS, GALLERY_SORTS } from '@/viewmodels/
 import {
   effectivePeopleOrder,
   effectivePeopleScope,
+  hasPeopleSearch,
   PAGE_LINK_STATE_KEY,
   resolveSearchModel,
   scanSettingsQuery,
@@ -453,12 +454,7 @@ watch(
       sidebar.update({ searchFaceId: null }, 'replace')
   },
 )
-const peopleScored = computed(
-  () =>
-    Boolean(sidebarState.value.peopleText.trim()) ||
-    Boolean(searchFaceId.value) ||
-    sidebarState.value.searchTexts.length > 0,
-)
+const peopleScored = computed(() => hasPeopleSearch(sidebarState.value))
 const peopleOrder = computed({
   get: () => effectivePeopleOrder(sidebarState.value.peopleOrder, peopleScored.value),
   set: (value) => sidebar.update({ peopleOrder: value }),
@@ -512,9 +508,13 @@ function removeSearchFace(history: 'push' | 'replace' = 'push') {
 function attachSearchFace(face: Face) {
   sidebar.update({ searchFaceId: face.id, searchModel: null })
 }
+/** Distinct mention texts without surrounding space or blanks, in order. */
+function distinctTexts(texts: readonly string[]) {
+  return [...new Set(texts.map((text) => text.trim()).filter(Boolean))]
+}
 function attachSelectedMentionTexts() {
-  const texts = selectedMentionList.value.map((mention) => mention.text.trim()).filter(Boolean)
-  sidebar.update({ searchTexts: [...new Set([...sidebarState.value.searchTexts, ...texts])] })
+  const texts = selectedMentionList.value.map((mention) => mention.text)
+  sidebar.update({ searchTexts: distinctTexts([...sidebarState.value.searchTexts, ...texts]) })
 }
 function removeSearchText(text: string) {
   sidebar.update({
@@ -1109,7 +1109,7 @@ async function deleteSelectedMentions() {
 // Search by name starts a new People search, which gets focus. One name fills
 // the field; several become attachments, each a search term of its own (#205).
 function searchByMentionNames() {
-  const texts = mentionCard.value?.texts ?? []
+  const texts = distinctTexts(mentionCard.value?.texts ?? [])
   if (!texts.length) return
   const several = texts.length > 1
   sidebarVisible.value = true

@@ -211,6 +211,33 @@ describe('People panel (#103)', () => {
     expect(context.text()).toContain('Remove all')
   })
 
+  it('offers selected mentions only while one of their texts is not attached (#205)', async () => {
+    const wrapper = panel({
+      selectedMentions: [
+        { entityId: null, text: ' Ada ' },
+        { entityId: null, text: 'Lina' },
+      ],
+      searchTexts: ['Ada'],
+    })
+    async function mentionsItem() {
+      await wrapper.get('[aria-label="Add search context"]').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+        item.textContent?.includes('Selected mentions'),
+      )!
+    }
+    let item = await mentionsItem()
+    expect(item.hasAttribute('data-disabled')).toBe(false)
+    item.click()
+    await flushPromises()
+    expect(wrapper.emitted('attachSelectedMentions')).toHaveLength(1)
+    // Once every selected text is attached, there is nothing left to add.
+    await wrapper.setProps({ searchTexts: ['Ada', 'Lina'] })
+    item = await mentionsItem()
+    expect(item.hasAttribute('data-disabled')).toBe(true)
+    wrapper.unmount()
+  })
+
   it('keeps an empty, fixed-height attachment row without context', () => {
     const wrapper = panel()
     const context = wrapper.get('[aria-label="Search context"]')
