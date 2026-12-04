@@ -26,7 +26,12 @@ from people_gator_api.persistence.postgres.models import (
     TABLE_NAME_PREFIX,
 )
 from people_gator_api.persistence.postgres.thumbnail_ddl import THUMBNAIL_DDL
-from people_gator_api.persistence.postgres.person_ddl import PERSON_FUNCTION, PERSON_TRIGGER
+from people_gator_api.persistence.postgres.person_ddl import (
+    LIFE_DATE_PRECISION_FUNCTION,
+    LIFE_DATE_PRECISION_TRIGGER,
+    PERSON_FUNCTION,
+    PERSON_TRIGGER,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -129,19 +134,18 @@ def validate_schema(
 
     if "pg_demo_persons" in expected_metadata.tables and "pg_demo_persons" not in ignored_tables:
         # Alembic does not compare CHECK constraints; life dates rely on these (#213).
-        def normalized_check(value: str) -> str:
-            return "".join(value.lower().split()).replace("(", "").replace(")", "")
         reflected = {
-            item["name"]: normalized_check(item["sqltext"])
-            for item in inspect(connection).get_check_constraints("pg_demo_persons")
+            name: _normalized_check(definition)
+            for name, definition in _check_definitions(connection, "pg_demo_persons").items()
         }
         expected_checks = {
             "ck_pg_demo_persons_life_dates": PERSON_LIFE_DATES_CHECK,
             **{f"ck_pg_demo_persons_{name}_precision": check for name, check in PERSON_PRECISION_CHECKS.items()},
         }
         for name, check in expected_checks.items():
-            if reflected.get(name) != normalized_check(check):
+            if reflected.get(name) != _normalized_check(f"CHECK ({check})"):
                 raise SchemaValidationError(f"Missing or incompatible person life-date constraint: {name}")
+        _validate_life_date_precision_trigger(connection)
         _validate_person_rows(connection)
 
     # Alembic reports unsupported generated-column changes as warnings. Treat
@@ -159,10 +163,48 @@ def validate_schema(
         )
 
 
+# PostgreSQL rewrites IN to ANY/ARRAY, inserts casts and parenthesizes every
+# operand. Drop casts and parentheses around bare names only; the remaining
+# parentheses keep boolean grouping, so regrouped checks do not compare equal.
+def _normalized_check(value: str) -> str:
+    for cast in ("::character varying", "::text[]", "::text"):
+        value = value.replace(cast, "")
+    value = re.sub(r"\((\w+)\)", r"\1", value)
+    return "".join(value.lower().split())
+
+
+def _check_definitions(connection: Connection, table: str) -> dict[str, str]:
+    """PostgreSQL's fully parenthesized CHECK definitions, so grouping is explicit and stable."""
+    return dict(connection.execute(text("""
+        SELECT conname, pg_get_constraintdef(oid, false) FROM pg_constraint
+        WHERE conrelid = to_regclass(:table) AND contype = 'c'
+    """), {"table": table}).all())
+
+
 def _canonical_sql(value: str) -> str:
     # Reflection qualifies objects outside search_path and DDL may use OR REPLACE.
     value = re.sub(r"\b\w+\.(?=pg_demo_)", "", value.replace("OR REPLACE ", ""))
     return " ".join(value.split())
+
+
+def _validate_life_date_precision_trigger(connection: Connection) -> None:
+    """Writers unaware of life-date precision rely on this trigger (#213)."""
+    function = re.match(r"CREATE OR REPLACE FUNCTION \w+\(.*?\$\$(.*)\$\$", LIFE_DATE_PRECISION_FUNCTION, re.S)
+    assert function is not None
+    sources = connection.execute(text("""
+        SELECT p.prosrc FROM pg_proc p
+        WHERE p.proname = 'pg_demo_person_date_precision' AND pg_function_is_visible(p.oid)
+    """)).scalars().all()
+    trigger = connection.execute(text("""
+        SELECT t.tgenabled IN ('O', 'A'), p.proname FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+        WHERE t.tgrelid = to_regclass('pg_demo_persons') AND t.tgname = :name AND NOT t.tgisinternal
+    """), {"name": LIFE_DATE_PRECISION_TRIGGER}).first()
+    if [_canonical_sql(source) for source in sources] != [_canonical_sql(function[1])] or (
+        trigger is None or tuple(trigger) != (True, "pg_demo_person_date_precision")
+    ):
+        raise SchemaValidationError(
+            f"Missing, disabled or incompatible person life-date trigger: {LIFE_DATE_PRECISION_TRIGGER}"
+        )
 
 
 def _validate_person_rows(connection: Connection) -> None:
@@ -231,21 +273,7 @@ def _validate_thumbnail_invariants(connection: Connection) -> None:
         if functions.get(name) != [expected]:
             raise SchemaValidationError(f"Missing or incompatible person thumbnail function: {name}")
 
-    # PostgreSQL rewrites IN to ANY/ARRAY, inserts casts and parenthesizes every
-    # operand. Drop casts and parentheses around bare names only; the remaining
-    # parentheses keep boolean grouping, so regrouped checks do not compare equal.
-    def normalized_check(value: str) -> str:
-        for cast in ("::character varying", "::text[]", "::text"):
-            value = value.replace(cast, "")
-        value = re.sub(r"\((\w+)\)", r"\1", value)
-        return "".join(value.lower().split())
-
-    # The inspector reflects pretty-printed checks; request PostgreSQL's fully
-    # parenthesized form so grouping is explicit and stable.
-    checks = dict(connection.execute(text("""
-        SELECT conname, pg_get_constraintdef(oid, false) FROM pg_constraint
-        WHERE conrelid = to_regclass('pg_demo_entities') AND contype = 'c'
-    """)).all())
+    checks = _check_definitions(connection, "pg_demo_entities")
     expected_checks = {
         "ck_pg_demo_entities_thumbnail_mode": (
             "(thumbnail_mode = ANY ((ARRAY['automatic', 'manual'])))",
@@ -263,7 +291,7 @@ def _validate_thumbnail_invariants(connection: Connection) -> None:
     }
     for name, alternatives in expected_checks.items():
         if name not in checks or not any(
-            normalized_check(checks[name]) == normalized_check(f"CHECK ({expected})")
+            _normalized_check(checks[name]) == _normalized_check(f"CHECK ({expected})")
             for expected in alternatives
         ):
             raise SchemaValidationError(f"Missing or incompatible person thumbnail consistency constraint: {name}")

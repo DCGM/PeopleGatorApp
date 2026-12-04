@@ -6,7 +6,12 @@ full days, so they receive precision 11 and are unchanged. A death known only to
 its year or month may precede a birth day within that period, so the life-date
 check compares the death with the birth truncated to the death's precision.
 
-Downgrade drops the precisions; dates stay at their period start. A death whose
+A BEFORE INSERT OR UPDATE trigger keeps a backend from before this revision
+working while a release migrates: a date written without a precision, or one
+that is not its precision's period start, becomes a day, and a cleared date
+clears its precision.
+
+Downgrade drops the trigger and the precisions; dates stay at their period start. A death whose
 period start precedes the birth day becomes the birth day, which lies within the
 death period, so the stricter full-date check holds again.
 
@@ -32,6 +37,29 @@ LIFE_DATES_CHECK = (
     "birth_date::timestamp without time zone)"
 )
 OLD_LIFE_DATES_CHECK = "death_date IS NULL OR birth_date IS NULL OR death_date >= birth_date"
+# A backend from before this revision writes dates without precisions while a
+# release migrates: the trigger makes such a date a day and clears the
+# precision of a cleared date, so its writes keep working and stay readable.
+PRECISION_FUNCTION = """CREATE OR REPLACE FUNCTION pg_demo_person_date_precision() RETURNS trigger
+    LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.birth_date IS NULL THEN
+            NEW.birth_date_precision := NULL;
+        ELSIF NEW.birth_date_precision IS NULL OR NEW.birth_date <> date_trunc(
+            CASE WHEN NEW.birth_date_precision >= 11 THEN 'day'
+                 WHEN NEW.birth_date_precision = 10 THEN 'month' ELSE 'year' END,
+            NEW.birth_date::timestamp)::date THEN
+            NEW.birth_date_precision := 11;
+        END IF;
+        IF NEW.death_date IS NULL THEN
+            NEW.death_date_precision := NULL;
+        ELSIF NEW.death_date_precision IS NULL OR NEW.death_date <> date_trunc(
+            CASE WHEN NEW.death_date_precision >= 11 THEN 'day'
+                 WHEN NEW.death_date_precision = 10 THEN 'month' ELSE 'year' END,
+            NEW.death_date::timestamp)::date THEN
+            NEW.death_date_precision := 11;
+        END IF;
+        RETURN NEW;
+    END $$"""
 
 
 def _precision_check(name: str) -> str:
@@ -52,9 +80,15 @@ def upgrade():
         op.create_check_constraint(check, TABLE, _precision_check(name))
     op.execute(f"ALTER TABLE {TABLE} DROP CONSTRAINT IF EXISTS {LIFE_DATES}")
     op.create_check_constraint(LIFE_DATES, TABLE, LIFE_DATES_CHECK)
+    op.execute(PRECISION_FUNCTION)
+    op.execute(f"DROP TRIGGER IF EXISTS person_date_precision ON {TABLE}")
+    op.execute(f"""CREATE TRIGGER person_date_precision BEFORE INSERT OR UPDATE ON {TABLE}
+    FOR EACH ROW EXECUTE FUNCTION pg_demo_person_date_precision()""")
 
 
 def downgrade():
+    op.execute(f"DROP TRIGGER IF EXISTS person_date_precision ON {TABLE}")
+    op.execute("DROP FUNCTION IF EXISTS pg_demo_person_date_precision()")
     op.execute(f"ALTER TABLE {TABLE} DROP CONSTRAINT IF EXISTS {LIFE_DATES}")
     op.execute(f"UPDATE {TABLE} SET death_date = birth_date WHERE death_date < birth_date")
     op.create_check_constraint(LIFE_DATES, TABLE, OLD_LIFE_DATES_CHECK)

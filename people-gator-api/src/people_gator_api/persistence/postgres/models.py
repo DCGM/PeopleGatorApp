@@ -220,17 +220,17 @@ class Entity(RecordedCreation, RecordedTouch, Base):
 
 
 # A death known to its year or month must not end before the birth starts (#213).
-# Written as PostgreSQL reflects it, so schema validation can compare the text.
+# Written in PostgreSQL's fully parenthesized form, which schema validation compares.
 PERSON_LIFE_DATES_CHECK = (
-    "death_date IS NULL OR birth_date IS NULL OR death_date >= date_trunc("
-    "CASE WHEN death_date_precision >= 11 THEN 'day'::text "
-    "WHEN death_date_precision = 10 THEN 'month'::text ELSE 'year'::text END, "
-    "birth_date::timestamp without time zone)"
+    "((death_date IS NULL) OR (birth_date IS NULL) OR (death_date >= date_trunc("
+    "CASE WHEN (death_date_precision >= 11) THEN 'day'::text "
+    "WHEN (death_date_precision = 10) THEN 'month'::text ELSE 'year'::text END, "
+    "(birth_date)::timestamp without time zone)))"
 )
 # A date and its precision are known together, on Wikidata's 0-11 scale.
 PERSON_PRECISION_CHECKS = {
-    name: f"({name} IS NULL) = ({name}_precision IS NULL)"
-    f" AND {name}_precision >= 0 AND {name}_precision <= 11"
+    name: f"((({name} IS NULL) = ({name}_precision IS NULL))"
+    f" AND ({name}_precision >= 0) AND ({name}_precision <= 11))"
     for name in ("birth_date", "death_date")
 }
 
@@ -639,7 +639,20 @@ for statement in THUMBNAIL_DDL:
 
 # Bootstrap installs the person subtype trigger and backfills subtype rows for
 # people a retained store already holds, like migrations d34a021b0019/0020.
-from .person_ddl import PERSON_BACKFILL, PERSON_DDL
+from .person_ddl import LIFE_DATE_PRECISION_DDL, PERSON_BACKFILL, PERSON_DDL
 
 for statement in (*PERSON_DDL, PERSON_BACKFILL):
     event.listen(Base.metadata, "after_create", DDL(statement))
+
+
+def _life_date_precision_present(ddl, target, connection, **kwargs):
+    from sqlalchemy import inspect
+    # Like the thumbnail DDL: a retained pre-#213 store lacks the columns the
+    # trigger writes; leave it to the explicit migration.
+    return "birth_date_precision" in {
+        column["name"] for column in inspect(connection).get_columns(Person.__tablename__)
+    }
+
+
+for statement in LIFE_DATE_PRECISION_DDL:
+    event.listen(Base.metadata, "after_create", DDL(statement).execute_if(callable_=_life_date_precision_present))

@@ -42,7 +42,7 @@ def test_format_sets_precision_and_period_start(value, start, precision) -> None
     assert format_life_date(start, precision) == (value if isinstance(value, str) else value.isoformat())
 
 
-@pytest.mark.parametrize("value", ["0000", "1890-00", "1890-02-30", "189", "1890-5", "1890-05-03T00:00", 1890, None])
+@pytest.mark.parametrize("value", ["\u0661\u0668\u0669\u0660", "1890-\u0660\u0665", "0000", "1890-00", "1890-02-30", "189", "1890-5", "1890-05-03T00:00", 1890, None])
 def test_other_formats_are_rejected(value) -> None:
     with pytest.raises(ValueError, match="YYYY, YYYY-MM or YYYY-MM-DD"):
         parse_life_date(value)
@@ -140,6 +140,51 @@ async def test_postgres_stores_period_start_and_precision(people):
 
 
 @pytest.mark.asyncio
+async def test_null_precision_without_its_date_changes_nothing(people):
+    r = people
+    made = await r.db.entities.create_person(PersonCreateRequest(name="Null", birth_date="1868"), r.actor)
+    assert PersonPatchRequest(birth_date_precision=None).person_values() == {}
+    patched = await r.db.entities.patch_person(made.entity_id, PersonPatchRequest(
+        birth_date_precision=None, death_date_precision=None, surname="Null"), r.actor)
+    assert (patched.birth_date, patched.birth_date_precision, patched.surname) == ("1868", 9, "Null")
+    assert tuple(await _stored(r, made.entity_id))[:2] == (date(1868, 1, 1), 9)
+
+
+@pytest.mark.asyncio
+async def test_writers_unaware_of_precision_keep_working(people):
+    """A backend from before #213 writes dates without precisions while a release migrates."""
+    r = people
+    made = await r.db.entities.create_person(PersonCreateRequest(
+        name="Legacy writes", birth_date="1868", death_date="1921-07"), r.actor)
+
+    async def legacy(statement):
+        await r.session.execute(text(statement), {"id": made.entity_id})
+        await r.session.commit()
+        r.session.expire_all()
+        return tuple(await _stored(r, made.entity_id))
+
+    # Clearing a date clears its precision.
+    assert (await legacy("UPDATE pg_demo_persons SET death_date = NULL WHERE entity_id = :id"))[2:] == (None, None)
+    # A full day written over a year becomes a day instead of reading back as the year.
+    assert (await legacy("UPDATE pg_demo_persons SET birth_date = '1868-05-03' WHERE entity_id = :id"))[:2] == (
+        date(1868, 5, 3), 11)
+    assert (await r.db.entities.get_person(made.entity_id)).birth_date == "1868-05-03"
+    # Setting a date on a person without one, or inserting the row with a date, stores a day.
+    assert (await legacy("UPDATE pg_demo_persons SET death_date = '1930-02-01' WHERE entity_id = :id"))[2:] == (
+        date(1930, 2, 1), 11)
+    assert await legacy(
+        "UPDATE pg_demo_persons SET birth_date = NULL, death_date = NULL WHERE entity_id = :id"
+    ) == (None, None, None, None)
+    await r.session.execute(text("DELETE FROM pg_demo_persons WHERE entity_id = :id"), {"id": made.entity_id})
+    assert await legacy("INSERT INTO pg_demo_persons (entity_id, birth_date) VALUES (:id, '1890-03-14')") == (
+        date(1890, 3, 14), 11, None, None)
+    # Current writers keep their precision when another column changes.
+    await r.db.entities.patch_person(made.entity_id, PersonPatchRequest(birth_date="1890"), r.actor)
+    assert (await legacy("UPDATE pg_demo_persons SET surname = 'Legacy' WHERE entity_id = :id"))[:2] == (
+        date(1890, 1, 1), 9)
+
+
+@pytest.mark.asyncio
 async def test_filters_and_sorts_use_the_period_start(people):
     r = people
     ids = {}
@@ -188,7 +233,8 @@ async def test_migration_backfills_day_precision_and_downgrades(migrated_postgre
         assert rows == {dated: "(1890-05-03,11,1962-01-01,11)", unknown: "(,,,)"}
 
         for statement, constraint in (
-            ("UPDATE pg_demo_persons SET birth_date_precision = NULL WHERE entity_id = :id", "birth_date_precision"),
+            ("UPDATE pg_demo_persons SET birth_date = '1890-01-01', birth_date_precision = -1 WHERE entity_id = :id",
+             "birth_date_precision"),
             ("UPDATE pg_demo_persons SET death_date_precision = 12 WHERE entity_id = :id", "death_date_precision"),
             ("UPDATE pg_demo_persons SET death_date = '1890-04-01', death_date_precision = 10 WHERE entity_id = :id",
              "life_dates"),
@@ -205,6 +251,11 @@ async def test_migration_backfills_day_precision_and_downgrades(migrated_postgre
             await connection.execute(text(
                 "ALTER TABLE pg_demo_persons DROP CONSTRAINT ck_pg_demo_persons_death_date_precision"))
             with pytest.raises(Exception, match="ck_pg_demo_persons_death_date_precision"):
+                await connection.run_sync(validate_schema)
+            await nested.rollback()
+        async with connection.begin_nested() as nested:
+            await connection.execute(text("ALTER TABLE pg_demo_persons DISABLE TRIGGER person_date_precision"))
+            with pytest.raises(Exception, match="person life-date trigger"):
                 await connection.run_sync(validate_schema)
             await nested.rollback()
 
