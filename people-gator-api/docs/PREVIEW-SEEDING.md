@@ -1729,16 +1729,17 @@ so they sort last and fall outside date ranges:
 
 - `person-life-dates` opens Karel's **Details** tab. Edit first name, middle
   names, surname and both dates; clearing a field stores it as unknown. Dates
-  take `YYYY-MM-DD` or a bare year (saved as 1 January); an incomplete date or
-  a death date before the birth date is rejected without saving. People cards show life dates,
+  take `YYYY`, `YYYY-MM` or `YYYY-MM-DD` with a matching precision (see #213
+  below); an invalid date or a death before the birth is rejected without saving. People cards show life dates,
   for example `1890–1962`, or `b. 1948` and `d. 1931` when one date is known.
 - `people-surname-sort` sorts People by **Surname** (then first and middle
-  names): Bartošová, Dvorak, Hrubý, Novak, Vrba, then Zdeněk and everyone
+  names): Bartošová, Dvorak, Hrubý, Novak, Sláma, Vrba, then Zdeněk and everyone
   without a surname. **Name** keeps the display-name order (Ada, Alena, Emil,
   Karel, Photographer, Zdeněk).
 - `people-born-1870-1910` applies **Born from** / **Born to** and sorts by
   **Birth date** (Zdeněk, Karel, Emil, Ada). `people-died-before-1950` applies
-  **Died to** with **Death date** newest first (Zdeněk, Hrubý). Remove a range
+  **Died to** with **Death date** newest first (Zdeněk, Hrubý, then Bohumil
+  Sláma from #213). Remove a range
   from its tag; both bounds are inclusive and the URL keeps `born_from`,
   `born_to`, `died_from` and `died_to` as `YYYY-MM-DD`.
 - The typed person API exposes the same ranges as `filter.birth_date_from`,
@@ -1755,6 +1756,31 @@ cleared values survive and an interrupted run never repeats a write. The four
 new people are created with their values through the typed person contract
 (`create_person`/`put_person`; the upgrade uses `patch_person`). Integration tests check the orders,
 ranges, example links, the upgrade, review-edit preservation and checkpoint recovery.
+
+## Life-date precision (#213)
+
+Each birth and death date has a Wikidata precision: 9 year, 10 month or 11 day.
+The format of a submitted date sets it (`1868` is a year, `1921-07` a month),
+and a request or the editor may lower it, never below a year. Dates are stored
+as their period start, so sorts and ranges compare `1868` as 1868-01-01.
+
+| Person | Born | Died |
+| --- | --- | --- |
+| Bohumil Sláma (`life-partial`) | `1868` (year) | `1921-07` (month) |
+
+- `person-partial-dates` opens Bohumil's **Details** tab: the dates read
+  "1868" and "Jul 1921", and his card shows `1868–1921`. Type `1868-03`, or
+  lower a full date's **Day** precision to **Month** or **Year**, and save; the
+  selector never offers a precision finer than the typed date.
+- The six earlier life-date people keep full dates with day precision.
+- He is new, so the seed creates him with these values through
+  `create_person`; no upgrade changes existing records. Reruns find him by
+  manifest or name and keep review edits. Integration tests check the rendered
+  dates and precisions, the period-start sort and range, the example link and
+  rerun preservation.
+- `GET /api/v1/people/{entity_id}` returns `birth_date: "1868"` with
+  `birth_date_precision: 9`; `PATCH` accepts the same value back, or a date
+  with an explicit `*_precision` that is no finer than its format.
 
 ## Scan mention editing (#176)
 

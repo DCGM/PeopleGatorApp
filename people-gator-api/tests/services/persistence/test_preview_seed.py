@@ -189,7 +189,7 @@ async def counts(database):
 async def test_seed_graph_vectors_filters_and_media_are_usable(seed_target):
     database, filesystem, engine = seed_target
     result = await preview.seed_preview(database, filesystem)
-    assert await counts(database) == (53, 170, 132)
+    assert await counts(database) == (54, 170, 132)
     assert result.documents.keys() == {document.key for document in DOCUMENTS if document.registered}
     assert result.pages.keys() == {page.key for page in PAGES}
 
@@ -257,9 +257,9 @@ async def test_seed_graph_vectors_filters_and_media_are_usable(seed_target):
         ),
         (EntityListFilter(has_detections=False, has_mentions=True), {"nora", "shared-ivo", "deactivated-olga", "sidebar-tomas", "sidebar-direct", "mention-edit-jan",
                                                                        *(f"pagination-{i}" for i in range(1, 15))}),
-        # Life-date examples (#123) are evidence-free, like Lenka.
+        # Life-date examples (#123, #213) are evidence-free, like Lenka.
         (EntityListFilter(has_detections=False, has_mentions=False),
-         {"lenka", "life-full", "life-living", "life-surname", "life-first"}),
+         {"lenka", "life-full", "life-living", "life-surname", "life-first", "life-partial"}),
         (
             EntityListFilter(document_source_id=[result.documents["album"]]),
             {"ada", "emil", "ada-candidate"},
@@ -375,7 +375,7 @@ async def test_worker_seed_copy_matches_a_fresh_seed(seed_target, seed_templates
         # Database-generated identities differ; fixture keys, counts and media do not.
         for field in type(fresh).model_fields:
             assert getattr(copied, field).keys() == getattr(fresh, field).keys(), field
-        assert await counts(copy) == await counts(database) == (53, 170, 132)
+        assert await counts(copy) == await counts(database) == (54, 170, 132)
 
         def files(root: Path) -> dict[Path, bytes]:
             return {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
@@ -389,7 +389,7 @@ async def test_worker_seed_copy_matches_a_fresh_seed(seed_target, seed_templates
         }
         # The copy is a seeded preview: a rerun keeps every identity and adds nothing.
         assert await preview.seed_preview(copy, storage) == copied
-        assert await counts(copy) == (53, 170, 132)
+        assert await counts(copy) == (54, 170, 132)
 
 
 @pytest.mark.asyncio
@@ -510,7 +510,7 @@ async def test_alignment_fixture_additive_recovery_http_and_review_preservation(
         assert await preview.seed_preview(database, filesystem) == seed
         assert await database.faces.get(invalid.detection_id) == reviewed
         assert await database.entities.get(reviewed_person.entity_id) == reviewed_person
-    assert await counts(database) == (53, 170, 132)
+    assert await counts(database) == (54, 170, 132)
 
 
 
@@ -531,7 +531,7 @@ async def test_reruns_preserve_review_edits_and_add_new_scenarios(
     )
     second = await preview.seed_preview(database, filesystem)
     assert second == first
-    assert await counts(database) == (53, 170, 132)
+    assert await counts(database) == (54, 170, 132)
 
 
     stored = await database.entities.get(first.entities["ada"])
@@ -555,7 +555,7 @@ async def test_reruns_preserve_review_edits_and_add_new_scenarios(
     updated = await preview.seed_preview(database, filesystem)
     assert updated.entities["ada"] == first.entities["ada"]
     assert "new-feature" in updated.entities
-    assert await counts(database) == (54, 170, 132)
+    assert await counts(database) == (55, 170, 132)
 
 
 
@@ -581,8 +581,8 @@ async def test_retry_recovers_a_write_before_its_checkpoint(
     with pytest.raises(OSError, match="interrupted"):
         await preview.seed_preview(database, filesystem)
     result = await preview.seed_preview(database, filesystem)
-    assert len(result.entities) == 53 and len(result.faces) == 170
-    assert await counts(database) == (53, 170, 132)
+    assert len(result.entities) == 54 and len(result.faces) == 170
+    assert await counts(database) == (54, 170, 132)
 
 
 
@@ -3746,7 +3746,7 @@ async def test_person_review_overflow_upgrade_recovers_without_resetting_edits(s
     assert grown.faces == again.faces
     assert all(grown.faces[key] == value for key, value in first.faces.items())
     assert len(grown.faces) - len(first.faces) == 24
-    assert await counts(db) == (53, 170, 132)
+    assert await counts(db) == (54, 170, 132)
 
     assert await db.faces.get(edited.detection_id) == edited
     linked = await db.faces.list(FaceListRequest(limit=100, filter_=FaceListFilter(entity_id=[grown.entities['review']])))
@@ -5865,9 +5865,9 @@ async def test_life_date_people_filter_and_sort_in_distinct_orders(seed_target):
 
     full = await db.entities.get_person(seed.entities["life-full"])
     assert (full.first_name, full.middle_names, full.surname) == ("Karel", "Jan Maria", "Vrba")
-    assert (full.birth_date, full.death_date) == (date(1890, 3, 14), date(1962, 11, 2))
+    assert (full.birth_date, full.death_date) == ("1890-03-14", "1962-11-02")
     living = await db.entities.get_person(seed.entities["life-living"])
-    assert living.birth_date == date(1948, 6, 1) and living.death_date is None
+    assert living.birth_date == "1948-06-01" and living.death_date is None
     # Every example link resolves to a seeded person or the people search.
     assert urlsplit(seed.filter_examples["person-life-dates"]).path == f"/people/{seed.entities['life-full']}"
     born = parse_qs(urlsplit(seed.filter_examples["people-born-1870-1910"]).query)
@@ -5877,9 +5877,42 @@ async def test_life_date_people_filter_and_sort_in_distinct_orders(seed_target):
 
 
 @pytest.mark.asyncio
+async def test_partial_life_dates_keep_their_precision(seed_target):
+    """#213: a birth year and a month of death render, sort and filter by their period start."""
+    from datetime import date
+    from people_gator_api.schemas.entities import PersonListFilter, PersonListRequest, PersonPatchRequest
+
+    db, filesystem, _ = seed_target
+    seed = await preview.seed_preview(db, filesystem)
+    person_id = seed.entities["life-partial"]
+    partial = await db.entities.get_person(person_id)
+    assert (partial.first_name, partial.surname) == ("Bohumil", "Sláma")
+    assert (partial.birth_date, partial.birth_date_precision) == ("1868", 9)
+    assert (partial.death_date, partial.death_date_precision) == ("1921-07", 10)
+    by_id = {value: key for key, value in seed.entities.items()}
+
+    async def order(sort, **bounds):
+        result = await db.entities.list_people(PersonListRequest(limit=100, sort=sort, filter_=PersonListFilter(
+            entity_id=[seed.entities[key] for key in (*LIFE_DATE_KEYS, "life-partial")], **bounds)))
+        return [by_id[item.entity_id] for item in result.items]
+
+    # 1868-01-01 sorts before Zdeněk's 1875; July 1921 starts on the 1st.
+    assert (await order("birth_date"))[:2] == ["life-partial", "life-first"]
+    assert await order("death_date", death_date_from=date(1921, 7, 1), death_date_to=date(1921, 7, 1)) == ["life-partial"]
+    assert urlsplit(seed.filter_examples["person-partial-dates"]).path == f"/people/{person_id}"
+
+    # A reviewer's finer date survives reruns, which never duplicate the person.
+    reviewed = await db.entities.patch_person(person_id, PersonPatchRequest(birth_date="1868-03"),
+                                              GenericActor(user_id=seed.users["reviewer"]))
+    assert (reviewed.birth_date, reviewed.birth_date_precision) == ("1868-03", 10)
+    rerun = await preview.seed_preview(db, filesystem)
+    assert rerun.entities["life-partial"] == person_id
+    assert await db.entities.get_person(person_id) == reviewed
+
+
+@pytest.mark.asyncio
 async def test_life_date_upgrade_fills_older_people_once_and_keeps_review_edits(seed_target, monkeypatch):
     """A preview seeded before #123 gains names/dates; edited or cleared records stay as reviewed."""
-    from datetime import date
     from people_gator_api.schemas.entities import PersonPatchRequest
 
     db, filesystem, _ = seed_target
@@ -5894,7 +5927,7 @@ async def test_life_date_upgrade_fills_older_people_once_and_keeps_review_edits(
     upgraded = await preview.seed_preview(db, filesystem)
     assert upgraded.entities.items() >= old.entities.items()
     ada = await db.entities.get_person(old.entities["ada"])
-    assert (ada.first_name, ada.surname, ada.birth_date) == ("Ada", "Novak", date(1902, 4, 17))
+    assert (ada.first_name, ada.surname, ada.birth_date) == ("Ada", "Novak", "1902-04-17")
     assert (await db.entities.get_person(old.entities["life-living"])).surname == "Bartošová"
     # The reviewer's partial edit is preserved rather than completed or overwritten.
     full = await db.entities.get_person(old.entities["life-full"])

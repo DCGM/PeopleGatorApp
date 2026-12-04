@@ -22,13 +22,16 @@ def fixture_entity_id(key: str) -> UUID:
 
 @dataclass(frozen=True)
 class PersonDetails:
-    """Structured person fields (#123); None means unknown."""
+    """Structured person fields (#123); None means unknown.
+
+    A date string may be ``YYYY`` or ``YYYY-MM``; its format sets the precision (#213).
+    """
 
     first_name: str | None = None
     middle_names: str | None = None
     surname: str | None = None
-    birth_date: date | None = None
-    death_date: date | None = None
+    birth_date: date | str | None = None
+    death_date: date | str | None = None
 
     def fields(self) -> dict[str, str | date | None]:
         return asdict(self)
@@ -184,6 +187,11 @@ PEOPLE = (
     # Issue #176: repeated name mentions to select, reassign and create in bulk on a scan.
     Person("mention-edit-jan", "Jan Bulk", (),
            "Synthetic person whose name repeats on one scan in several link states.", "importer"),
+    # Issue #213: life dates known only to the year and the month. New, so created
+    # with them; no upgrade touches the earlier life-date people.
+    Person("life-partial", "Bohumil Sláma", (),
+           "Synthetic bookbinder known only by birth year and month of death.", "reviewer",
+           details=PersonDetails(first_name="Bohumil", surname="Sláma", birth_date="1868", death_date="1921-07")),
 )
 
 
