@@ -30,3 +30,40 @@ PERSON_DDL = (
 PERSON_BACKFILL = """INSERT INTO pg_demo_persons (entity_id)
     SELECT id FROM pg_demo_entities WHERE kind = 'person'
     ON CONFLICT (entity_id) DO NOTHING"""
+
+
+# Life-date precision (#213). A backend from before #213, still serving while a
+# release migrates, writes dates without their precision. Before each person
+# row write, a date without a precision, or one that is not the start of its
+# precision's period (only such a writer stores 1868-05-03 at year precision),
+# becomes a day; a cleared date clears its precision. Current writers always
+# store the period start with its precision, which this leaves unchanged.
+LIFE_DATE_PRECISION_FUNCTION = """CREATE OR REPLACE FUNCTION pg_demo_person_date_precision() RETURNS trigger
+    LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.birth_date IS NULL THEN
+            NEW.birth_date_precision := NULL;
+        ELSIF NEW.birth_date_precision IS NULL OR NEW.birth_date <> date_trunc(
+            CASE WHEN NEW.birth_date_precision >= 11 THEN 'day'
+                 WHEN NEW.birth_date_precision = 10 THEN 'month' ELSE 'year' END,
+            NEW.birth_date::timestamp)::date THEN
+            NEW.birth_date_precision := 11;
+        END IF;
+        IF NEW.death_date IS NULL THEN
+            NEW.death_date_precision := NULL;
+        ELSIF NEW.death_date_precision IS NULL OR NEW.death_date <> date_trunc(
+            CASE WHEN NEW.death_date_precision >= 11 THEN 'day'
+                 WHEN NEW.death_date_precision = 10 THEN 'month' ELSE 'year' END,
+            NEW.death_date::timestamp)::date THEN
+            NEW.death_date_precision := 11;
+        END IF;
+        RETURN NEW;
+    END $$"""
+
+LIFE_DATE_PRECISION_TRIGGER = "person_date_precision"
+
+LIFE_DATE_PRECISION_DDL = (
+    LIFE_DATE_PRECISION_FUNCTION,
+    f"DROP TRIGGER IF EXISTS {LIFE_DATE_PRECISION_TRIGGER} ON pg_demo_persons",
+    f"""CREATE TRIGGER {LIFE_DATE_PRECISION_TRIGGER} BEFORE INSERT OR UPDATE ON pg_demo_persons
+    FOR EACH ROW EXECUTE FUNCTION pg_demo_person_date_precision()""",
+)

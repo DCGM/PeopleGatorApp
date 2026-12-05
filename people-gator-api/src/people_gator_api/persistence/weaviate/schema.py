@@ -257,7 +257,8 @@ ENTITY_PROPERTIES: list[Property] = [
     _text_property("nlcr_authority_id", "Entity-level aggregated NLCR authority ID."),
 ]
 # Person fields. Dates are stored as YYYY-MM-DD text because Weaviate DATE
-# requires a time and zone; date filters and sorts require PostgreSQL.
+# requires a time and zone; date filters and sorts require PostgreSQL. A date is
+# its period start; its Wikidata precision (9 year, 10 month, 11 day) is #213's.
 PERSON_PROPERTIES: list[Property] = [
     _text_property("first_name", "Person given name."),
     _text_property("middle_names", "Person middle names."),
@@ -265,7 +266,12 @@ PERSON_PROPERTIES: list[Property] = [
     _text_property("birth_date", "Person birth date (YYYY-MM-DD).", searchable=False),
     _text_property("death_date", "Person death date (YYYY-MM-DD).", searchable=False),
 ]
+LIFE_DATE_PRECISION_PROPERTIES: list[Property] = [
+    _int_property("birth_date_precision", "Wikidata precision of the birth date."),
+    _int_property("death_date_precision", "Wikidata precision of the death date."),
+]
 ENTITY_PROPERTIES.extend(PERSON_PROPERTIES)
+ENTITY_PROPERTIES.extend(LIFE_DATE_PRECISION_PROPERTIES)
 
 ENTITY_LINK_PROPERTIES: list[Property] = [
     _text_property("entity_link_state", "Current link state.", searchable=False),
@@ -404,6 +410,7 @@ ADDITIVE_PROPERTY_MIGRATIONS: dict[str, list[Property]] = {
     ENTITY_COLLECTION: [
         *(p for p in ENTITY_PROPERTIES if p.name.startswith("last_touched")),
         *PERSON_PROPERTIES,
+        *LIFE_DATE_PRECISION_PROPERTIES,
     ],
     SOURCE_COLLECTION: [p for p in SOURCE_PROPERTIES if p.name == "name"],
 }

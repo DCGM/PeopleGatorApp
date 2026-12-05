@@ -761,6 +761,7 @@ async def seed_preview(database: Database, filesystem: Filesystem) -> SeedResult
         "people-born-1870-1910": "/people?" + urlencode({"born_from": "1870-01-01", "born_to": "1910-12-31", "sort": "birth_date", "dir": "asc"}),
         "people-died-before-1950": "/people?" + urlencode({"died_to": "1949-12-31", "sort": "death_date", "dir": "desc"}),
         "person-life-dates": f"/people/{manifest.entities['life-full']}?tab=details",
+        "person-partial-dates": f"/people/{manifest.entities['life-partial']}?tab=details",
         "faces-created-by": f"/people/{manifest.entities['ada']}?" + urlencode({"tab": "faces", "created_key": registered_keys["importer"]}),
         "mentions-created-by": f"/people/{manifest.entities['ada']}?" + urlencode({"tab": "mentions", "created_by": actors["importer"].user_id}),
     }
