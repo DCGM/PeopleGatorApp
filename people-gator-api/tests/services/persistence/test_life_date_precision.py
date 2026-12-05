@@ -259,6 +259,13 @@ async def test_migration_backfills_day_precision_and_downgrades(migrated_postgre
                 await connection.run_sync(validate_schema)
             await nested.rollback()
 
+        # A store already at d34a021b0021, such as a retained preview, gains the trigger.
+        await connection.run_sync(lambda sync: migrate(sync, "d34a021b0021", True))
+        assert not await connection.scalar(text(
+            "SELECT count(*) FROM pg_trigger WHERE tgname = 'person_date_precision' AND NOT tgisinternal"))
+        await connection.run_sync(lambda sync: migrate(sync, "head"))
+        await connection.run_sync(validate_schema)
+
         await connection.run_sync(lambda sync: migrate(sync, "d34a021b0020", True))
         assert (await connection.execute(text(
             "SELECT birth_date, death_date FROM pg_demo_persons WHERE entity_id = :id"), {"id": dated})).one() == (
