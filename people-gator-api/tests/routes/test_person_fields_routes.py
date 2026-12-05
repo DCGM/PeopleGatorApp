@@ -1,4 +1,7 @@
-"""Typed /people routes for the Person subtype; /entities stays shared-only (#123)."""
+"""Typed /people routes for the Person subtype; /entities stays shared-only (#123).
+
+Life dates carry a Wikidata precision derived from their format or set (#213).
+"""
 import uuid
 from datetime import date
 from types import SimpleNamespace
@@ -22,7 +25,10 @@ from people_gator_api.schemas.entities import (
 from people_gator_api.services.auth_service import get_auth_context
 from people_gator_api.services.database_service import get_database
 
-PERSON_FIELDS = {"first_name", "middle_names", "surname", "birth_date", "death_date"}
+PERSON_FIELDS = {
+    "first_name", "middle_names", "surname",
+    "birth_date", "birth_date_precision", "death_date", "death_date_precision",
+}
 
 
 def _client(**entities: AsyncMock) -> TestClient:
@@ -79,15 +85,63 @@ def test_create_returns_person_fields_and_normalizes_middle_names() -> None:
         "/api/v1/people", json={"name": "Ada", "entity_type": "organization"}).status_code == 422
 
 
+@pytest.mark.parametrize(("body", "stored", "rendered"), [
+    ({"birth_date": "1890"}, (date(1890, 1, 1), 9), ("1890", 9)),
+    ({"birth_date": "1890-05"}, (date(1890, 5, 1), 10), ("1890-05", 10)),
+    ({"birth_date": "1890-05-03"}, (date(1890, 5, 3), 11), ("1890-05-03", 11)),
+    ({"birth_date": "1890-05-03", "birth_date_precision": None}, (date(1890, 5, 3), 11), ("1890-05-03", 11)),
+    ({"birth_date": "1890-05-03", "birth_date_precision": 10}, (date(1890, 5, 1), 10), ("1890-05", 10)),
+    ({"birth_date": "1890-05-03", "birth_date_precision": 9}, (date(1890, 1, 1), 9), ("1890", 9)),
+    ({"birth_date": "1890-05", "birth_date_precision": 9}, (date(1890, 1, 1), 9), ("1890", 9)),
+])
+def test_date_precision_follows_format_unless_lowered(body, stored, rendered) -> None:
+    create = AsyncMock(side_effect=lambda payload, _: _person(
+        **payload.model_dump(include={"birth_date", "birth_date_precision"})))
+    response = _client(create_person=create).post("/api/v1/people", json={"name": "Ada", **body})
+    assert response.status_code == 201, response.text
+    payload = create.await_args.args[0]
+    assert (payload.birth_date, payload.birth_date_precision) == stored
+    body = response.json()
+    assert (body["birth_date"], body["birth_date_precision"]) == rendered
+    assert (body["death_date"], body["death_date_precision"]) == (None, None)
+
+
+@pytest.mark.parametrize(("birth", "death"), [
+    ("1890-05-03", "1890"),
+    ("1890-05-03", "1890-05"),
+    ("1890-05", "1890"),
+    ("1890", "1890-01-01"),
+])
+def test_death_period_may_contain_the_birth(birth, death) -> None:
+    patch = AsyncMock(return_value=_person())
+    response = _client(patch_person=patch).patch(
+        f"/api/v1/people/{uuid.uuid4()}", json={"birth_date": birth, "death_date": death})
+    assert response.status_code == 200, response.text
+
+
 @pytest.mark.parametrize("body", [
     {"birth_date": "1890-02-30"},
-    {"birth_date": "1890"},
+    {"birth_date": "1890-13"},
+    {"birth_date": "0000"},
+    {"birth_date": "189"},
+    {"birth_date": 1890},
     {"birth_date": 0},
     {"birth_date": "86400"},
     {"death_date": 86400.5},
     {"birth_date": "1890-03-14T00:00:00"},
     {"birth_date": "1890-3-14"},
     {"birth_date": "1900-01-02", "death_date": "1900-01-01"},
+    {"birth_date": "1900-05-03", "death_date": "1900-04"},
+    {"birth_date": "1900-05", "death_date": "1899"},
+    # Precision is year, month or day, sent with its date and no finer than it.
+    {"birth_date": "1890", "birth_date_precision": 10},
+    {"birth_date": "1890-05", "birth_date_precision": 11},
+    {"birth_date": "1890-05-03", "birth_date_precision": 8},
+    {"birth_date": "1890-05-03", "birth_date_precision": 12},
+    {"birth_date": "1890-05-03", "birth_date_precision": "9"},
+    {"birth_date_precision": 9},
+    {"birth_date": None, "birth_date_precision": 9},
+    {"death_date_precision": 11},
 ])
 def test_invalid_dates_are_unprocessable(body) -> None:
     create, patch = AsyncMock(), AsyncMock()
@@ -102,7 +156,10 @@ def test_patch_distinguishes_omitted_and_null_and_404s_non_people() -> None:
     patch = AsyncMock(return_value=_person())
     response = _client(patch_person=patch).patch(f"/api/v1/people/{uuid.uuid4()}", json={"death_date": None})
     assert response.status_code == 200
-    assert patch.await_args.args[1].person_values() == {"death_date": None}
+    assert patch.await_args.args[1].person_values() == {"death_date": None, "death_date_precision": None}
+    # A null precision without its date is no write, like omitting it (#213).
+    _client(patch_person=patch).patch(f"/api/v1/people/{uuid.uuid4()}", json={"birth_date_precision": None})
+    assert patch.await_args.args[1].person_values() == {}
     missing = AsyncMock(return_value=None)
     assert _client(get_person=missing).get(f"/api/v1/people/{uuid.uuid4()}").status_code == 404
     assert _client(patch_person=missing).patch(f"/api/v1/people/{uuid.uuid4()}", json={}).status_code == 404
@@ -115,6 +172,17 @@ def test_put_creates_or_replaces_and_rejects_other_types(created, code) -> None:
     assert response.status_code == code and response.json()["surname"] == "Novak"
     conflict = AsyncMock(side_effect=EntityTypeConflictError("entity_type cannot change"))
     assert _client(put_person=conflict).put(f"/api/v1/people/{uuid.uuid4()}", json={"name": "Ada"}).status_code == 409
+
+
+@pytest.mark.parametrize("fields", [{"death_date_precision": 9}, {"birth_date": "1890", "birth_date_precision": 11}])
+def test_batch_patch_and_merge_reject_invalid_precisions(fields) -> None:
+    patch, merge = AsyncMock(), AsyncMock()
+    client = _client(patch_person_batch=patch, merge_people=merge)
+    assert client.patch("/api/v1/people:batch", json=[{"entity_id": str(uuid.uuid4()), **fields}]).status_code == 422
+    assert client.post(f"/api/v1/people/{uuid.uuid4()}:merge-batch", json={
+        "source_entity_ids": [str(uuid.uuid4())], **fields}).status_code == 422
+    patch.assert_not_awaited()
+    merge.assert_not_awaited()
 
 
 def test_merge_validates_stored_dates_and_404s_non_people() -> None:

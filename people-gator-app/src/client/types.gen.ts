@@ -1732,15 +1732,27 @@ export type FoundPerson = {
     /**
      * Birth Date
      *
-     * Date of birth.
+     * Date of birth at its precision: YYYY, YYYY-MM or YYYY-MM-DD.
      */
     birth_date?: string | null;
     /**
+     * Birth Date Precision
+     *
+     * Wikidata precision of birth_date (9 year, 10 month, 11 day); null exactly when birth_date is.
+     */
+    birth_date_precision?: number | null;
+    /**
      * Death Date
      *
-     * Date of death.
+     * Date of death at its precision: YYYY, YYYY-MM or YYYY-MM-DD.
      */
     death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Wikidata precision of death_date (9 year, 10 month, 11 day); null exactly when death_date is.
+     */
+    death_date_precision?: number | null;
     /**
      * Text Score
      *
@@ -2727,15 +2739,27 @@ export type PersonCreateRequest = {
     /**
      * Birth Date
      *
-     * Person only: full date of birth (YYYY-MM-DD).
+     * Person only: date of birth as YYYY, YYYY-MM or YYYY-MM-DD; its format sets birth_date_precision unless that is given.
      */
     birth_date?: string | null;
     /**
+     * Birth Date Precision
+     *
+     * Person only: Wikidata precision of birth_date, 9 (year), 10 (month) or 11 (day), sent with birth_date and no finer than its format; omit or null to use the format's precision.
+     */
+    birth_date_precision?: 9 | 10 | 11 | null;
+    /**
      * Death Date
      *
-     * Person only: full date of death (YYYY-MM-DD); not earlier than birth_date.
+     * Person only: date of death as YYYY, YYYY-MM or YYYY-MM-DD; its period must not end before the birth period starts.
      */
     death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Person only: Wikidata precision of death_date, 9 (year), 10 (month) or 11 (day), sent with death_date and no finer than its format; omit or null to use the format's precision.
+     */
+    death_date_precision?: 9 | 10 | 11 | null;
     /**
      * Entity Type
      *
@@ -2812,15 +2836,27 @@ export type PersonMergeBatchRequest = {
     /**
      * Birth Date
      *
-     * Person only: full date of birth (YYYY-MM-DD).
+     * Person only: date of birth as YYYY, YYYY-MM or YYYY-MM-DD; its format sets birth_date_precision unless that is given.
      */
     birth_date?: string | null;
     /**
+     * Birth Date Precision
+     *
+     * Person only: Wikidata precision of birth_date, 9 (year), 10 (month) or 11 (day), sent with birth_date and no finer than its format; omit or null to use the format's precision.
+     */
+    birth_date_precision?: 9 | 10 | 11 | null;
+    /**
      * Death Date
      *
-     * Person only: full date of death (YYYY-MM-DD); not earlier than birth_date.
+     * Person only: date of death as YYYY, YYYY-MM or YYYY-MM-DD; its period must not end before the birth period starts.
      */
     death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Person only: Wikidata precision of death_date, 9 (year), 10 (month) or 11 (day), sent with death_date and no finer than its format; omit or null to use the format's precision.
+     */
+    death_date_precision?: 9 | 10 | 11 | null;
     /**
      * Description
      *
@@ -2891,15 +2927,27 @@ export type PersonMergeFromRequest = {
     /**
      * Birth Date
      *
-     * Person only: full date of birth (YYYY-MM-DD).
+     * Person only: date of birth as YYYY, YYYY-MM or YYYY-MM-DD; its format sets birth_date_precision unless that is given.
      */
     birth_date?: string | null;
     /**
+     * Birth Date Precision
+     *
+     * Person only: Wikidata precision of birth_date, 9 (year), 10 (month) or 11 (day), sent with birth_date and no finer than its format; omit or null to use the format's precision.
+     */
+    birth_date_precision?: 9 | 10 | 11 | null;
+    /**
      * Death Date
      *
-     * Person only: full date of death (YYYY-MM-DD); not earlier than birth_date.
+     * Person only: date of death as YYYY, YYYY-MM or YYYY-MM-DD; its period must not end before the birth period starts.
      */
     death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Person only: Wikidata precision of death_date, 9 (year), 10 (month) or 11 (day), sent with death_date and no finer than its format; omit or null to use the format's precision.
+     */
+    death_date_precision?: 9 | 10 | 11 | null;
     /**
      * Description
      *
@@ -2970,15 +3018,27 @@ export type PersonPatchBatchItem = {
     /**
      * Birth Date
      *
-     * Person only: full date of birth (YYYY-MM-DD).
+     * Person only: date of birth as YYYY, YYYY-MM or YYYY-MM-DD; its format sets birth_date_precision unless that is given.
      */
     birth_date?: string | null;
     /**
+     * Birth Date Precision
+     *
+     * Person only: Wikidata precision of birth_date, 9 (year), 10 (month) or 11 (day), sent with birth_date and no finer than its format; omit or null to use the format's precision.
+     */
+    birth_date_precision?: 9 | 10 | 11 | null;
+    /**
      * Death Date
      *
-     * Person only: full date of death (YYYY-MM-DD); not earlier than birth_date.
+     * Person only: date of death as YYYY, YYYY-MM or YYYY-MM-DD; its period must not end before the birth period starts.
      */
     death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Person only: Wikidata precision of death_date, 9 (year), 10 (month) or 11 (day), sent with death_date and no finer than its format; omit or null to use the format's precision.
+     */
+    death_date_precision?: 9 | 10 | 11 | null;
     /**
      * Thumbnail Face Id
      *
@@ -3056,15 +3116,27 @@ export type PersonPatchRequest = {
     /**
      * Birth Date
      *
-     * Person only: full date of birth (YYYY-MM-DD).
+     * Person only: date of birth as YYYY, YYYY-MM or YYYY-MM-DD; its format sets birth_date_precision unless that is given.
      */
     birth_date?: string | null;
     /**
+     * Birth Date Precision
+     *
+     * Person only: Wikidata precision of birth_date, 9 (year), 10 (month) or 11 (day), sent with birth_date and no finer than its format; omit or null to use the format's precision.
+     */
+    birth_date_precision?: 9 | 10 | 11 | null;
+    /**
      * Death Date
      *
-     * Person only: full date of death (YYYY-MM-DD); not earlier than birth_date.
+     * Person only: date of death as YYYY, YYYY-MM or YYYY-MM-DD; its period must not end before the birth period starts.
      */
     death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Person only: Wikidata precision of death_date, 9 (year), 10 (month) or 11 (day), sent with death_date and no finer than its format; omit or null to use the format's precision.
+     */
+    death_date_precision?: 9 | 10 | 11 | null;
     /**
      * Thumbnail Face Id
      *
@@ -3136,15 +3208,27 @@ export type PersonResponse = {
     /**
      * Birth Date
      *
-     * Date of birth.
+     * Date of birth at its precision: YYYY, YYYY-MM or YYYY-MM-DD.
      */
     birth_date?: string | null;
     /**
+     * Birth Date Precision
+     *
+     * Wikidata precision of birth_date (9 year, 10 month, 11 day); null exactly when birth_date is.
+     */
+    birth_date_precision?: number | null;
+    /**
      * Death Date
      *
-     * Date of death.
+     * Date of death at its precision: YYYY, YYYY-MM or YYYY-MM-DD.
      */
     death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Wikidata precision of death_date (9 year, 10 month, 11 day); null exactly when death_date is.
+     */
+    death_date_precision?: number | null;
     /**
      * Last Touched At
      */

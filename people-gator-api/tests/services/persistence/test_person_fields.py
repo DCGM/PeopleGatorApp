@@ -80,14 +80,14 @@ async def test_typed_create_read_patch_clear_and_replace(persons):
     r = persons
     bo = await r.db.entities.get_person(r.ids["bo"])
     assert (bo.first_name, bo.middle_names, bo.surname) == ("Bohumil", "Karel Jan", "Novák")
-    assert (bo.birth_date, bo.death_date) == (date(1901, 1, 1), None)
+    assert (bo.birth_date, bo.death_date) == ("1901-01-01", None)
     ev = await r.db.entities.get_person(r.ids["ev"])
     assert (ev.first_name, ev.birth_date) == (None, None)
 
     patched = await r.db.entities.patch_person(r.ids["bo"], PersonPatchRequest(
         death_date=date(1970, 2, 2), middle_names=None,
     ), r.actor)
-    assert (patched.first_name, patched.middle_names, patched.death_date) == ("Bohumil", None, date(1970, 2, 2))
+    assert (patched.first_name, patched.middle_names, patched.death_date) == ("Bohumil", None, "1970-02-02")
     assert patched.last_touched_at is not None
 
     # A partial patch is validated against the stored birth date and changes nothing.
@@ -96,7 +96,7 @@ async def test_typed_create_read_patch_clear_and_replace(persons):
             death_date=date(1900, 1, 1), name="Must not change",
         ), r.actor)
     after = await r.db.entities.get_person(r.ids["bo"])
-    assert (after.name, after.death_date) == ("Person bo", date(1970, 2, 2))
+    assert (after.name, after.death_date) == ("Person bo", "1970-02-02")
 
     batch = await r.db.entities.patch_person_batch([
         PersonPatchBatchItem(entity_id=r.ids["ev"], surname="  Echo  "),
@@ -115,7 +115,7 @@ async def test_typed_create_read_patch_clear_and_replace(persons):
     created = await r.db.entities.put_person(new_id, PersonCreateRequest(
         name="Put Person", birth_date=date(2000, 1, 1),
     ), r.actor)
-    assert created.created and (await r.db.entities.get_person(new_id)).birth_date == date(2000, 1, 1)
+    assert created.created and (await r.db.entities.get_person(new_id)).birth_date == "2000-01-01"
     made = await r.db.entities.create_person(PersonCreateRequest(name="Made", surname="Maker"), r.actor)
     assert made.surname == "Maker" and made.entity_type == "person"
 
@@ -126,7 +126,7 @@ async def test_generic_entities_keep_person_fields_unchanged(persons):
     await r.db.entities.patch(r.ids["ada"], EntityPatchRequest(short_description="Shared edit"), r.actor)
     await r.db.entities.put(r.ids["ada"], EntityCreateRequest(entity_type="person", name="Ada Shared"), r.actor)
     ada = await r.db.entities.get_person(r.ids["ada"])
-    assert (ada.name, ada.short_description, ada.surname, ada.birth_date) == ("Ada Shared", None, "Novak", date(1890, 3, 1))
+    assert (ada.name, ada.short_description, ada.surname, ada.birth_date) == ("Ada Shared", None, "Novak", "1890-03-01")
     created = await r.db.entities.create(EntityCreateRequest(entity_type="person", name="Shared Only"), r.actor)
     assert (await r.db.entities.get_person(created.entity_id)).surname is None
 
@@ -158,7 +158,7 @@ async def test_merge_keeps_target_fields_unless_set(persons):
     merged = await r.db.entities.merge_people(
         r.ids["ada"], PersonMergeBatchRequest(source_entity_ids=[r.ids["bo"]]), context=r.actor)
     target = merged.merged_entity
-    assert (target.first_name, target.birth_date, target.death_date) == ("Ada", date(1890, 3, 1), date(1962, 5, 4))
+    assert (target.first_name, target.birth_date, target.death_date) == ("Ada", "1890-03-01", "1962-05-04")
     assert target.middle_names is None
 
     with pytest.raises(InvalidPersonFieldsError):
@@ -266,7 +266,8 @@ async def test_migration_upgrades_existing_people_and_downgrades(migrated_postgr
         with pytest.raises(Exception, match="ck_pg_demo_persons_life_dates"):
             async with connection.begin_nested():
                 await connection.execute(text(
-                    "UPDATE pg_demo_persons SET birth_date = '1900-01-02', death_date = '1900-01-01'"))
+                    "UPDATE pg_demo_persons SET birth_date = '1900-01-02', death_date = '1900-01-01', "
+                    "birth_date_precision = 11, death_date_precision = 11"))
 
         await connection.execute(text("ALTER TABLE pg_demo_persons DROP CONSTRAINT ck_pg_demo_persons_life_dates"))
         with pytest.raises(Exception, match="life-date constraint"):

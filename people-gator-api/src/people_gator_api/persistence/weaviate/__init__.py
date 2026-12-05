@@ -71,6 +71,7 @@ from people_gator_api.schemas.entities import (
     EntityResponse,
     entity_replacement,
     validate_life_dates,
+    PERSON_FIELDS,
     GenericEntityListRequest,
     GenericEntityPatchRequest,
     GenericEntityResponse,
@@ -207,9 +208,8 @@ _LIFE_DATE_FILTERS = ("birth_date_from", "birth_date_to", "death_date_from", "de
 
 def _check_person_dates(entity: EntityResponse, changes: dict[str, object]) -> None:
     """Validate life dates after combining a partial change with stored values."""
-    merged = entity.model_copy(update=changes)
     try:
-        validate_life_dates(merged.birth_date, merged.death_date)
+        validate_life_dates({**entity.model_dump(include=set(PERSON_FIELDS)), **changes})
     except ValueError as exc:
         raise InvalidPersonFieldsError(str(exc)) from exc
 
