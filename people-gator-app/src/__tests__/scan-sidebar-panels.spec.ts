@@ -178,12 +178,101 @@ describe('People panel (#103)', () => {
     expect(labels).toEqual(['Scope: All people', 'Face model: model-b'])
   })
 
-  it('keeps an empty, fixed-height attachment row without context', () => {
+  it('clears typed text at once and keeps attachments (#205)', async () => {
+    const wrapper = panel({ text: 'Ada', searchTexts: ['Lina'], scored: true })
+    const group = wrapper.get('[data-slot="input-group"]')
+    expect(group.findAll('button').map((button) => button.text())).toEqual(['', 'Search'])
+    await group.get('[aria-label="Clear search"]').trigger('click')
+    expect(wrapper.emitted('update:text')).toEqual([['']])
+    expect(wrapper.emitted('removeText')).toBeUndefined()
+    expect(wrapper.emitted('clearAttachments')).toBeUndefined()
+    await wrapper.setProps({ text: '' })
+    expect(group.find('[aria-label="Clear search"]').exists()).toBe(false)
+  })
+
+  it('lists attached mention texts with their own and a shared remove action (#205)', async () => {
+    const wrapper = panel({ searchTexts: ['Ada'], scored: true })
+    const context = wrapper.get('[aria-label="Search context"]')
+    expect(context.findAll('[data-search-text]').map((chip) => chip.text())).toEqual(['Ada'])
+    // A single attachment needs no shared action.
+    expect(context.text()).not.toContain('Remove all')
+    await wrapper.setProps({ searchTexts: ['Ada', 'Lina Archivist'] })
+    expect(context.findAll('[data-search-text]').map((chip) => chip.text())).toEqual([
+      'Ada',
+      'Lina Archivist',
+    ])
+    await context.get('[aria-label="Remove mention text Lina Archivist"]').trigger('click')
+    expect(wrapper.emitted('removeText')).toEqual([['Lina Archivist']])
+    const all = context.findAll('button').find((button) => button.text() === 'Remove all')!
+    await all.trigger('click')
+    expect(wrapper.emitted('clearAttachments')).toHaveLength(1)
+    // A face and one text are two attachments.
+    await wrapper.setProps({ searchTexts: ['Ada'], searchFaceId: 'face-a' })
+    expect(context.text()).toContain('Remove all')
+  })
+
+  it('offers selected mentions only while one of their texts is not attached (#205)', async () => {
+    const wrapper = panel({
+      selectedMentions: [
+        { entityId: null, text: ' Ada ' },
+        { entityId: null, text: 'Lina' },
+      ],
+      searchTexts: ['Ada'],
+    })
+    async function mentionsItem() {
+      await wrapper.get('[aria-label="Add search context"]').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+        item.textContent?.includes('Selected mentions'),
+      )!
+    }
+    let item = await mentionsItem()
+    expect(item.hasAttribute('data-disabled')).toBe(false)
+    item.click()
+    await flushPromises()
+    expect(wrapper.emitted('attachSelectedMentions')).toHaveLength(1)
+    // Once every selected text is attached, there is nothing left to add.
+    await wrapper.setProps({ searchTexts: ['Ada', 'Lina'] })
+    item = await mentionsItem()
+    expect(item.hasAttribute('data-disabled')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps the attachment row without context, and wraps its tags (#205)', () => {
     const wrapper = panel()
     const context = wrapper.get('[aria-label="Search context"]')
-    expect(context.classes()).toContain('h-8')
+    expect(context.classes()).toEqual(expect.arrayContaining(['min-h-8', 'flex-wrap']))
+    expect(context.classes()).not.toContain('overflow-x-auto')
     expect(context.find('[data-search-face]').exists()).toBe(false)
     expect(context.find('[aria-label="Add search context"]').exists()).toBe(true)
+  })
+
+  it('shows attachments as outline tags and keeps focus in the row on removal (#205)', async () => {
+    const wrapper = panel({ searchFaceId: 'face-a', searchTexts: ['Ada', 'Lina'], scored: true })
+    document.body.append(wrapper.element)
+    const context = wrapper.get('[aria-label="Search context"]')
+    const tags = context.findAll('[data-search-attachment]')
+    expect(tags.map((tag) => tag.element.tagName)).toEqual(['SMALL', 'SMALL', 'SMALL'])
+    expect(tags.map((tag) => tag.attributes('data-slot'))).toEqual(['badge', 'badge', 'badge'])
+    const remove = context.get('[aria-label="Remove mention text Ada"]')
+    expect(remove.classes()).toContain('rounded-full')
+    ;(remove.element as HTMLElement).focus()
+    await remove.trigger('click')
+    expect(wrapper.emitted('removeText')).toEqual([['Ada']])
+    // The parent drops the text; the tag that takes its place gets focus.
+    await wrapper.setProps({ searchTexts: ['Lina'] })
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove mention text Lina')
+    // Removing the last tag falls back to the tag before it.
+    await context.get('[aria-label="Remove mention text Lina"]').trigger('click')
+    await wrapper.setProps({ searchTexts: [] })
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove search face')
+    // Remove all leaves only the add button.
+    await wrapper.setProps({ searchTexts: ['Ada'] })
+    const all = context.findAll('button').find((button) => button.text() === 'Remove all')!
+    await all.trigger('click')
+    await wrapper.setProps({ searchFaceId: null, searchTexts: [] })
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Add search context')
+    wrapper.unmount()
   })
 
   it('reveals a newly previewed person once, not again as more results load', async () => {
