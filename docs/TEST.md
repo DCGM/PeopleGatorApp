@@ -114,9 +114,11 @@ PYTHONPATH=deploy/people-gator-deploy/src python3 -B -m unittest discover -s dep
 ```
 
 The [utility guide](../deploy/people-gator-deploy/README.md#development) explains
-`PREVIEW_TEST_POSTGRES_CONTAINER` for actual database-isolation checks and
-`PREVIEW_TEST_OTEL=1` for Docker log-delivery checks. These flags require the
-documented disposable infrastructure; do not enable them against shared data.
+`PREVIEW_TEST_POSTGRES_CONTAINER` for actual database-isolation checks,
+`STAGING_TEST_DATABASE_PORT` (with `STAGING_TEST_POSTGRES_CONTAINER`) for
+database-only snapshot checks and `STAGING_TEST_IMAGE` for the staging runtime
+image gate. These settings require the documented disposable infrastructure; do
+not enable them against shared data.
 
 Report passes, failures and skips separately, along with commands, relevant
 service prerequisites and material limitations. A skipped integration is
@@ -207,8 +209,8 @@ the CI options.
 
 ### What CI runs
 
-The [CI workflow](../.github/workflows/ci.yml) currently runs on every push and
-pull request:
+The [CI workflow](../.github/workflows/ci.yml) runs for pull requests, pushes to
+`main`, `v*` tags and manual runs (a daily scheduled run only prunes previews):
 
 1. Frontend dependency installation, type checking and the Vitest suite.
 2. Backend locked dependency installation and disposable PostgreSQL databases
@@ -220,12 +222,17 @@ pull request:
 4. In parallel, the `tools` part: real CLI migration → seed → seed → schema
    check using disposable local storage, then the deployment utility tests from
    the same checkout, including the workflow and runner-guard tests, with live
-   PostgreSQL isolation enabled; it does not enable live Weaviate or OTLP log
-   delivery. The utility is then installed exactly as the deploy jobs install it.
-5. After frontend/backend checks pass, production image builds; same-repository
+   PostgreSQL isolation and database-only snapshot preservation enabled; it does
+   not enable live Weaviate or the staging runtime-image gate. The utility is then
+   installed exactly as the deploy jobs install it.
+5. The `wiki` job runs the wiki builder's tests and `python3 docs/wiki/publish.py
+   check`, which fails on broken files or anchors in the published guides. After
+   a push to `main`, `publish-wiki` publishes the build to the GitHub wiki (see
+   [Wiki publishing](wiki/README.md)).
+6. After frontend/backend checks pass, production image builds; same-repository
    events publish them to GHCR as `sha-<commit>`. Forks receive checks and a
    build without publication.
-6. Deploy jobs for same-repository PRs, pushes to `main` and `v*` tags run on
+7. Deploy jobs for same-repository PRs, pushes to `main` and `v*` tags run on
    the self-hosted runners in the same workflow run.
 
 There is no automated browser journey, performance threshold or coverage
@@ -299,7 +306,7 @@ prerequisites or CI execution change.
 layout against a running, migrated, twice-seeded synthetic instance. It verifies
 header/body geometry, desktop remaining-height layout without footer, title or Load more, filter sidebar/drawer with a People range, Add column menu, drag/keyboard column reordering, label-menu column removal, mobile viewport-height layout, shadcn ScrollArea wheel/keyboard scrolling and sticky headers,
 opaque cursor loading at left/middle/right, a held next-page request with one skeleton row, keyboard sizing, tri-state header
-sorting and shared sort/history/search defaults, session reload/navigation,
+sorting and shared sort/history/search defaults, reload/navigation persistence,
 document/library links and first-page viewer/editor navigation, canonical counts, missing media and
 dark theme. The mobile context also checks horizontal/vertical touch swipes
 through Chromium touch events. Physical touch/trackpad devices are not tested. Unit tests cover storage failures,
@@ -314,9 +321,10 @@ DOCUMENT_TABLE_ORIGIN=http://127.0.0.1:5211 \
 DOCUMENT_TABLE_EVIDENCE=/tmp/document-table-evidence node scripts/check-document-navigation.mjs
 ```
 
-Captures use desktop 1440 × 900 and mobile 390 × 844 CSS pixels. Visible-column
-preferences persist for the browser tab; resized widths remain local to the
-mounted view. `npm run test:document-widths` remains a compatibility entry point
+Captures use desktop 1440 × 900 and mobile 390 × 844 CSS pixels. Column
+visibility, order and widths persist in `localStorage` across reloads and browser
+sessions on the same origin; `scripts/check-document-persistence.mjs` checks that
+persistence (#142). `npm run test:document-widths` remains a compatibility entry point
 for the same maintained browser checks and accepts `DOCUMENT_WIDTHS_ORIGIN`
 and `DOCUMENT_WIDTHS_EVIDENCE` (default origin port 5193).
 
@@ -324,7 +332,7 @@ and `DOCUMENT_WIDTHS_EVIDENCE` (default origin port 5193).
 
 `people-gator-app/scripts/check-document-creation.mjs` exercises the real seeded
 `preview-creation` scenario at 1440 × 900 and 390 × 844 CSS pixels. It checks
-hidden defaults, column add/move/remove and tab-session reload persistence,
+hidden defaults, column add/move/remove and reload persistence,
 creator/API-key labels, local dates and Unknown legacy values. Mobile captures
 scroll the table horizontally to show each new column. See the
 [evidence and reproduction command](evidence/issue128/README.md).

@@ -46,7 +46,11 @@ docker run -d --name people-gator-dev-db \
 
 For later sessions run `docker start people-gator-dev-db`. Wait until
 `docker exec people-gator-dev-db pg_isready -U test -d people_gator` succeeds.
-Preserve the named volume if you want to keep annotation edits.
+Preserve the named volume if you want to keep annotation edits. To start over,
+remove the container and its volume and also delete
+`people-gator-api/.cache/storage`: the seed keeps its checkpoints in local storage
+(`peoplegator_api/preview-seed.json`), so a fresh database needs fresh storage.
+Then repeat the setup below, including the users file.
 
 Create `people-gator-api/.env` with the following content, or merge it into your
 existing local configuration without overwriting user settings:
@@ -186,7 +190,12 @@ PYTHONPATH=deploy/people-gator-deploy/src python3 -B -m unittest discover -s dep
 
 Run it from the repository root with PyYAML available (or through `uv run` from
 `people-gator-api`, as CI does). The [utility guide](../deploy/people-gator-deploy/README.md#development)
-explains the opt-in database-isolation, snapshot, runtime-image and log-delivery checks.
+explains the opt-in database-isolation, snapshot and runtime-image checks.
+
+The guides listed in [`docs/wiki/SIDEBAR.md`](wiki/SIDEBAR.md), including this
+one, are published to the GitHub wiki. After changing one, run
+`python3 docs/wiki/publish.py check` from the repository root; CI's `wiki` job
+runs the same check (see [Wiki publishing](wiki/README.md)).
 
 For the disposable media-upload concurrency investigation, see
 [Reproduce media upload connection starvation](../people-gator-api/docs/MEDIA-UPLOAD-CONCURRENCY.md).

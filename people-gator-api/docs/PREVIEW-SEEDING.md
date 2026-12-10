@@ -70,8 +70,8 @@ This does not automatically seed the actual staging environment.
 
 | Scenario | Example |
 | --- | --- |
-| Default Documents landing | Open `default-documents` (the application root): Documents is current, with named document rows. Find **Portrait album**, click its name to browse pages, then use the PeopleGator logo or first breadcrumb to return. `default-documents-scans` opens the same album in explicit Scan search. |
-| Mobile filtering | Open the printed mobile-filters link on a narrow viewport; only search and the sliders toggle show until expanded |
+| Default Documents landing | Open `default-documents` (the application root): Documents is current, with named document rows. Find **Portrait album**, click its name to browse pages, then use the PeopleGator logo or first breadcrumb to return. The older `default-documents-scans` link (`/scans?document=…`) redirects to the album's first page. |
+| Mobile filtering | Open the printed mobile-filters link below 1024px; filters stay in a drawer behind the sliders button, with applied-filter tags under search |
 | Identity editing and aliases | Ada Novak, alias A. Novak; six people in total |
 | Faces and mentions together | Ada Novak across Portrait album and Research notes |
 | Faces only | Emil Dvorak and the A. Novak duplicate candidate |
@@ -96,11 +96,11 @@ This does not automatically seed the actual staging environment.
 
 Open the people search page and try the assignment, document, user and API-key
 filters. The CLI also prints a `mobile-filters` URL combining a Novak search with
-assignment, document, user and API-key filters. On screens narrower than 640px,
-filter controls are collapsed by default behind the search row's sliders
-button, while active badges remain visible below. Opening it reveals every
-filter; the sliders button collapses it without clearing the query. Desktop
-shows all selectors in one wrapping flex panel. In a person's detail view, Statistics shows **Last change**.
+assignment, document, user and API-key filters. From 1024px, People shows its
+filters in a left sidebar with **Applied filters** tags below the selectors; below
+1024px the search row's sliders button (**Show filters**) opens them in a drawer,
+and applied-filter tags stay visible under search. Closing the drawer keeps the
+query and filters. In a person's detail view, Statistics shows **Last change**.
 Edit a profile or assign a face to see processing attribution change. The two
 synthetic API-key registry entries demonstrate historical filtering and attribution;
 they cannot authenticate requests because no secret configuration is installed.
@@ -181,9 +181,10 @@ scans and **Document awaiting scans** with no pages. **Album in another library*
 in `preview-nlk` deliberately shares the album's document UUID; its single page
 must stay scoped to its own document row. **Legacy unnamed document** has one scan and no stored
 name, demonstrating the `Document <document_id>` name fallback on fresh previews.
-`/scans` also includes **Unregistered scan collection**,
-which has local media but no registered document and is absent from Documents.
-The seed CLI prints `grouped-documents` and `unregistered-scan` links.
+**Unregistered scan collection** has local media but no registered document and
+is absent from Documents; `document-browse-unregistered` and the older
+`unregistered-scan` link open its page. The seed CLI also prints a
+`grouped-documents` link.
 
 Existing document identities are retained. New registrations receive their fixture
 titles; documents already seeded without names keep their nullable name and use the
@@ -204,11 +205,11 @@ once. Verification is a PATCH attributed to the Preview reviewer, with a UTC
 server timestamp. Existing fixtures and checkpoints are retained; reruns leave
 review edits and verification metadata intact.
 
-Open the document from Documents, try the scan's Link state controls and its
-**Statistics** tab at the top of the scan pane (below the scan on mobile). It shows **This page** and **Whole document** counts
-without covering the scan. The CLI prints a `page-statistics` link to page 2; the older `link-statistics` fragment remains supported,
-where the page's verified/unassigned counts can be compared with all four states
-across the document. Then follow Ada Review to the shared Faces /
+Open the document from Documents, try the scan's link-state toggles and the right
+panel's **Info** tab: **This page** shows face and mention counts per link state.
+The CLI prints a `page-statistics` link (`panel=statistics`) to page 2; it and the
+older `link-statistics` fragment open Info. Compare page 2's verified/unassigned
+counts with page 1's automatic/manual ones. Then follow Ada Review to the shared Faces /
 Mentions filter. All includes unassigned annotations; selecting all three states
 includes only assigned annotations. Filter Documents or People by Verified to
 find the example even before loading its second scan. The existing Document
@@ -290,26 +291,24 @@ unnamed legacy document remain usable without processing history.
 
 The seed output's `compact-document-filters` link selects both libraries,
 automatic/verified states, no unassigned faces and the reviewer while preserving
-the title search. Use it to check content-sized selectors in a single wrapping
-flex panel: search occupies two thirds of the first line from 640px, and later
-filter rows span the full panel. On mobile, expand filters with the sliders
-button. The underlined document title, bold orange library and archive ID form
-one link to its scans; each preview links to its exact page without repeating
-library information. The `outline-filter-badges` link searches by archive UUID
-with two libraries and link states selected: check that active filters use
-standard outline badges with small labels, and that the link-state combobox
-matches the height of the Libraries and Unassigned faces comboboxes. The
-printed `mobile-filters` link also demonstrates the Assigned faces combobox
-alongside link state and document filters on People. The result counter appears
+the title search. Documents shows each criterion as a removable tag under
+**Applied filters**; link-state and unassigned-face criteria from such links have
+tags but no sidebar control (see
+[Documents filter sidebar](#documents-filter-sidebar-and-count-ranges-111)).
+The `outline-filter-badges` link searches by archive UUID with two libraries and
+link states selected: check that active filters use standard outline badges with
+small labels. The printed `mobile-filters` link demonstrates People's
+**Assignment** (Assigned faces) filter alongside link state and document filters
+in the same sidebar/drawer layout. The result counter appears
 at the right end of the search input group, after the clear-search button. Remove a badge with its X button
 to update both the URL and results. The `rounded-filter-removal` link demonstrates
 circular X buttons for library, link-state and unassigned-face badges. Hover or
 keyboard-focus one, then remove its filter while preserving the search text.
 The document table shows registered page counts, modification metadata and
 annotation statistics in configurable columns. Click a document name to open its
-scan list. The existing `document-preview-remainder` link now demonstrates a
-six-page document through its Pages total; First page provides one
-thumbnail, or open the name link to browse all six scans.
+first page with the page strip expanded. The existing `document-preview-remainder`
+link demonstrates a six-page document through its Pages total; First page provides
+one thumbnail, or open the name link to browse all six pages.
 
 The document API accepts `filter.last_touched_from` and `filter.last_touched_to`
 (inclusive, timezone-aware), repeated `filter.last_touched_by_user_id`,
@@ -401,8 +400,9 @@ The repository test paginates all six pages and checks that selecting the import
 reduces the list to four annotated pages. Twice-run preservation retains the
 unannotated page and its source/processing metadata.
 
-The `scan-assignment-search` example opens scans for Irena's annotation review ledger.
-Open its page, select a face and search for **Ada Novak** in the assignment panel.
+The `scan-assignment-search` example (an older `/scans?document=…` link) opens the
+first page of Irena's annotation review ledger. Select a face and search for
+**Ada Novak** in the People tab.
 Ada has evidence elsewhere and must remain available as a database candidate:
 opening the scan must not silently add an evidence-source filter. Explicitly
 selected annotation filters still apply. Repository coverage checks candidate
@@ -424,7 +424,7 @@ and mentions in two libraries. **Annotation review ledger** (`preview-mzk`) has
 an importer-created face and a reviewer-verified face; **Annotation review
 correspondence** (`preview-nlk`) has a manual face and a verified mention.
 Select a modification user, API key, date bound or document to follow the same
-annotation criteria through Documents, People, profiles and scan lists. Opened scan pages retain
+annotation criteria through Documents, People and profiles. Opened scan pages retain
 these criteria for navigation but show their complete page entities. Combining
 criteria from different annotations must not produce a match.
 
@@ -444,14 +444,13 @@ examples for manual and unassigned faces. This entry point reuses existing local
 media and stable records and leaves review edits and timestamps unchanged.
 
 The `page-activity` example opens the annotation review ledger directly with
-`panel=activity`. Its two faces and one mention have two importer edits and one
-later reviewer verification. In the scan sidebar, choose Activity, then By user:
-Preview reviewer summarizes the reviewer-verified face. These group headings
-are informational and do not edit workspace filters. By day groups the recorded
-annotation edits in browser local time. The default Faces tab contains the gallery, current face and assignment candidates.
-Faces, Activity and Statistics share the top-level pane navigation; Activity uses
-the full remaining pane height and scrolls independently of the scan. The seed's activity link is additive and
-does not rewrite reviewed fixture data.
+`panel=activity`, which opens the right panel's **Info** tab. Its two faces and
+one mention have two importer edits and one later reviewer verification.
+**Latest changes** lists each face's and mention's latest change under day
+headings in browser local time, with its editor; **Newest first** / **Oldest
+first** switches the order. The right panel's tabs are People (the default),
+Faces, Mentions and Info; Info scrolls independently of the scan. The seed's
+activity link is additive and does not rewrite reviewed fixture data.
 
 
 The `linked-face-states` entry point opens Irena Evidence with Automatic, Manual
@@ -464,7 +463,7 @@ filter against actual detections, resolves their media and preserves them on rer
 
 The `person-evidence-cards` entry point shows all four Irena Evidence faces,
 including three assignment states, libraries and importer/reviewer attribution.
-Faces uses the same compact card spacing, shape and library color as Discover:
+Faces uses the same compact card spacing, shape and library color as Found faces:
 the first row below the photo is assignment icon/state plus `conf` (detection
 confidence), followed by library plus truncated document ID and last-change/user rows. Cards do not show
 raw detection/page IDs, matching labels, image status badges or reserved
@@ -560,8 +559,7 @@ set `BOX_DRAG_ORIGIN` and `BOX_DRAG_SEED_LOG` (the second seed run's output).
 The CLI's `person-last-change` link opens **Ada Review**, reusing the Link state
 review fixtures. Her Statistics tab shows **Face annotations** and **Mention
 annotations** as automatic/manual/verified icon-value pairs (1 / 0 / 1 each),
-right to left, beside the existing Face detections, Document mentions and
-Libraries totals. **Last change** is always visible with the editor under
+right to left, below the **Libraries** total. **Last change** is always visible with the editor under
 **Modified by** and the API key (or **No API key**).
 
 Under 24 hours the value reads `modified just now`, `modified N min ago` or
@@ -580,8 +578,8 @@ Open `filter_examples.person-portrait-selection` (Irena Evidence). Her initial
 manual portrait is the last UUID among her four synthetic linked faces, so it
 differs from the first listed face. Select one face in the evidence grid, then
 choose **Use as portrait** in the bottom bar (`person-portrait-selection`).
-Select the face marked **Portrait** and choose **Use automatic** to reset. Change evidence
-filters, reload, and compare People search, Discover people, and scan assignment
+Select the face marked **Profile photo** and choose **Use automatic** to reset. Change evidence
+filters, reload, and compare People search, Similar people, and scan assignment
 candidates. The portrait remains canonical while evidence cards show their own
 faces. Ada Novak demonstrates a persisted automatic portrait: the first assigned
 face stays selected through later assignments, identity edits and reseeding while
@@ -605,15 +603,15 @@ self-contained sorting scenario with stable keys only:
 | Fixture | Demonstrates |
 | --- | --- |
 | `sorting-ledger` (`preview-nlk`, "Řádková ledger", 3 pages, one evidence-free) and `sorting-notes` (`preview-mzk`, "radkova notes", 1 page) | Accent/case-insensitive name order ("Ř" folds to "r"), library order, uneven page counts and the most pages in `preview-nlk` |
-| Faces `sorting-manual` (0.62), `sorting-automatic` (0.88, automatic), `sorting-verified` (0.75) and unassigned `sorting-similar` (0.91) | Confidence, assignment-state (verified, manual, automatic, unassigned last) and source order; a similar unassigned face in Discover |
+| Faces `sorting-manual` (0.62), `sorting-automatic` (0.88, automatic), `sorting-verified` (0.75) and unassigned `sorting-similar` (0.91) | Confidence, assignment-state (verified, manual, automatic, unassigned last) and source order; a similar unassigned face in Found faces |
 | Mentions recorded as "Marta Řádková" (×3), "M. Řádková", "MARTA ŘÁDKOVÁ" and "Marta Radkova" | Exact appearance groups that never merge spelling, case or accent variants, with full counts |
 
 Explore the seed report's `sorting-*` links: `sorting-documents` (Documents by
 page count), `sorting-document-names` (search with an explicit name order),
-`sorting-people`, `sorting-scans` (one document's pages by page ID descending),
+`sorting-people`, `sorting-scans` (an older `/scans` link that now opens the ledger's first page),
 `sorting-faces` (Marta's faces by confidence), `sorting-mention-groups`
 (Mentions → Mention by occurrence count; expanded groups show their
-occurrences, sorted independently) and `sorting-similar-faces` (Discover). Choose
+occurrences, sorted independently) and `sorting-similar-faces` (Found faces on the Faces tab). Choose
 a strategy (field and direction, such as *Pages · Highest first*) in a panel's
 single **Sort** select, reload, copy the link and use Back/Forward; each panel
 keeps its own choice. Seeded edit times are recorded by
@@ -676,10 +674,10 @@ own-record predicates through explicit URLs:
 3. `shared-filters-person-faces` opens Hana under the curator selection. Her
    reviewer-edited face is absent until the modifier tag is removed. Changing to
    Mentions resets the filters rather than applying face criteria to mentions.
-4. `shared-filters-page` selects only the ledger's first page. Top-level People
-   and Documents reset that selection. `shared-filters-page-people` explicitly
+4. `shared-filters-page` (an older `/scans?page=…` link) opens the ledger's first
+   page. Top-level People and Documents start unfiltered. `shared-filters-page-people` explicitly
    applies the page filter to People and finds Hana through her face.
-5. A document's name link selects only its internal document UUID in Scans.
+5. A document's name link opens only that document's first page.
    **Shared filter mirror** in preview-nlk has a separate identity despite reusing
    the ledger's archive UUID; its unannotated page remains browsable.
 6. Copy/reload a filtered URL and use Back/Forward to restore actual URL state.
@@ -688,11 +686,11 @@ own-record predicates through explicit URLs:
 
 ## Fresh destination navigation (#109)
 
-Open `reset-navigation-documents`, `reset-navigation-scans` or
-`reset-navigation-people`. Each explicitly selects preview-mzk. Click each
-Documents, Scans and People navigation control, including the active section:
-there must be no filter tags or inherited URL criteria at the destination.
-Default Documents/Scans include **Shared filter mirror** and its local scan in
+Open `reset-navigation-documents` or `reset-navigation-people`. Each explicitly
+selects preview-mzk (the older `reset-navigation-scans` link now opens default
+Documents). Click the Documents and People navigation controls, including the
+active section: there must be no filter tags or inherited URL criteria at the
+destination. Default Documents includes **Shared filter mirror** and its local scan in
 preview-nlk; default People includes **Lenka Vesela**, who has no linked evidence
 and therefore does not match a library selection. Those examples are excluded by the source links' library filter.
 Return through application navigation and check that old selections stay cleared.
@@ -722,15 +720,16 @@ people, registered documents and scans, linked by OCR mentions with generated
 local images/layouts in `preview-pagination`. Existing fixture IDs, checkpoint
 keys, assignments and reviewed media remain intact on rerun.
 
-Open the CLI's `pagination-people`, `pagination-scans` and `pagination-documents`
-links. Each searches **Pagination** across the twelve-item cursor boundary.
-Clear search to try ordinary browsing; the library scope on scans/documents
-keeps those lists at fourteen records. `pagination-scoped-scans` opens the
-existing fourteen-page **Page gallery navigation** document.
+Open the CLI's `pagination-people` and `pagination-documents` links. Each
+searches **Pagination** across the twelve-item cursor boundary.
+Clear search to try ordinary browsing; the library scope on documents keeps the
+list at fourteen records. `pagination-scans` and `pagination-browse-scans` are
+older `/scans` links that now open default Documents. `pagination-scoped-scans`
+opens the existing fourteen-page **Page gallery navigation** document.
 
-The `pagination-browse-people` and `pagination-browse-scans` links reuse the
-same fourteen linked records without text search. To check mobile spare-space
-loading, open either link or its search counterpart at **390 × 12000** CSS
+The `pagination-browse-people` link reuses the same fourteen linked records
+without text search. To check mobile spare-space
+loading, open it or `pagination-people` at **390 × 12000** CSS
 pixels. Both batches must load at scroll position zero, even though the results
 section retains a minimum height of one viewport. The pagination marker follows
 the cards inside that section, before its unused space. Repeat by opening at
@@ -748,14 +747,15 @@ batches, check distinct IDs, order, totals, exhausted cursors and document scope
 read a real page image, and preserve an edited person/unassigned mention on
 rerun. Existing interrupted-checkpoint recovery covers the new fixture keys.
 
-## Global Discover from a filtered URL (#67, #109)
+## Global discovery from a filtered URL (#67, #109)
 
 Open the seed report's `global-discovery` link for **Zora Cartographer**.
 The URL retains `preview-mzk`, **Entity discovery practice**, its first page,
-Verified, Preview reviewer and the OCR API key. Discover still shows **Orion
-Portrait** and two matching faces from **Discovery beyond the workspace** in
-`preview-nlk`, including one unassigned face. Modalities starts at Faces
-with the synthetic 8D model; name, aliases, text and sorting remain available.
+Verified, Preview reviewer and the OCR API key. Its legacy `tab=discover` opens
+the Faces tab, where discovery still shows **Orion Portrait** and two matching
+faces from **Discovery beyond the workspace** in `preview-nlk`, including one
+unassigned face. Similar people's Modalities starts at Faces with the synthetic
+8D model; name, aliases, text and sorting remain available.
 
 The copied URL applies local criteria to the initial linked overview; switching
 between Faces and Mentions resets those criteria (#109).
@@ -816,8 +816,9 @@ link targets this exact page; the link beside **Document pages** targets its
 containing document. Navigate a thumbnail and check that the header target changes.
 Open `archive-links-faces` (Irena Evidence) for **Profile photo** and **Search hit**
 indicators and a page link on each face. Open `archive-links-discover` (Zora
-Cartographer, synthetic discovery model) for page links on assigned and unassigned
-matches, including the `preview-nlk` document outside her reference library.
+Cartographer, synthetic discovery model; its legacy `tab=discover` opens Faces) for
+page links on assigned and unassigned matches in Found faces, including the
+`preview-nlk` document outside her reference library.
 Links remain available while faces are selected. All targets come from canonical
 source responses; synthetic archive UUIDs demonstrate target structure and do not
 represent documents hosted by the external archive. These entry points reuse
@@ -826,7 +827,7 @@ rewriting any records on retained previews.
 
 Archive badges read **NDK**, with **Digitální knihovna** in the hover tooltip.
 On phones, the header badge shows only its external-link icon.
-On Faces and Discover, the badge overlays the top-left of the thumbnail with a
+On linked faces and Found faces, the badge overlays the top-left of the thumbnail with a
 nearly opaque theme background; selection remains at the top-right.
 
 ## Document table (#57)
@@ -907,19 +908,20 @@ has zero in every field. Switching columns adds no requests or local sorting.
 Open the seed summary’s `detection-actions` link, or **Detection action practice**
 in `preview-mzk`. Its first page has an
 unverified face linked to Lina Actions and an obvious **NOT A FACE** false positive.
-Select either box to use the icon button group; hover an icon for its tooltip.
-Link/Reassign, Unlink and Verify match the current-face card actions, which also
-offer Delete. Amber identifies
-Link/Reassign, emerald identifies Verify, and red identifies Unlink/Delete, as in the
-card. Delete is available only with the
+Select either box to open its card of icon buttons; hover an icon for its tooltip:
+**Search people by this face**, **Link to an existing profile** (or **Reassign to
+another profile**), **Create and assign a new profile**, **Unassign current
+profile**, **Verify this link**, **Delete detection** and **Close**. Amber identifies
+linking/reassignment, violet a new profile, emerald verification, and red
+unassignment/deletion. **Delete detection** is available only with the
 existing `people-gator:admin` scope and requires confirmation. Deleted fixtures
 stay deleted on rerun; verifying or reassigning the linked face is also preserved.
 Deleting a selected person portrait uses the existing automatic portrait fallback.
 
-Scan and card Verify share one mutation and pending state. To check coordination,
-throttle requests in browser developer tools, then verify the linked face from
-either surface. Both action groups and candidate assignment buttons stay disabled
-until the request settles; an error appears in both places and permits retry.
+Verify uses the shared face mutation and pending state. To check it, throttle
+requests in browser developer tools, then verify the linked face. The card's
+actions and candidate assignment buttons stay disabled until the request settles;
+an error appears in the card and permits retry.
 Assignment, new-person creation and deletion use the same pending guard.
 
 Detection actions stay open while a face is selected, including while dragging
@@ -1060,13 +1062,13 @@ checks exact membership and cross-library sources, reads every aligned crop,
 checks Nora's empty gallery and preserves a reviewed assignment on rerun.
 
 
-`identity-reference-faces` also selects an assigned manual face for checking the
-card's compact footer: **View faces** stays on the left, and icon-only
-**Reassign**/**Link**, **New**, **Unlink**, **Verify** and (for admins)
-**Delete detection** buttons are grouped on the right, each with a hover tooltip.
-They follow the scan action bar's order, with the card-only New beside Link.
-The row keeps one line, so linking a face does not change the card height. Verification errors appear inside the
-card below the actions; verified attribution stays available on the state badge.
+`identity-reference-faces` also selects an assigned manual face for checking its
+card: **View faces** sits on the face thumbnail, and the icon-only actions
+(**Search people by this face**, **Reassign to another profile**, **Create and
+assign a new profile**, **Unassign current profile**, **Verify this link** and, for
+admins, **Delete detection**) each have a hover tooltip. Verification errors appear
+inside the card below the actions; verified attribution stays available on the
+state badge.
 
 Action colors: sky for face references, green for verification/save, amber for
 reassignment/linking, violet for a new identity, and red for unlink/cancel. Only button text, icons and borders
@@ -1103,12 +1105,12 @@ pages. Existing `preview-table` includes direct document mentions and two pages;
 separate library. Existing stable fixture keys and reviewed annotations are kept.
 
 Open the manifest's `annotation-count-documents` example to combine manual-face
-and total-mention minima and sort by verified All annotations. Open
-`annotation-count-pages` to select pages with an unassigned face and order total
-faces ascending. Inspect **Minimum annotations**, individual tags, document
-count-column headers and sort selectors. Try zero, multiple minima, clear search,
-clear all and Back/Forward; on mobile expand the filter toggle (Documents opens
-its filter drawer). Assignment,
+and total-mention minima and sort by verified All annotations. The older
+`annotation-count-pages` link (`/scans`) now opens default Documents; page count
+filters remain available through `/api/v1/pages`. Inspect the **Counts** filters,
+individual tags, document count-column headers and sort selectors. Try zero,
+multiple minima, clear search, clear all and Back/Forward; on mobile open the
+filter drawer with the sliders button. Assignment,
 verification, unassignment and deletion update counts and matching results.
 
 The count matrix integration test compares independent expected counts against
@@ -1301,7 +1303,8 @@ scan result. No existing fixture, assignment, timestamp or checkpoint is reset.
 
 A fresh tab shows First page, Document name, NDK, Library, Pages, Linked entities,
 Annotations, Faces and Mentions in that order. The Library link opens Documents
-filtered to that library; the document name opens its first page; First page and the document name open the viewer/editor on the canonical first-page source. Documents with no registered pages still open their empty scan listing. The last column is **Add column**:
+filtered to that library; the document name opens its first page; First page and the document name open the viewer/editor on the canonical first-page source. Documents with no registered pages open a page with the document title, **No pages
+in this document.** and a Documents link. The last column is **Add column**:
 it fills the remaining table width (at least 160px), its sticky header stays readable while rows
 scroll, and clicking any of its cells opens the header menu of hidden fields, grouped by Document
 fields, Annotations, Faces and Mentions. Choosing a field appends that one column last
@@ -1316,7 +1319,7 @@ optional NDK 80px. Each header has a full-height sort strip on its left with a c
 icon; the move handle is centered at the top of the remaining width with the content-width
 name centered below it, and the resize grip spans the full height on the right.
 
-The Documents view uses the available content width. It has no footer, page title or subtitle; only the small **Documents index** label precedes the search panel. On desktop (1024px and wider), the table fills the entire remaining viewport height below the filters. On mobile, the table section occupies the viewport below the sticky top bar, so the bar never covers the table header; the label and filters are reachable by page scrolling. There is no Load more button: reaching the last row loads the next batch. The standard shadcn-vue ScrollArea provides both scrollbars around the sticky table header without growing page width.
+The Documents view uses the available content width. It has no footer, page title or subtitle; the search panel comes first. On desktop (1024px and wider), the table fills the entire remaining viewport height below the filters. On mobile, the table section occupies the viewport below the sticky top bar, so the bar never covers the table header; the search panel is reachable by page scrolling. There is no Load more button: reaching the last row loads the next batch. The standard shadcn-vue ScrollArea provides both scrollbars around the sticky table header without growing page width.
 Choose extra fields and scroll vertically at left, middle and right positions;
 the loading sentinel remains visible across the horizontal content. Counts retain
 full-document semantics, including unassigned and direct document evidence.
@@ -1343,13 +1346,15 @@ the table's scroll area.
 
 ### Documents filter sidebar and count ranges (#111)
 
-Documents shows only the **Documents index** label, search and Sort above the
-table. Filters are in a left sidebar from 1024px; below that, the sliders button
-beside search opens them in a left drawer (Escape or × closes it and keeps the
+Documents shows only search and Sort above the table. Filters are in a left
+sidebar from 1024px; below that, the sliders button (**Show filters**) beside
+search opens them in a left drawer (Escape or × closes it and keeps the
 selections). Applied-filter tags and **Clear all filters** follow the selectors in the
 sidebar; on mobile they stay under search so they remain visible with the drawer
-closed. The filters are Libraries, Modified by, Modified via key, Modified
-from/to, and **All annotations**, **Faces**, **Text mentions** and **People**.
+closed. The filter groups are **Source** (Libraries), **Review** (Verification),
+**Counts** (**All annotations**, **Faces**, **Text mentions** and **People**),
+**Created** (Created by, Created via key, Created from/to) and **Modified**
+(Modified by, Modified via key, Modified from/to).
 Each count button opens State (All, Automatic, Manual, Verified, Unassigned),
 Min, Max and Apply; People has Min and Max for distinct linked people. Links
 that still carry Documents, Pages, link-state or Unassigned faces parameters
@@ -1376,7 +1381,7 @@ These reuse stable linked fixtures and local page images; no records are reset.
 
 Open each link to inspect the persistent top bar. Available names and numbers
 replace their UUID labels and tooltips independently. Follow the document
-breadcrumb to its scoped scan list, switch pages and use Back/Forward.
+breadcrumb to its expanded page browser, switch pages and use Back/Forward.
 On disposable data, edit a page number or rename Ada and verify that the
 breadcrumb updates. Reseeding keeps such edits, and other scenarios use Ada.
 At narrow widths the full document name remains available through the link's
@@ -1406,7 +1411,7 @@ faces of Karel Crowd (every fourth unassigned), Rosa Elsewhere's single face and
   An explicit scope/sort choice remains in effect while refining an active search;
   `scan-sidebar-document-only` demonstrates a copied, explicitly document-scoped search.
 - Open `scan-sidebar-card` to see Hana's tag expanded into the details card.
-  Choose **Search** (magnifier): the face is attached to People search, Similarity
+  Choose **Search people by this face** (magnifier): the face is attached to People search, Similarity
   sorting and **All people** are selected, even from a locally scoped search. Remove the face with its ×.
   `scan-sidebar-face-search` opens that state directly.
 - Open `scan-sidebar-faces` for document faces grouped by person, with
@@ -1459,8 +1464,7 @@ Use **Add column** to show **Created** and **Created by**. Both are hidden by
 default and retain the table's add/move/remove and saved layout preferences.
 The `document-creation-sort` link (`…&sort=created_at`) orders them newest
 first; the **Created** header and the **Sort by** menu's **Created** option
-switch direction, and the historical document stays last. Scans offer the same
-sort. Created displays local date/time; Created by
+switch direction, and the historical document stays last. Created displays local date/time; Created by
 shows the user name and the API-key name in parentheses when used.
 
 The three documents and their local page scans demonstrate a bearer reviewer,
@@ -1509,7 +1513,8 @@ Hana's linked face and text, local media, selected-person transcription mode and
 document-scoped Mentions. On desktop, hide buttons sit on the edges facing the
 viewer: transcription on the right of its header, People on the left. Reopen
 from the corresponding viewer-header control. Panels retain settings and saved
-expanded sizes; Link/Reassign and face Search reveal People when needed.
+expanded sizes; **Link to an existing profile** / **Reassign to another profile**
+and **Search people by this face** reveal People when needed.
 
 Below 1024px, People remains visible below the viewer. Transcription collapses
 upward into a single **Transcription** bar, which also reopens it. Try a desktop
@@ -1807,12 +1812,12 @@ Open `mention-editing`:
   selects every shown mention from the last clicked one, in text order and
   across lines. Enter/Space with the same modifiers work on a focused mention.
   The card counts the selection and applies its actions to all selected mentions.
-- Select the three **Jan Bulk** mentions, choose Search to fill People with
-  their name, then **Assign to mentions** on another result; or Create a new
-  person in place, pre-filled with the name. A face can stay selected at the
+- Select the three **Jan Bulk** mentions, choose **Search people by these names**
+  to fill People with their name, then **Assign to mentions** on another result;
+  or **Create and assign a new profile** in place, pre-filled with the name. A face can stay selected at the
   same time; **Assign to face** targets only it.
 - People search attachments (#205): Shift-select from L1 to L5 and choose
-  Search. The distinct names **Jan Bulk** and **J. Bulk** become two tags, each
+  **Search people by these names**. The distinct names **Jan Bulk** and **J. Bulk** become two tags, each
   a search term, and **Jan Bulk** scores as a full match (100). Type text beside them and clear
   it with the X in the field; the tags stay. With mentions selected, **+** →
   **Selected mentions** adds their texts not yet attached. Each tag has its own
