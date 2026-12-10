@@ -33,8 +33,11 @@ load `.env` relative to this working directory. Local storage needs no S3 keys.
 `example.users.json` supplies the development-only `test` / `test` login. Copy it
 to `peoplegator_api/users.json` inside the selected storage root without replacing
 existing accounts. A missing users file creates an empty object, not a built-in
-account. See [Architecture](../docs/ARCHITECTURE.md#access-rules) for JWT scopes,
-refresh behavior and the browser's sign-in.
+account. `PEOPLE_GATOR_API__PUBLIC_LOGIN__USERNAME`/`__PASSWORD` names an
+account the browser app signs in as without its login page; `/api/v1/app-config`
+serves it to every browser. See
+[Architecture](../docs/ARCHITECTURE.md#access-rules) for JWT scopes, refresh
+behavior and the browser's sign-in.
 
 Run `uv run --locked pytest tests`. The
 [test-store instructions](../docs/DEVELOPMENT.md#test-stores-and-validation) enable
@@ -51,10 +54,16 @@ Never use a retained development or project store for destructive schema tests.
   [production startup](docs/PRODUCTION-STARTUP.md) covers validation and roles.
 - [Preview seeding](docs/PREVIEW-SEEDING.md) describes repeatable synthetic data
   and feature maintenance.
-- [API-key authentication](docs/API-KEYS.md) and
-  [processing filters](docs/ENTITY-PROCESSING-FILTERS.md) provide focused references.
+- [API-key authentication](docs/API-KEYS.md),
+  [processing filters](docs/ENTITY-PROCESSING-FILTERS.md),
+  [aligned face crops](docs/ALIGNED-FACE-CROPS.md),
+  [person portraits](docs/PERSON-THUMBNAILS.md) and
+  [media upload concurrency](docs/MEDIA-UPLOAD-CONCURRENCY.md) provide focused
+  references.
 - [Deployment](../docs/DEPLOYMENT.md), [Observability](../docs/OBSERVABILITY.md) and
-  [Data maintenance](../docs/DATA_MAINTENANCE.md) cover operations.
+  [Data maintenance](../docs/DATA_MAINTENANCE.md) cover operations;
+  [PostgreSQL backups](../deploy/backup/README.md) covers the standalone
+  `people_gator_api.backup` worker.
 
 The running API exposes `/docs`, `/redoc` and `/openapi.json`. Export the local
 schema with `uv run --locked python scripts/export_openapi.py /tmp/people-gator-openapi.json`

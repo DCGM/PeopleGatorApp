@@ -8,8 +8,9 @@ data, credentials and enabled optional services can differ.
 The API entry point is
 [`app.py`](../people-gator-api/src/people_gator_api/app.py). Its lifespan initializes
 the selected database and optional embedding/translation clients, then closes
-them on shutdown. Versioned resource routes live under `/api/v1`; token login,
-refresh and JWK discovery are separate routes. `/docs`, `/redoc` and
+them on shutdown. Versioned resource routes live under `/api/v1`; token login and
+refresh (`/token/login`, `/token/refresh`) and JWK/OpenID discovery
+(`/.well-known/…`) are separate routes. `/docs`, `/redoc` and
 `/openapi.json` expose the current contract.
 
 | Boundary | Responsibility |
@@ -21,7 +22,7 @@ refresh and JWK discovery are separate routes. `/docs`, `/redoc` and
 | `persistence/postgres/` | Transactions, relational constraints, filtering and ranked retrieval |
 | `persistence/weaviate/` | Optional adapter, collections and backend queries |
 | `filesystem/`, `media/` | Storage interface, local/S3 adapters, page layouts, images, OCR spans and face crops |
-| `seeding/`, `cli/`, `alembic/` | Synthetic fixtures, operator commands and reviewed migrations |
+| `seeding/`, `cli/`, `alembic/`, `backup/` | Synthetic fixtures, operator commands, reviewed migrations and the standalone PostgreSQL backup worker |
 
 Routes receive `DatabaseDependency`; services and seeds use repositories rather
 than exposing SQLAlchemy sessions or backend clients across that boundary.
@@ -31,7 +32,8 @@ relationships. See [Database](DATABASE.md).
 
 ## Access rules
 
-Protected routes accept either a bearer JWT or `X-API-Key`. Sending both returns
+`/api/v1/health`, `/api/v1/app-config`, `/api/v1/rum-config` and key discovery are public.
+Other routes accept either a bearer JWT or `X-API-Key`. Sending both returns
 400; missing/invalid credentials return 401; insufficient scopes return 403.
 JWT login checks Argon2 hashes in the users JSON file in the configured storage.
 `/token/login` takes an OAuth2 password form and grants the requested scopes, or
@@ -59,10 +61,10 @@ rejects inactive users and registers the key.
 
 | Scope | Representative operations |
 | --- | --- |
-| `people-gator:browse` | Lists, searches, media reads and filter-option lookups |
-| `people-gator:annotate` | Create/edit identities, patch faces and mentions, change/verify links |
-| `people-gator:ingest` | Register sources, create faces/mentions and upload page assets |
-| `people-gator:admin` | Administrative deletion, identity merges, users and face-model registration |
+| `people-gator:browse` | Lists, searches, media reads, filter-option lookups and translation |
+| `people-gator:annotate` | Create/edit identities, patch faces and mentions (links, verification, mention text), number and verify pages |
+| `people-gator:ingest` | Register and read sources, create faces/mentions and upload page assets |
+| `people-gator:admin` | Deletion of identities, evidence and sources, identity merges, users and face-model registration |
 
 Scopes are explicit; do not assume admin automatically grants every other scope.
 Consult each route's dependency for the precise requirement. Mutation actors
@@ -70,15 +72,17 @@ carry the database user ID and optional registered API-key ID. API-key hashes an
 secrets stay in the credential file, never in the SQL registry; see
 [API-key authentication](../people-gator-api/docs/API-KEYS.md).
 
-The browser requests all four scopes and automatically uses `test` / `test`
-unless build-time variables override them. Tokens live in `sessionStorage`.
-`VITE_*` values are browser-visible; this mechanism is suitable for demo data and
-must not distribute a privileged production credential.
+The browser signs in without requesting scopes, so its token carries every
+scope the account holds, and hides controls the token's scopes do not allow.
+Tokens live in `sessionStorage`, so each tab has its own session. The public
+login comes from `PEOPLE_GATOR_API__PUBLIC_LOGIN__USERNAME`/`__PASSWORD`;
+development sets it to `test` / `test`.
 
 ## Search and annotation behavior
 
-GET `/api/v1/search-entities`, `/search-faces`, `/search-pages` and
-`/search-documents` accept namespaced query/filter parameters. Text and selected
+GET `/api/v1/search-entities`, `/search-people`, `/search-faces`, `/search-pages`
+and `/search-documents` accept namespaced query/filter parameters;
+`/search-people` adds person filters and sorts such as life dates and surname. Text and selected
 reference-face vectors rank candidates independently, aggregate within each
 modality and combine ranks with RRF. Results use higher-is-better scores and UUID
 tie-breaking. Ordinary lists use UUID order unless a resource-allowlisted
@@ -93,6 +97,8 @@ its old verification. PostgreSQL applies transitions under locks and protects
 them with constraints/triggers. Actual evidence and identity changes update
 last-processing metadata in the same transaction; identical writes and reads
 do not fabricate a new processing event.
+Pages separately carry a verified/not-verified review state, set through
+`PATCH /api/v1/pages/{page_source_id}` and counted per document.
 
 The optional Weaviate adapter does not supply PostgreSQL transaction guarantees:
 multi-object writes can partially succeed and cross-process updates use whole
@@ -101,9 +107,15 @@ the PostgreSQL migration, seed or maintenance workflows.
 
 ## Frontend
 
-[`router/index.ts`](../people-gator-app/src/router/index.ts) maps `/scans`,
-`/documents`, `/people`, `/people/:personId` and the library/document/page route
-to views. `/` redirects to scan search. `src/client/` is generated from OpenAPI;
+[`router/index.ts`](../people-gator-app/src/router/index.ts) maps `/documents`,
+`/libraries/:libraryId/documents/:documentId/pages/:pageId` (the page editor),
+`/people`, `/people/:personId` and `/login` to views. `/` and unknown paths
+redirect to Documents. `/documents/:documentSourceId` and
+`/libraries/:libraryId/documents/:documentId` open the document's first page in
+the editor, `/pages/:pageSourceId` opens that page, and `/scans` only redirects
+old links. `router/auth.ts` sends every other route to `/login` when no session
+can be obtained (see [Access rules](#access-rules)). `src/client/` is generated
+from OpenAPI;
 `src/query/` owns transport, authentication, query keys and mutations;
 `src/viewmodels/` owns screen state, filters, assignment and presentation logic.
 Views compose `components/custom/` and shadcn-vue primitives in `components/ui/`.

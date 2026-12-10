@@ -12,11 +12,11 @@ on `main` as described in [Contributing](../CONTRIBUTING.md).
 2. Search people for **Ada Novak**. Inspect her profile, aliases, linked faces
    and OCR mentions. Other fixtures include faces-only, mentions-only and
    evidence-free people.
-3. Open **Lina Archivist** for the compact person review page. Faces starts with
-   two rows; expand for all linked faces, then review Found faces and Similar
-   people below. Mentions provides Flat, Document, Page and Mention views with
-   selection for Verify/Unlink. Details keeps profile editing and Statistics
-   shows link states and last changes.
+3. Open **Lina Archivist** to review a person with many faces and mentions. The
+   Faces tab starts with two rows; **Show all faces** expands them, and Found
+   faces and Similar people follow below. Mentions provides Flat, Document, Page
+   and Mention views with selection for Verify/Unlink. Details edits the profile
+   and Statistics shows library count, link states and last changes.
 4. Open the application root to land on **Documents** and explore registered
    documents in the table across libraries. Compare document-wide page/evidence
    totals and last-change metadata. Use
@@ -27,8 +27,8 @@ on `main` as described in [Contributing](../CONTRIBUTING.md).
    name, NDK, Library, Pages, Linked entities, Annotations, Faces and Mentions. Column
    choices, order and resized widths persist in localStorage across reloads and browser sessions on the same browser/origin. **Restore default columns** resets all three. Use a header’s full-height sort strip on its left to cycle ascending, descending
    and default ordering. The bounded table scrolls in both directions with a sticky
-   header; reaching its last row loads the next cursor batch. On desktop, the table fills the remaining viewport height (the page has no footer or title); on mobile, its section fills the viewport below the top bar. Open a document name or thumbnail to enter its first page in the viewer/editor. The PeopleGator logo
-   and first breadcrumb return here. Use the **Document pages** strip below the scan to open other pages; **Expand pages** opens the full-height grid. The document breadcrumb opens this browser directly. Scans search has been retired; old document-scoped links redirect to the document browser.
+   header; reaching its last row loads the next cursor batch. On desktop, the table fills the remaining viewport height (the page has no footer or title); on mobile, its section fills the viewport below the top bar. Open a document name or thumbnail to enter its first page in the page editor. The PeopleGator logo
+   and first breadcrumb return here. Use the **Document pages** strip below the scan to open other pages; **Expand pages** opens the full-height grid. The document breadcrumb opens the document with that grid expanded. Scans search has been retired; old `/scans` links open the named document or page, otherwise Documents.
 5. On disposable data, change an identity field or assignment and inspect its
    last-processing metadata. Try link-state filters and the mobile filter toggle.
    Review fixture details in the
@@ -78,6 +78,7 @@ export OpenAPI locally. See [Search filters](SEARCH_FILTERS.md) for query rules.
 | Identity/evidence transition | `persistence/entity_links.py`, Postgres repositories, `schemas/entity_links.py` |
 | Media/layout/crops | `media/`, `filesystem/`, `services/filesystem_service.py` |
 | Frontend screen | `people-gator-app/src/router/index.ts`, `views/`, `viewmodels/`, `query/` |
+| Browser sign-in | `router/auth.ts`, `query/client.ts`, `app-config.ts`, `views/LoginView.vue` |
 | Generated contract | `people-gator-app/src/client/`, `openapi-ts.config.ts` |
 | Preview fixtures and operators | `seeding/`, `cli/`, `deploy/people-gator-deploy/` |
 
@@ -103,17 +104,18 @@ changes need link/command/contract checks; do not change application behavior
 merely to make a documentation example appear to work.
 
 Page browsing keeps the document strip and expanded grid, with sorting and selected-person filtering. Cross-document scan search is retired; the backend page-search/count APIs remain available. Documents keeps only search
-and sort above its table; its filter sidebar (a drawer from the sliders button
-below 1024px) holds Libraries, Modified by/via key/from/to and **All
-annotations**, **Faces**, **Text mentions** and **People** ranges (State, Min, Max).
+and sort above its table; its filter sidebar (a drawer from the **Show filters**
+sliders button below 1024px) groups Source (Libraries), Review (Verification),
+Counts (**All annotations**, **Faces** and **Text mentions** ranges with State,
+Min and Max, plus **People**), Created and Modified.
 People uses the same layout (#178): search and sort above the cards, and every
-People filter in the sidebar or drawer. Both panels group selectors under short
-titles (Source, Counts, Created, Modified…), list applied tags below them and
-scroll separately from the results.
-Use several minima together, remove their tags individually, and sort by the
+People filter (Source, Evidence, Counts, Life dates, Created, Modified) in the
+sidebar or drawer. Both panels list applied tags below the groups and scroll
+separately from the results.
+Use several ranges together, remove their tags individually, and sort by the
 same counts. Document count headers offer the same ordering as the selector.
 See [count rules and URL fields](SEARCH_FILTERS.md#annotation-count-ordering-and-minima-78)
-and the seed guide's `annotation-count-documents`/`annotation-count-pages` examples.
+and the seed guide's `annotation-count-documents` example.
 
 Documents columns keep fixed widths when sorting, filtering or loading more rows.
 Full titles wrap over multiple lines within a row. Use the table's horizontal
@@ -132,16 +134,17 @@ opens its person; while selecting, card clicks only add people and never remove
 them. Use a checkbox to remove someone, or Shift-click a checkbox or card to add
 an inclusive range. Clear restores normal navigation.
 
-The scan workspace's top-bar breadcrumbs show the stored document name and page
-number when available, falling back independently to archive UUIDs. The document
-breadcrumb opens that document's pages. Explore the seed CLI's
+The page editor's top-bar breadcrumbs show the library, the stored document name
+and the page number when available, falling back independently to archive IDs.
+The library breadcrumb opens Documents filtered to that library; the document
+breadcrumb opens the document with its page grid expanded. Explore the seed CLI's
 `breadcrumb-*` links for named, missing-metadata and long-title examples.
 
 Documents also offers optional **Created** and **Created by** columns through
 **Add column**. Created by shows the registering user and API key, when used.
 Sources registered before creation tracking show **Unknown**; registration retries
 preserve their recorded creation. These columns support the same add/move/remove
-and saved layout preferences, without creation sorting. Explore the
+and saved layout preferences; the Created header also sorts. Explore the
 seed's `document-creation` link for user, API-key and legacy examples.
 
 
@@ -153,8 +156,9 @@ own creation; modification filters remain independent. Start with the seed's
 `faces-created-by` and `mentions-created-by` examples.
 
 
-The page workspace's desktop hide buttons sit beside the viewer: the right end
-of the transcription header and the left end of the People header. Reopen from
+The page editor's desktop hide buttons sit beside the viewer: the right end
+of the transcription header and the left end of the sidebar's People / Faces /
+Mentions / Info tab header. Reopen from
 the corresponding viewer-header control. On mobile, People remains visible;
 Transcription collapses upward into a labelled bar that also reopens it. Hiding
 preserves settings and expanded sizes; Link/Reassign and face Search reveal

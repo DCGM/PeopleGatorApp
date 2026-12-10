@@ -55,19 +55,23 @@ is insufficient. See [Search filters](SEARCH_FILTERS.md) and
 
 ## What is implemented
 
-The app has scan search, a registered-document list, people search, person details
-and a page workspace. Identity profiles contain names, aliases, descriptions and
-optional external identifiers. PostgreSQL stores these profiles, their evidence
-and model-specific face vectors. The API exposes identity management, retrieval
-and ingestion operations for processing clients; search combines text and face
-rankings with RRF. Annotation links distinguish automatic, manual and verified
-assignments.
+The app has a registered-document list, a page editor, people search and person
+profiles; cross-document scan search is retired. Identity profiles contain
+names, aliases, life dates with year/month/day precision, descriptions and
+optional external identifiers (Wikidata, NLCR). PostgreSQL stores these profiles,
+their evidence and model-specific face vectors. The API exposes identity
+management, retrieval and ingestion operations for processing clients; search
+combines text and face rankings with RRF. Annotation links distinguish
+automatic, manual and verified assignments, and pages carry their own
+verification state.
 
-Current mention controls support identity assignment and link review. Editing
-the extracted mention name or its context is a future capability; the current
-mention patch contract changes assignment/review metadata. Processing metadata
-records the last actor and time for identities and sources. It does not represent
-processing jobs, job membership or a complete history of changes made by a run.
+Mention controls support identity assignment and link review. In the page
+editor's transcription, curators select text to create a mention, change an
+existing mention's text or merge overlapping mentions; changing only the text
+keeps the mention's link and verification. Creation and last-processing metadata
+record the actor and time for identities, sources, faces and mentions. It does
+not represent processing jobs, job membership or a complete history of changes
+made by a run.
 
 Synthetic previews demonstrate face-only, mention-only and mixed identities,
 unassigned evidence, link review states and document filtering. The
@@ -87,24 +91,20 @@ implemented here.
 The following are directions for discussion, not promised releases or completed
 features. Track accepted work in GitHub issues with acceptance criteria.
 
-1. Edit mentions in the app: let curators correct extracted mention names and
-   context while retaining the source relationship and making the effect on
-   identity assignment and review state explicit. This extends the existing
-   assignment controls to editing the mention content itself.
-2. Explore processing jobs: make pipeline runs searchable so users can find the
+1. Explore processing jobs: make pipeline runs searchable so users can find the
    jobs that processed a document, inspect all documents belonging to a job and
    see which identities/entities that job created or modified. Navigation should
    connect a job's documents, affected identities and supporting evidence, so a
    curator can investigate a processing result. This needs explicit job/run
    relationships and retained change attribution beyond last-processed metadata;
    job search and a job history UI are not implemented today.
-3. Strengthen identity and evidence review: improve candidate evaluation,
+2. Strengthen identity and evidence review: improve candidate evaluation,
    information gathering and annotation ergonomics while preserving provenance,
    uncertainty and review state for both curators and automated clients.
-4. Improve collection coverage: build and document integration workflows for
+3. Improve collection coverage: build and document integration workflows for
    additional prepared OCR/face datasets and models, with validation on import.
-5. Prepare broader use: define deployment-specific permissions and verify backup/restore operations.
-6. Evaluate retrieval quality and operations: measure ranking on representative
+4. Prepare broader use: define deployment-specific permissions and verify backup/restore operations.
+5. Evaluate retrieval quality and operations: measure ranking on representative
    evidence, investigate performance with real collection sizes, and add useful
    dashboards without exposing document text or credentials.
 

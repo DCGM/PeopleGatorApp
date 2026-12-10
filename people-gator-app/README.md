@@ -1,9 +1,9 @@
 # People Gator browser app
 
-Vue 3/TypeScript application for scan and people search, registered documents,
-person identity editing and evidence review. Vite builds the app; Vue Router,
-TanStack Vue Query, Tailwind CSS 4 and shadcn-vue/Reka UI provide its screen,
-server-state and interaction layers.
+Vue 3/TypeScript application for browsing registered documents, annotating
+their pages, searching people and editing person identities and evidence. Vite
+builds the app; Vue Router, TanStack Vue Query and Table, Tailwind CSS 4 and
+shadcn-vue/Reka UI provide its screen, server-state and interaction layers.
 
 ## Development
 
@@ -16,9 +16,10 @@ npm ci --prefer-offline --no-audit --no-fund
 Start the API/database following [Development](../docs/DEVELOPMENT.md) and set
 `.env.local` as shown there. `VITE_API_BASE_URL=http://localhost:8000` is required
 for the native local workflow; without it the client falls back to a remote
-development server. The app automatically logs in as the configured demo user
-(`test` / `test` by default). Browser `VITE_*` values are public build inputs,
-not a secure way to distribute production account credentials.
+development server. The app reads `/api/v1/app-config` at startup: when the API
+sets a public login (Development uses `test` / `test`), it signs in as that
+account by itself; otherwise it shows the login page. Browser `VITE_*` values
+are public build inputs; never put credentials in them.
 
 ```sh
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
@@ -32,9 +33,11 @@ auto-write files; inspect their changes before committing.
 
 ## Code map
 
-- `src/router/` and `src/views/`: scan search, document list, people search,
-  person details and page workspace.
-- `src/query/`: generated-client integration, auth, cache keys and mutations.
+- `src/router/` and `src/views/`: Documents list, page editor, People search,
+  person profile and login; `/scans` only redirects old links. `router/auth.ts`
+  sends visitors without a session to the login page.
+- `src/query/`: generated-client integration, auth, cache keys and mutations;
+  `src/app-config.ts` loads the public login.
 - `src/viewmodels/`: filter/URL state, assignment and screen presentation logic.
 - `src/components/custom/`, `src/components/ui/`: screen components and shared
   shadcn-vue primitives.

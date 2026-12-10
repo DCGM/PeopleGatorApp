@@ -9,22 +9,22 @@ the API stores those relationships with their provenance and processing actor.
 
 | Capability | Description |
 | --- | --- |
-| Search and filtering | Search people, faces, pages and documents through the API and browser app using text and existing face vectors. Combine modalities with reciprocal-rank fusion and filter results by evidence, assignment state, document, library and processing metadata. |
-| Browsing and evidence review | Browse registered documents and scans in the browser app, view page images and OCR overlays, and inspect a person's linked faces and mentions. |
-| Identity annotation | Edit identities and aliases; assign, reassign and verify evidence links through the API and browser app; merge identities with the required administrator scope. |
+| Search and filtering | Search documents and people in the browser app; from a page, search people by a selected face or mention name. The API also searches entities, faces and pages, combining text and stored face-vector rankings with reciprocal-rank fusion. Filter by evidence counts, assignment state, verification, library, life dates and creation/modification metadata. |
+| Browsing and evidence review | Browse registered documents in a configurable table, open their pages with OCR transcription, face and mention overlays, and review a person's linked faces, mentions, details and statistics. |
+| Identity annotation | Create and edit people (names, aliases, life dates, external identifiers); assign, reassign, unassign and verify face and mention links; create and correct mentions from the transcription; verify pages; merge people and delete evidence with the administrator scope. |
 | Data ingestion | Ingest sources, faces, model-specific vectors, OCR mentions and page assets through typed APIs, including batch operations. |
-| Authentication and integrations | Attribute changes to JWT users or registered API keys. Optionally connect an embedding service or OpenRouter translation service through the API. |
+| Authentication and integrations | Sign in on the login page or as a configured public account; attribute changes to JWT users or registered API keys. Optionally connect an embedding service or OpenRouter translation service through the API. |
 | Development and previews | Develop and review with deterministic synthetic data, repeatable migrations, automated tests and isolated pull-request previews. |
 
 ## Technology stack
 
 | Component | Technologies |
 | --- | --- |
-| Browser application | Vue 3, TypeScript, Vue Router, TanStack Vue Query, Vite, Tailwind CSS 4, shadcn-vue/Reka UI |
+| Browser application | Vue 3, TypeScript, Vue Router, TanStack Vue Query and Table, Vite, Tailwind CSS 4, shadcn-vue/Reka UI |
 | API | Python 3.14, FastAPI, Pydantic, uv, async SQLAlchemy/asyncpg, Alembic |
-| Data | PostgreSQL 16, pgvector, pg_trgm, unaccent; local or S3 object storage |
+| Data | PostgreSQL 16 (18 in CI and the shared preview/staging stack), pgvector, pg_trgm, unaccent; local or S3 object storage |
 | Contracts and tests | OpenAPI-generated TypeScript SDK, Vitest, pytest |
-| Deployment | Docker Compose, Traefik, GitHub Actions, GHCR; optional OpenTelemetry/LGTM |
+| Deployment | Docker Compose, Traefik, GitHub Actions, GHCR; optional OpenTelemetry and OpenObserve RUM |
 
 An optional Weaviate adapter remains in the API. PostgreSQL is the development,
 CI and preview path and provides the transactional behavior described here.
@@ -36,6 +36,8 @@ people-gator-app/           Browser app, generated SDK and frontend tests
 └── src/
     ├── App.vue            Application shell
     ├── main.ts            Browser entry point
+    ├── app-config.ts      Public deployment configuration (public login)
+    ├── telemetry.ts       API base URL and optional browser RUM
     ├── client/            OpenAPI-generated TypeScript SDK
     ├── components/
     │   ├── custom/        Application components
@@ -43,15 +45,17 @@ people-gator-app/           Browser app, generated SDK and frontend tests
     ├── composables/       Shared reactive helpers and media object URLs
     ├── lib/               Shared utilities and evidence-link helpers
     ├── query/             API transport, authentication, queries and mutations
-    ├── router/            Routes and navigation
+    ├── router/            Routes and sign-in guard
     ├── viewmodels/        Screen state, filters and annotation logic
-    ├── views/             Screens and page workspaces
+    ├── views/             Documents, page editor, People, person profile and login
     └── __tests__/         Frontend contract and component tests
 people-gator-api/           API package, migrations, backend tests and focused docs
+├── alembic/versions/      Reviewed schema migrations
 └── src/people_gator_api/
     ├── app.py             FastAPI entry point and application lifecycle
     ├── settings.py        Runtime configuration
-    ├── cli/               Database, schema and seed commands
+    ├── backup/            Standalone PostgreSQL backup, restore and scheduler
+    ├── cli/               Server, database, seed, version and Weaviate backup commands
     ├── filesystem/        Storage contract and local/S3 adapters
     ├── media/             Page layouts, images, OCR spans and face crops
     ├── persistence/       Database contract and repositories
@@ -64,9 +68,16 @@ people-gator-api/           API package, migrations, backend tests and focused d
     ├── services/          Authentication, shared clients and external services
     └── utils/             Logging, telemetry, hashing and other helpers
 docs/                      Project and operator guides
-└── wiki/                  Wiki sources: manuals, User Manual pages and publisher
-deploy/people-gator-deploy/ Deployment utility: PR previews, staging, releases
+├── wiki/                  Wiki sources: manuals, User Manual pages and publisher
+└── evidence/              PR screenshot evidence
+deploy/                    Deployment entry points and operator files
+├── people-gator-deploy/   Deployment utility: PR previews, staging, releases
+├── infrastructure/        Operator-run shared PostgreSQL and Traefik
+├── backup/                Backup worker image and example policies
+├── runner/                Self-hosted runner install and job guard
+└── prod/                  Production environment example
 .github/workflows/         CI: tests, image publication, preview/staging/release deploys
+.github/actions/           Deploy-tools setup action
 compose.dev.yaml           Development stack with Compose Watch
 compose.live-preview.yaml  Existing shared live-preview deployment
 compose.prod.yaml          Production stack (API, frontend, database) behind external Traefik
