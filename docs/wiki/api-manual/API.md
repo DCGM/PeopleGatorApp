@@ -23,7 +23,7 @@ Sending both returns 400, a missing or invalid credential 401 and a missing scop
 | `people-gator:browse` | Lists, searches, media reads, filter options and translation |
 | `people-gator:annotate` | Creating and editing identities, linking, unlinking and verifying faces and mentions, editing mention text, numbering and verifying pages |
 | `people-gator:ingest` | Registering and reading sources, creating faces and mentions, uploading page images and layouts |
-| `people-gator:admin` | Deleting identities, evidence and sources, merging identities, managing users and registering face models |
+| `people-gator:admin` | Deleting identities, evidence and sources, merging identities, managing users, and registering and unregistering face models |
 
 Scopes are explicit: `admin` does not include the others. Every change records
 the acting user and, for key requests, the key. More detail:
@@ -38,7 +38,7 @@ the acting user and, for key requests, the key. More detail:
 | Page media | `/pages/{id}/image`, `/pages/{id}/page-layout` (`GET`, `PUT`), `/pages/{id}/text-mentions-spans`, `/images/{id}/content` |
 | Evidence | `/faces` and `/text-mentions` (create, read, `PATCH`, delete, `:batch`); `/text-mention-groups`; `/faces/{id}/aligned_crop` ([aligned face crops](ALIGNED_FACE_CROPS.md)) |
 | Search | `/search-people`, `/search-entities`, `/search-faces`, `/search-pages`, `/search-documents` |
-| Face models | `/face-models` (list, register) |
+| Face models | `/face-models` (list, register), `/face-models/{model_stub}` (`DELETE` an unused model) |
 | Users and keys | `/me`, `/users`, `/api-keys`, `/user-filter-options`, `/document-library-filter-options` |
 | Other | `/translate`, `/health` |
 
@@ -89,6 +89,21 @@ TOKEN=$(curl -s -X POST "$API/token/login" -d username=test -d password=test \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
 curl -s -H "Authorization: Bearer $TOKEN" \
   "$API/api/v1/search-people?query.text=Ada%20Novak&limit=5"
+```
+
+Searches use the face model `gaunernst/vit_small_patch8_gap_112.cosface_ms1mv3`
+unless `query.face_embedding_model` names another registered model.
+
+An administrator can unregister a face model that has no stored vectors. The
+stub may contain `/`; send it unencoded. Deletion returns 204 and also drops the
+model's search index, 404 `not_found` for an unknown stub, 409
+`face_model_in_use` while any face still has a vector for the model, and 501
+`unsupported_operation` on the Weaviate backend. Vectors are never deleted with
+the model.
+
+```sh
+curl -s -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" \
+  "$API/api/v1/face-models/vit_small_patch8_gap_112.cosface_ms1mv3"
 ```
 
 The browser app uses a TypeScript client generated from this schema; see

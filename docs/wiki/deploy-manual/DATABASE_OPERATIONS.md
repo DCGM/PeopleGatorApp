@@ -67,9 +67,9 @@ From `people-gator-api` on a workstation, the same check is
 | Migration | Owner of the schema; creates tables, extensions and indexes |
 | Runtime (API) | `USAGE` on the schema, read and write on tables, `SELECT` on `alembic_version`, `EXECUTE` on the helper function |
 
-Registering a face model creates a search index for it, which needs owner
-rights. With a restricted runtime role, register models with an admin process
-before serving traffic.
+Registering a face model creates a search index for it, and unregistering one
+drops that index. Both need owner rights. With a restricted runtime role,
+register and unregister models with an admin process that connects as the owner.
 
 ## Back up and restore
 

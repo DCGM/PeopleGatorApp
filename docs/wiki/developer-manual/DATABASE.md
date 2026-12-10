@@ -232,7 +232,8 @@ registration; document evidence is scoped by `(library, document_id)`.
   removed, the `clear_entity_link` trigger clears its state and verification.
 - **Faces** have exactly five 2-D keypoints. Each face has at most one vector per
   registered face model; vectors must match the model's dimension and must not be
-  all zeros. Registering a model creates its vector search index.
+  all zeros. Registering a model creates its vector search index; unregistering
+  an unused model drops it. A model with vectors cannot be unregistered.
 - **Pages** have an optional page number (position in the document; gaps and
   duplicates are allowed) and a verification state with who verified them and
   when. A document counts as verified when all its registered pages are.
@@ -281,6 +282,9 @@ and in [Search filters](../api-manual/SEARCH_FILTERS.md).
 
 1. Configure the database and filesystem, migrate, and provision users/access.
 2. Register face models through the admin API before ingesting their vectors.
+   PeopleGator sends `gaunernst/vit_small_patch8_gap_112.cosface_ms1mv3`, the
+   search default. Unregister a mistaken model with
+   `DELETE /api/v1/face-models/{model_stub}` before it has vectors.
 3. Register document, page or image sources through the ingest API. Keep returned
    internal source UUIDs; do not substitute an archive ID.
 4. Create identities with annotation access, then faces and OCR mentions with
