@@ -39,8 +39,8 @@ The stack runs the published images `ghcr.io/dcgm/peoplegatorapp-backend` and
 
 | Tag | Meaning |
 | --- | --- |
-| `latest` | The newest release (default) |
-| `v0.1.7`, … | A specific release; use one to pin a version |
+| `v0.1.8`, … | A specific release; the default is the release your checkout belongs to |
+| `latest` | The newest release |
 | `sha-<commit>` | The build of any commit on `main` or a pull request |
 
 1. Copy [`deploy/prod/example.env`](../../../deploy/prod/example.env) to
@@ -64,7 +64,7 @@ environment.
 ## Update to a new version
 
 1. Back up the database ([Database operations](DATABASE_OPERATIONS.md#back-up-and-restore)).
-2. Set `IMAGE_TAG` to the new release, or keep `latest`.
+2. Set `IMAGE_TAG` to the new release.
 3. Run step 3 above again. The `migrate` service updates the database before the
    new API starts.
 
@@ -74,7 +74,7 @@ environment.
 | --- | --- |
 | `APP_NAME` | Compose project and Traefik router prefix; unique per environment on a host (`people-gator`) |
 | `APP_HOST`, `APP_SCHEME` | Public host name (required) and scheme (`https`); also set CORS and login token issuer and audience |
-| `IMAGE_REGISTRY`, `IMAGE_TAG`, `COMMIT_SHA` | Images `<registry>/peoplegatorapp-backend:<tag>` and `<registry>/peoplegatorapp-frontend:<tag>` (`ghcr.io/dcgm`, `latest`); tag and commit are reported as version and commit |
+| `IMAGE_REGISTRY`, `IMAGE_TAG`, `COMMIT_SHA` | Images `<registry>/peoplegatorapp-backend:<tag>` and `<registry>/peoplegatorapp-frontend:<tag>` (`ghcr.io/dcgm`, the current release); tag and commit are reported as version and commit |
 | `DEPLOY_ENVIRONMENT` | Reported environment name (`production`) |
 | `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT` | Traefik's Docker network (`web`) and entry point (`websecure`) |
 | `TRAEFIK_TLS`, `TRAEFIK_CERTRESOLVER` | Router TLS (`true`) and certificate resolver (`tlschallenge`); use `false` and empty for HTTP only |

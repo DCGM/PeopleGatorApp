@@ -2,7 +2,8 @@
 #
 # Runs the images CI publishes to GitHub Container Registry:
 #   ghcr.io/dcgm/peoplegatorapp-backend and ghcr.io/dcgm/peoplegatorapp-frontend,
-# tagged latest (newest release), v<version> (each release) and sha-<commit>.
+# tagged v<version> (each release), latest (newest release) and sha-<commit>.
+# IMAGE_TAG defaults to the release this file belongs to.
 # Select the environment's file (copy deploy/prod/example.env):
 #
 #   docker compose -f compose.prod.yaml --env-file deploy/prod/<env>.env pull
@@ -26,7 +27,7 @@ x-hardening: &hardening
 
 x-backend: &backend
   <<: *hardening
-  image: ${IMAGE_REGISTRY:-ghcr.io/dcgm}/peoplegatorapp-backend:${IMAGE_TAG:-latest}
+  image: ${IMAGE_REGISTRY:-ghcr.io/dcgm}/peoplegatorapp-backend:${IMAGE_TAG:-v0.1.8}
   logging: *logging
   user: '10001:10001'
   tmpfs: ['/tmp:size=256m,mode=1777']
@@ -52,7 +53,7 @@ x-backend: &backend
     PEOPLE_GATOR_API__JWK__ISSUER: ${APP_SCHEME:-https}://${APP_HOST}
     PEOPLE_GATOR_API__JWK__AUDIENCE: ${APP_HOST}
     PEOPLE_GATOR_API__DEPLOYMENT__ENVIRONMENT: ${DEPLOY_ENVIRONMENT:-production}
-    PEOPLE_GATOR_API__DEPLOYMENT__VERSION: ${IMAGE_TAG:-latest}
+    PEOPLE_GATOR_API__DEPLOYMENT__VERSION: ${IMAGE_TAG:-v0.1.8}
     PEOPLE_GATOR_API__DEPLOYMENT__COMMIT: ${COMMIT_SHA:-unknown}
     PEOPLE_GATOR_API__DEPLOYMENT__PR_NUMBER: ''
   volumes:
@@ -83,7 +84,7 @@ services:
   # is set, validates it and installs it into the configured storage (local or S3).
   storage-init:
     <<: *hardening
-    image: ${IMAGE_REGISTRY:-ghcr.io/dcgm}/peoplegatorapp-backend:${IMAGE_TAG:-latest}
+    image: ${IMAGE_REGISTRY:-ghcr.io/dcgm}/peoplegatorapp-backend:${IMAGE_TAG:-v0.1.8}
     logging: *logging
     env_file:
       - path: ${API_ENV_FILE:-/dev/null}
@@ -159,7 +160,7 @@ services:
 
   frontend:
     <<: *hardening
-    image: ${IMAGE_REGISTRY:-ghcr.io/dcgm}/peoplegatorapp-frontend:${IMAGE_TAG:-latest}
+    image: ${IMAGE_REGISTRY:-ghcr.io/dcgm}/peoplegatorapp-frontend:${IMAGE_TAG:-v0.1.8}
     logging: *logging
     restart: unless-stopped
     tmpfs: ['/tmp:size=32m,mode=1777']
