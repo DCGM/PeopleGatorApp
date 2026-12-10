@@ -425,6 +425,16 @@ async def test_face_model_reregistration_checks_stored_dimension() -> None:
 
 
 @pytest.mark.asyncio
+async def test_face_model_deletion_is_unsupported_and_changes_nothing() -> None:
+    collection = _collection()
+    repository = WeaviateFaceModelRepository(_client(collection))
+
+    with pytest.raises(NotImplementedError, match="requires PostgreSQL"):
+        await repository.delete("gaunernst/vit_small_patch8_gap_112.cosface_ms1mv3")
+    collection.data.delete_by_id.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_state_only_mention_patch_is_atomic_preserves_identity_and_verification():
     from people_gator_api.schemas.mentions import TextMentionPatchRequest
     from people_gator_api.schemas.enums import EntityLinkState

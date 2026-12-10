@@ -73,7 +73,7 @@ def test_contract_abstract_surfaces_are_explicit() -> None:
         "delete_batch",
         "search",
     }
-    assert FaceModelRepository.__abstractmethods__ == {"register", "list"}
+    assert FaceModelRepository.__abstractmethods__ == {"register", "list", "delete"}
     assert TextMentionRepository.__abstractmethods__ == {
         "get",
         "list",

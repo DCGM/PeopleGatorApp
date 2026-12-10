@@ -163,6 +163,10 @@ class EntityTypeConflictError(ValueError):
     """A replacement tried to change an existing entity's immutable type."""
 
 
+class FaceModelInUseError(ValueError):
+    """A face model still has stored vectors and cannot be unregistered."""
+
+
 class InvalidPersonFieldsError(ValueError):
     """Person fields are invalid for the stored record, e.g. death before birth.
 
@@ -1005,6 +1009,15 @@ class FaceModelRepository(ABC):
     @abstractmethod
     async def list(self) -> FaceModelListResponse:
         """List registered models ordered by stub."""
+
+    @abstractmethod
+    async def delete(self, model_stub: str) -> bool:
+        """Unregister an unused model and drop its vector index atomically.
+
+        Return False for an unknown stub. Raise FaceModelInUseError, changing
+        nothing, while any vector references the model; vectors are never
+        deleted implicitly. Unsupported adapters raise NotImplementedError.
+        """
 
 
 class FaceRepository(ABC):

@@ -1382,6 +1382,9 @@ class WeaviateFaceModelRepository(FaceModelRepository):
             )
         )
 
+    async def delete(self, model_stub: str) -> bool:
+        raise NotImplementedError("Face model deletion requires PostgreSQL")
+
     async def validate(self, p: FaceCreateRequest | FacePatchRequest) -> None:
         if is_missing(p.embeddings):
             return
