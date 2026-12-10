@@ -6,6 +6,194 @@ extensions. The current relational definition is
 reviewed schema changes live in [`alembic/versions/`](../people-gator-api/alembic/versions/).
 The historical `pg_demo_` table prefix remains in the active application schema.
 
+## Structure
+
+Three views of the same schema: the overview shows what links to what, the
+complete schema adds the main columns, and the last diagram shows which user or
+API key owns, created, changed or verified a record.
+
+### Overview
+
+Arrows with a hollow triangle point from a subtype to its base type. People are
+the only entity subtype and faces the only image-occurrence subtype today.
+
+```mermaid
+classDiagram
+  direction LR
+  Entity <|-- Person
+  Source <|-- Document
+  Source <|-- Page
+  Source <|-- Image
+  ImageOccurrence <|-- Face
+  Source "1" --> "*" TextMention : contains
+  Source "1" --> "*" ImageOccurrence : contains
+  TextMention "*" --> "0..1" Entity : linked to
+  ImageOccurrence "*" --> "0..1" Entity : linked to
+  Document "1" .. "*" Page : same library and document_id
+```
+
+| Type | Meaning |
+| --- | --- |
+| Entity, Person | An identity; a person adds structured names and life dates. |
+| Source: Document, Page, Image | Where evidence comes from: a registered archive document, one scanned page of it, or any image URL. |
+| TextMention | A name found in a source's text (OCR). |
+| ImageOccurrence, Face | A region of a source's image; a face adds detection keypoints and vectors. |
+
+Evidence (text mentions and image occurrences) always belongs to one source and
+links to at most one entity, with a link state (Automatic, Manual, Verified).
+A page names its document by `(library, document_id)`, not by a foreign key, so
+pages may exist before their document is registered.
+
+### Complete schema
+
+Main columns of every application table, without the user and API-key columns
+shown in the next diagram. Subtype tables share their base row's ID.
+
+```mermaid
+erDiagram
+  ENTITIES ||--o| PERSONS : "subtype"
+  ENTITIES ||--o{ ALIASES : "has"
+  ENTITIES |o--o{ TEXT_MENTIONS : "linked to"
+  ENTITIES |o--o{ IMAGE_OCCURRENCES : "linked to"
+  ENTITIES }o--o| FACES : "portrait"
+  SOURCES ||--o| DOCUMENTS : "subtype"
+  SOURCES ||--o| PAGES : "subtype"
+  SOURCES ||--o| IMAGES : "subtype"
+  SOURCES ||--o{ TEXT_MENTIONS : "contains"
+  SOURCES ||--o{ IMAGE_OCCURRENCES : "contains"
+  DOCUMENTS ||..o{ PAGES : "same library and document_id"
+  IMAGE_OCCURRENCES ||--o| FACES : "subtype"
+  FACES ||--o{ FACE_EMBEDDINGS : "has"
+  FACE_MODELS ||--o{ FACE_EMBEDDINGS : "defines"
+
+  ENTITIES {
+    uuid id PK
+    string kind "person for people"
+    text name
+    text short_description
+    text description
+    string wikidata_id
+    string nlcr_authority_id
+    uuid thumbnail_face_id FK "portrait face"
+    string thumbnail_mode "automatic or manual"
+  }
+  PERSONS {
+    uuid entity_id PK, FK
+    text first_name
+    text middle_names
+    text surname
+    date birth_date
+    smallint birth_date_precision
+    date death_date
+    smallint death_date_precision
+  }
+  ALIASES {
+    uuid id PK
+    uuid entity_id FK
+    text name
+  }
+  SOURCES {
+    uuid id PK
+    text url UK
+    string source_type "document, page or image"
+  }
+  DOCUMENTS {
+    uuid id PK, FK
+    string library
+    uuid document_id "archive document UUID"
+    text name
+  }
+  PAGES {
+    uuid id PK, FK
+    string library
+    uuid document_id "archive document UUID"
+    uuid page_id "archive page UUID"
+    int page_number
+    enum verification_state
+  }
+  IMAGES {
+    uuid id PK, FK
+  }
+  TEXT_MENTIONS {
+    uuid id PK
+    uuid source_id FK
+    uuid entity_id FK
+    enum entity_link_state
+    text mention
+    text context
+  }
+  IMAGE_OCCURRENCES {
+    uuid id PK
+    uuid source_id FK
+    uuid entity_id FK
+    enum entity_link_state
+    string occurrence_type "face"
+    jsonb roi
+  }
+  FACES {
+    uuid id PK, FK
+    float confidence
+    text identifier
+    float_array keypoints "five 2-D points"
+    string_array keypoint_types
+  }
+  FACE_MODELS {
+    string stub PK
+    int embedding_dim
+  }
+  FACE_EMBEDDINGS {
+    uuid face_id PK, FK
+    string model_id PK, FK
+    vector embedding
+  }
+```
+
+### Users and API keys
+
+Changes record the acting user and, for requests made with an API key, also the
+key; records stored before this tracking may have none. Users and keys that any
+record references cannot be deleted.
+
+```mermaid
+erDiagram
+  USERS ||--o{ API_KEYS : "owns"
+  USERS ||--o{ ENTITIES : "owns"
+  USERS ||--o{ FACES : "detected"
+  USERS |o--o{ ENTITIES : "created, last changed"
+  USERS |o--o{ SOURCES : "created, last changed"
+  USERS |o--o{ TEXT_MENTIONS : "created, last changed, verified link"
+  USERS |o--o{ IMAGE_OCCURRENCES : "created, last changed, verified link"
+  USERS |o--o{ PAGES : "verified"
+  API_KEYS |o--o{ ENTITIES : "created, last changed"
+  API_KEYS |o--o{ SOURCES : "created, last changed"
+  API_KEYS |o--o{ TEXT_MENTIONS : "created, last changed"
+  API_KEYS |o--o{ IMAGE_OCCURRENCES : "created, last changed"
+  API_KEYS |o--o{ PAGES : "verified"
+
+  USERS {
+    uuid id PK
+    text display_name
+    bool is_active
+    text external_subject
+    text external_issuer
+    text email
+  }
+  API_KEYS {
+    uuid id PK
+    text identifier UK
+    text display_name
+    uuid user_id FK
+  }
+```
+
+| Columns | On | Meaning |
+| --- | --- | --- |
+| `user_id` | entities, faces | Owner of the entity; user who stored the face detection |
+| `created_at`, `created_by_user_id`, `created_by_api_key_id` | entities, sources, text mentions, image occurrences | Who created the record and when |
+| `last_touched_at`, `last_touched_by_user_id`, `last_touched_by_api_key_id` | entities, sources, text mentions, image occurrences | Who changed the record last and when |
+| `entity_link_verified_by_user_id`, `entity_link_verified_at` | text mentions, image occurrences | Who verified the link to the entity and when |
+| `verified_by_user_id`, `verified_by_api_key_id`, `verified_at` | pages | Who verified the page and when |
+
 ## Tables
 
 | SQL table | Purpose and relationships |
@@ -30,36 +218,6 @@ Entities, sources and visual occurrences use joined-table inheritance: subtype
 IDs are also foreign keys to their base rows. A page's archive `document_id` is not a
 foreign key to a registered document row. Pages can exist before document
 registration; document evidence is scoped by `(library, document_id)`.
-
-```mermaid
-erDiagram
-  USERS ||--o{ ENTITIES : owns
-  USERS ||--o{ API_KEYS : identifies
-  USERS |o--o{ ENTITIES : "creates, touches"
-  USERS |o--o{ SOURCES : "creates, touches"
-  USERS |o--o{ PAGES : verifies
-  USERS |o--o{ TEXT_MENTIONS : "creates, touches, verifies link"
-  USERS |o--o{ IMAGE_OCCURRENCES : "creates, touches, verifies link"
-  USERS ||--o{ FACES : detects
-  API_KEYS |o--o{ ENTITIES : "creates, touches"
-  API_KEYS |o--o{ SOURCES : "creates, touches"
-  API_KEYS |o--o{ PAGES : verifies
-  API_KEYS |o--o{ TEXT_MENTIONS : "creates, touches"
-  API_KEYS |o--o{ IMAGE_OCCURRENCES : "creates, touches"
-  ENTITIES ||--o| PERSONS : subtype
-  ENTITIES ||--o{ ALIASES : has
-  ENTITIES o|--o| FACES : portrait
-  SOURCES ||--o| DOCUMENTS : subtype
-  SOURCES ||--o| PAGES : subtype
-  SOURCES ||--o| IMAGES : subtype
-  SOURCES ||--o{ TEXT_MENTIONS : provenance
-  SOURCES ||--o{ IMAGE_OCCURRENCES : provenance
-  ENTITIES o|--o{ TEXT_MENTIONS : assigned
-  ENTITIES o|--o{ IMAGE_OCCURRENCES : assigned
-  IMAGE_OCCURRENCES ||--o| FACES : subtype
-  FACES ||--o{ FACE_EMBEDDINGS : vectors
-  FACE_MODELS ||--o{ FACE_EMBEDDINGS : defines
-```
 
 ## Identity, integrity and search indexes
 
