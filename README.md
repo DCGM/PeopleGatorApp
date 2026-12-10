@@ -64,6 +64,7 @@ people-gator-api/           API package, migrations, backend tests and focused d
     ├── services/          Authentication, shared clients and external services
     └── utils/             Logging, telemetry, hashing and other helpers
 docs/                      Project and operator guides
+└── wiki/                  Wiki sources: manuals, User Manual pages and publisher
 deploy/people-gator-deploy/ Deployment utility: PR previews, staging, releases
 .github/workflows/         CI: tests, image publication, preview/staging/release deploys
 compose.dev.yaml           Development stack with Compose Watch
@@ -109,17 +110,15 @@ previews, staging from `main` and `v*` release tags in the same run with
 
 ## Documentation
 
-| Guide | Topic |
+The [project wiki](https://github.com/DCGM/PeopleGatorApp/wiki) has three manuals.
+Their pages are generated from this repository ([how](docs/wiki/README.md)).
+
+| Manual | For |
 | --- | --- |
-| [User Manual](docs/wiki/User-Manual.md), [Uživatelská příručka](docs/wiki/Uzivatelska-prirucka.md) | English and Czech guide to documents, people, linking faces and mentions, similar faces, merging and verification |
-| [Vision](docs/VISION.md) | Users, current scope and proposed roadmap |
-| [Architecture](docs/ARCHITECTURE.md) | Modules, access rules, search, annotations and frontend |
-| [Database](docs/DATABASE.md) | PostgreSQL tables, relationships and ingestion |
-| [Search filters](docs/SEARCH_FILTERS.md) | API filters, ranking and UI state |
-| [Start here](docs/START_HERE.md) | First steps and code navigation without project data |
-| [Development](docs/DEVELOPMENT.md) | Local environment and disposable test stores |
-| [Testing strategy](docs/TEST.md) | Current coverage, test selection, execution and future priorities |
-| [Data maintenance](docs/DATA_MAINTENANCE.md) | Reviewed audits, repairs and recovery |
-| [Deployment](docs/DEPLOYMENT.md) | Docker, CI/CD and configuration reference |
-| [Observability](docs/OBSERVABILITY.md) | Logs, traces, metrics and dashboard queries |
-| [Contributing](CONTRIBUTING.md), [agent instructions](AGENTS.md) | Issue → branch → commits → PR workflow, PR template and review evidence (including desktop/mobile screenshots) |
+| [User Manual](docs/wiki/User-Manual.md) · [Uživatelská příručka](docs/wiki/Uzivatelska-prirucka.md) | Searching documents and people, linking faces and mentions, similar faces, merging and verification |
+| [Deploy Manual](docs/wiki/Deploy-Manual.md) | Deployment, configuration, CI/CD, backups, data maintenance and observability |
+| [Development Manual](docs/wiki/Development-Manual.md) | Setup, architecture, database, search filters, testing and contribution workflow |
+
+Read [Contributing](CONTRIBUTING.md) and the [agent instructions](AGENTS.md) before
+changing anything: issue → branch → commits → PR workflow, PR template and review
+evidence (including desktop/mobile screenshots).

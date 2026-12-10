@@ -229,6 +229,57 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
 
+  # The GitHub wiki is built from docs/wiki/_Sidebar.md and the files it lists
+  # (docs/wiki/README.md). Every run checks the build; publish-wiki pushes it.
+  wiki:
+    if: github.event.action != 'closed' && github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - run: python3 -m unittest discover -s docs/wiki
+      - run: python3 docs/wiki/publish.py check
+
+  # Replaces the wiki's content with the build of main. The wiki repository
+  # exists only after its first page is created once in the Wiki tab.
+  publish-wiki:
+    needs: wiki
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-wiki
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 docs/wiki/publish.py build "$RUNNER_TEMP/build"
+          if ! git clone -q --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" "$RUNNER_TEMP/wiki"; then
+            echo "::error::No wiki repository yet. Create the first page in the Wiki tab once, then rerun this job."
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/wiki"
+          git rm -rq --ignore-unmatch .
+          cp -R "$RUNNER_TEMP/build/." .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The wiki is up to date."
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "Publish wiki from ${GITHUB_SHA::7}"
+          git push -q origin HEAD
+
   # Preview jobs read the preview host's settings from repository variables
   # (PREVIEW_*): remove-preview and prune-previews have no `environment:` (that
   # would record a new Deployment), so environment-scoped variables would be
