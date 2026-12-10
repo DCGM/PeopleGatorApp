@@ -68,48 +68,79 @@ refresh (`/token/login`, `/token/refresh`) and JWK/OpenID discovery
 | `filesystem/`, `media/` | Storage interface, local/S3 adapters, page layouts, images, OCR spans and face crops |
 | `seeding/`, `cli/`, `alembic/`, `backup/` | Synthetic fixtures, operator commands, reviewed migrations and the standalone PostgreSQL backup worker |
 
+### API server
+
 ```mermaid
-flowchart TB
-  subgraph entry [Entry points]
-    direction LR
-    app["app.py<br/>API server"]
-    cli["cli<br/>migrate, check, seed"]
-  end
-  subgraph http [HTTP]
-    routes["routes/v1<br/>endpoints, scopes, errors"]
-  end
+flowchart LR
+  start["people-gator-api<br/>starts uvicorn"] --> app["app.py<br/>lifespan and routers"]
+  app --> routes["routes/v1<br/>endpoints, scopes, errors"]
   subgraph logic [Application logic]
-    direction LR
     media["media<br/>images, layouts, OCR spans, face crops"]
     services["services<br/>sign-in, shared clients, external services"]
-    seeding["seeding<br/>synthetic fixtures"]
   end
   subgraph contracts [Contracts]
-    direction LR
     db["persistence/contracts.py<br/>Database and repositories"]
     fs["filesystem<br/>Filesystem contract"]
   end
   subgraph adapters [Adapters]
-    direction LR
     postgres[("PostgreSQL")]
     weaviate[("Weaviate, optional")]
     local[("Local files")]
     s3[("S3")]
   end
-  app --> routes
-  cli --> seeding
   routes --> logic
   routes --> contracts
   logic --> contracts
   contracts -. implemented by .-> adapters
-  cli -- "migrations (alembic)" --> postgres
+  services -.-> external["Embedding and translation services"]
 ```
 
-Each layer uses the ones below it. Routes, media and seeds reach data only
-through the two contracts; `services` creates the configured adapters, and only
-it and the database CLI import an adapter directly. `schemas/`, `settings.py` and
-`utils/` are shared by every layer. `backup/` is a separate worker that imports
-nothing from the application.
+A request enters a route, which checks its scope and validates the schema, then
+uses media services and the two contracts. Routes and media reach data only
+through the contracts; `services` creates the configured adapters at startup and
+is the only server module that imports one directly. `schemas/`, `settings.py`
+and `utils/` are shared by every layer.
+
+### Command-line tools
+
+```mermaid
+flowchart LR
+  subgraph commands [Commands]
+    direction TB
+    dbcli["cli.database<br/>migrate, check"]
+    seed["cli.seed<br/>synthetic data"]
+    init["people-gator-init-db<br/>create schema"]
+    backupcli["backup<br/>publish, restore, schedule"]
+    wbackup["cli.weaviate_backup<br/>Weaviate backups"]
+  end
+  dbcli --> alembic["alembic/versions<br/>reviewed migrations"]
+  dbcli --> pgschema["persistence/postgres<br/>schema check, bootstrap adoption"]
+  seed --> seeding["seeding<br/>fixtures and media"]
+  seeding --> contracts["Database and Filesystem contracts"]
+  init --> services["services<br/>database setup"]
+  alembic --> PG[("PostgreSQL")]
+  pgschema --> PG
+  services --> PG
+  contracts --> PG
+  contracts --> Files[("Local files or S3")]
+  backupcli -- "pg_dump, pg_restore" --> PG
+  backupcli --> BackupS3[("S3 backup bucket")]
+  wbackup --> Weaviate[("Weaviate")]
+```
+
+| Command | Purpose |
+| --- | --- |
+| `python -m people_gator_api.cli.database migrate [--adopt-bootstrap]` | Apply reviewed Alembic migrations; adopt a store created by bootstrap mode |
+| `python -m people_gator_api.cli.database check [--schema-only]` | Validate the PostgreSQL schema, triggers and constraints |
+| `python -m people_gator_api.cli.seed` | Check the schema, then add the synthetic preview data, keeping review edits (see [Preview seeding](../people-gator-api/docs/PREVIEW-SEEDING.md)) |
+| `people-gator-init-db` | Create the configured backend's schema without migrations (development) |
+| `people-gator-version` | Write the package's build version file |
+| `python -m people_gator_api.backup publish\|restore\|schedule` | Standalone PostgreSQL backup worker; imports nothing from the application (see [Database backups](../deploy/backup/README.md)) |
+| `python -m people_gator_api.cli.weaviate_backup` | Create and verify native backups for the optional Weaviate store |
+
+Run them from `people-gator-api` with the same settings as the API; the container
+entry point wraps `migrate`, `seed` and `check` (see
+[Production startup](../people-gator-api/docs/PRODUCTION-STARTUP.md)).
 
 Routes receive `DatabaseDependency`; services and seeds use repositories rather
 than exposing SQLAlchemy sessions or backend clients across that boundary.
