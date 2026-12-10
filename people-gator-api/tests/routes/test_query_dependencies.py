@@ -5,6 +5,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from people_gator_api.schemas.annotation_counts import (
+    ANNOTATION_COUNT_FIELDS,
+    DOCUMENT_RANGE_FIELDS,
+)
+from people_gator_api.schemas.entity_counts import ENTITY_COUNT_FIELDS
 from people_gator_api.routes.v1 import router
 from people_gator_api.routes.v1.query_dependencies import (
     FaceListFilterDependency,
@@ -15,6 +20,8 @@ from people_gator_api.routes.v1.query_dependencies import (
 
 
 PAGINATION_PARAMETERS = {"limit", "return_total_count", "cursor"}
+SORT_PARAMETERS = {"sort", "sort_direction"}
+SORTABLE_LISTS = {"/entities", "/people", "/faces", "/text-mentions", "/documents", "/pages"}
 QUERY_PARAMETERS = {
     "query.text",
     "query.face_id",
@@ -34,11 +41,12 @@ LIST_FILTERS = {
         "mention_id",
         "has_mentions",
         "has_detections",
+        *(f"{bound}_{field}" for field in ENTITY_COUNT_FIELDS for bound in ("min", "max")),
         "last_touched_from", "last_touched_to", "document_source_id",
         "last_touched_by_user_id", "last_touched_by_api_key_id",
     },
-    "/faces": {"entity_id", "source_id", "detection_id"},
-    "/text-mentions": {"entity_id", "source_id"},
+    "/faces": {"entity_id", "source_id", "detection_id", "is_assigned"},
+    "/text-mentions": {"entity_id", "source_id", "name"},
     "/users": {
         "display_name",
         "is_active",
@@ -84,17 +92,33 @@ LIST_FILTERS = {
         "mention_id",
     },
 }
-for path in ("/sources", "/documents", "/pages", "/images"):
-    LIST_FILTERS[path].update({"last_touched_from", "last_touched_to", "last_touched_by_user_id", "last_touched_by_api_key_id"})
+# #123: typed people drop entity_type and add life-date ranges; /entities has neither.
+LIST_FILTERS["/people"] = (LIST_FILTERS["/entities"] - {"entity_type"}) | {
+    "birth_date_from", "birth_date_to", "death_date_from", "death_date_to",
+}
 LIST_FILTERS["/documents"].add("has_unassigned_faces")
+for path in ("/documents", "/pages"):
+    LIST_FILTERS[path].add("verification_state")
+for path in ("/documents", "/pages"):
+    LIST_FILTERS[path].update("min_" + field for field in ANNOTATION_COUNT_FIELDS)
+# #111: documents alone add count maxima and linked-people bounds.
+LIST_FILTERS["/documents"].update("max_" + field for field in DOCUMENT_RANGE_FIELDS)
+LIST_FILTERS["/documents"].add("min_linked_entity_count")
 
+# Every source, annotation and entity list shares one canonical scope and
+# latest-modification vocabulary (#52).
+SHARED_FILTERS = {
+    "created_from", "created_to", "created_by_user_id", "created_by_api_key_id",
+    "library", "document_source_id", "page_source_id", "last_touched_from",
+    "last_touched_to", "last_touched_by_user_id", "last_touched_by_api_key_id",
+}
 for path, fields in LIST_FILTERS.items():
     if path != "/users":
-        fields.update({"evidence_library", "evidence_source_id", "document_source_id",
-                       "evidence_touched_from", "evidence_touched_to", "evidence_touched_by_user_id", "evidence_touched_by_api_key_id"})
+        fields.update(SHARED_FILTERS)
 
 SEARCH_FILTERS = {
     "/search-entities": LIST_FILTERS["/entities"],
+    "/search-people": LIST_FILTERS["/people"],
     "/search-faces": LIST_FILTERS["/faces"],
     "/search-pages": LIST_FILTERS["/pages"],
     "/search-documents": LIST_FILTERS["/documents"],
@@ -125,6 +149,7 @@ def test_list_endpoints_expose_namespaced_filters(
         *(f"filter.{field}" for field in fields),
         *({"filter.entity_link_state"} if path != "/users" else set()),
         *PAGINATION_PARAMETERS,
+        *(SORT_PARAMETERS if path in SORTABLE_LISTS else set()),
     }
 
 
@@ -136,10 +161,44 @@ def test_search_endpoints_expose_query_filter_and_pagination_groups(
 ) -> None:
     assert _parameter_names(openapi, path) == {
         *QUERY_PARAMETERS,
+        *({"query.entity_id", "query.entity_annotations"} if path in {"/search-entities", "/search-people", "/search-faces"} else set()),
         *(f"filter.{field}" for field in fields),
         *({"filter.entity_link_state"} if path != "/users" else set()),
         *PAGINATION_PARAMETERS,
+        *SORT_PARAMETERS,
     }
+
+
+def _sort_values(openapi: dict[str, Any], path: str) -> list[str]:
+    paths = cast(dict[str, Any], openapi["paths"])
+    parameters = cast(list[dict[str, Any]], paths[f"/api/v1{path}"]["get"]["parameters"])
+    schema = next(item for item in parameters if item["name"] == "sort")["schema"]
+    reference = next(option["$ref"] for option in schema["anyOf"] if "$ref" in option)
+    component = openapi["components"]["schemas"][reference.rsplit("/", 1)[-1]]
+    return cast(list[str], component["enum"])
+
+
+@pytest.mark.parametrize(("path", "values"), [
+    ("/entities", ["name", "entity_id", "last_touched_at", "created_at"]),
+    ("/search-entities", ["relevance", "name", "entity_id", "last_touched_at", "created_at"]),
+    ("/people", ["name", "surname", "birth_date", "death_date", "entity_id", "last_touched_at", "created_at"]),
+    ("/search-people", ["relevance", "name", "surname", "birth_date", "death_date", "entity_id", "last_touched_at", "created_at"]),
+    ("/documents", ["name", "document_id", "library", "page_count", "verified_page_count", "verified_page_percentage", "last_touched_at", "created_at"]),
+    ("/search-documents", ["relevance", "name", "document_id", "library", "page_count", "verified_page_count", "verified_page_percentage", "last_touched_at", "created_at"]),
+    ("/pages", ["page_number", "library", "document_id", "page_id", "last_touched_at", "created_at"]),
+    ("/search-pages", ["page_number", "relevance", "library", "document_id", "page_id", "last_touched_at", "created_at"]),
+    ("/faces", ["detection_id", "last_touched_at", "link_state", "confidence", "source", "person"]),
+    ("/search-faces", ["relevance", "detection_id", "last_touched_at", "link_state", "confidence", "source", "person"]),
+    ("/text-mentions", ["text", "mention_id", "last_touched_at", "link_state", "source", "person"]),
+    ("/text-mention-groups", ["text", "count", "last_touched_at"]),
+])
+def test_sort_fields_are_resource_allowlists(openapi: dict[str, Any], path: str, values: list[str]) -> None:
+    """Relevance is offered only where a search score exists."""
+    if path in {"/documents", "/search-documents", "/pages", "/search-pages"}:
+        values = [*ANNOTATION_COUNT_FIELDS, *values]
+    if path in {"/entities", "/search-entities", "/people", "/search-people"}:
+        values = [*ENTITY_COUNT_FIELDS, *values]
+    assert _sort_values(openapi, path) == values
 
 
 def test_dependencies_parse_dotted_parameters_into_typed_models() -> None:
@@ -242,3 +301,29 @@ def test_source_processing_query_validation_before_repository_access(path, param
     def endpoint(filter=Depends(dependency)):
         return {'valid': True}
     assert TestClient(app).get(path, params=parameters).status_code == 422
+
+
+def test_sort_parameters_reject_fields_outside_the_allowlist() -> None:
+    from people_gator_api.routes.v1.query_dependencies import (
+        EntityListSortDependency,
+        EntitySearchSortDependency,
+    )
+
+    app = FastAPI()
+
+    async def _list(sort: EntityListSortDependency) -> dict[str, object]:
+        return {"sort": sort.sort, "direction": sort.sort_direction}
+
+    async def _search(sort: EntitySearchSortDependency) -> dict[str, object]:
+        return {"sort": sort.sort, "direction": sort.sort_direction}
+
+    app.get("/list")(_list)
+    app.get("/search")(_search)
+    client = TestClient(app)
+    assert client.get("/list", params={"sort": "name", "sort_direction": "desc"}).json() == {
+        "sort": "name", "direction": "desc"}
+    assert client.get("/list").json() == {"sort": None, "direction": None}
+    assert client.get("/list", params={"sort": "relevance"}).status_code == 422
+    assert client.get("/list", params={"sort": "pg_demo_entities.id"}).status_code == 422
+    assert client.get("/list", params={"sort": "name", "sort_direction": "up"}).status_code == 422
+    assert client.get("/search", params={"sort": "relevance"}).json()["sort"] == "relevance"

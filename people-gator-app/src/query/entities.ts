@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
@@ -18,6 +19,7 @@ import {
 } from '@/client'
 import { responseData } from '@/query/api'
 import { initialCursor, nextCursor, withCursor } from '@/query/cursor'
+import { invalidateEntityRecords, invalidateEvidence } from '@/query/invalidation'
 import { queryKeys } from '@/query/keys'
 
 export type EntityListParams = NonNullable<ListEntitiesRouteApiV1EntitiesGetData['query']>
@@ -67,14 +69,7 @@ export function useCreateEntityMutation() {
       responseData(createEntityRouteApiV1EntitiesPost({ body, throwOnError: true })),
     onSuccess: (entity) => {
       queryClient.setQueryData(queryKeys.entities.detail(entity.entity_id), entity)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.entities.lists() })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.search.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sources.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.images.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.faces.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.textMentions.all })
+      void invalidateEntityRecords(queryClient)
     },
   })
 }
@@ -88,14 +83,7 @@ export function useCreateEntitiesMutation() {
       for (const entity of entities) {
         queryClient.setQueryData(queryKeys.entities.detail(entity.entity_id), entity)
       }
-      void queryClient.invalidateQueries({ queryKey: queryKeys.entities.lists() })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.search.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sources.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.images.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.faces.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.textMentions.all })
+      void invalidateEntityRecords(queryClient)
     },
   })
 }
@@ -113,14 +101,8 @@ export function usePatchEntityMutation() {
       ),
     onSuccess: (entity) => {
       queryClient.setQueryData(queryKeys.entities.detail(entity.entity_id), entity)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.entities.lists() })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.search.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sources.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.images.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.faces.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.textMentions.all })
+      // The typed person record holds more fields; refetch it rather than overwrite.
+      void invalidateEntityRecords(queryClient, [queryKeys.entities.person(entity.entity_id)])
     },
   })
 }
@@ -135,6 +117,14 @@ export function useMergeEntitiesMutation() {
       targetEntityId: string
       sourceEntityIds: string[]
     }) => {
+      if (
+        !targetEntityId ||
+        !sourceEntityIds.length ||
+        sourceEntityIds.some((id) => !id || id === targetEntityId) ||
+        new Set(sourceEntityIds).size !== sourceEntityIds.length
+      ) {
+        throw new Error('Select distinct people and a target before merging.')
+      }
       if (sourceEntityIds.length === 1) {
         return await responseData(
           mergeEntityRouteApiV1EntitiesTargetEntityIdMergePost({
@@ -152,6 +142,15 @@ export function useMergeEntitiesMutation() {
         }),
       )
     },
+    onError: async (error) => {
+      if (!isAxiosError(error) || error.response?.status !== 404) return
+      // Refetch every loaded page so valid later-page selections remain available.
+      // Infinite queries derive fresh continuation cursors while refetching.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.entities.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.search.all }),
+      ])
+    },
     onSuccess: (result, { sourceEntityIds }) => {
       for (const sourceEntityId of sourceEntityIds) {
         queryClient.removeQueries({ queryKey: queryKeys.entities.detail(sourceEntityId) })
@@ -160,16 +159,7 @@ export function useMergeEntitiesMutation() {
         queryKeys.entities.detail(result.target_entity_id),
         result.merged_entity,
       )
-      void Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.entities.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.faces.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.textMentions.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.search.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.documents.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.sources.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.images.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.pages.all }),
-      ])
+      return invalidateEvidence(queryClient)
     },
   })
 }
@@ -186,14 +176,7 @@ export function useDeleteEntityMutation() {
       ),
     onSuccess: (_data, entityId) => {
       queryClient.removeQueries({ queryKey: queryKeys.entities.detail(entityId) })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.entities.lists() })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.search.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sources.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.images.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.faces.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.textMentions.all })
+      void invalidateEntityRecords(queryClient)
     },
   })
 }
@@ -203,17 +186,6 @@ export function useDeleteEntitiesMutation() {
   return useMutation({
     mutationFn: (body: EntityDeleteManyRequest) =>
       responseData(deleteEntitiesRouteApiV1EntitiesDelete({ body, throwOnError: true })),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.entities.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.faces.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.textMentions.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.search.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sources.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.images.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.faces.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.textMentions.all })
-    },
+    onSuccess: () => invalidateEvidence(queryClient),
   })
 }

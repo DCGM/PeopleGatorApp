@@ -36,7 +36,7 @@ async def portraits(migrated_postgres):
             identifier="portrait-reviewer-" + uuid.uuid4().hex,
             display_name="Portrait review key", user_id=user.user_id,
         ))
-        actor = AuthContext(user_id=user.user_id, user=user, api_key_id=key.api_key_id,
+        actor = AuthContext(user_id=user.user_id, api_key_id=key.api_key_id,
                             authentication_method="api_key", scopes=set())
         entities = await db.entities.create_batch([
             EntityCreateRequest(entity_type=kind, name=name)
@@ -49,7 +49,7 @@ async def portraits(migrated_postgres):
         await session.commit()
         page, _ = await db.sources.get_or_create_page(PageCreateRequest(
             library="issue35", document_id=uuid.uuid4(), page_id=uuid.uuid4(),
-        ))
+        ), context=actor)
         yield SimpleNamespace(db=db, session=session, sessions=sessions, actor=actor,
                               person=entities[0], other=entities[1], organization=organization, page=page)
 
@@ -269,6 +269,25 @@ async def test_batch_reset_returns_database_resolved_choices(portraits):
         assert person.thumbnail_mode == "automatic"
         assert person.thumbnail_face_id == min(f.detection_id for f in faces)
         assert person == await r.db.entities.get(person.entity_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("expression, compatible", [
+    ("thumbnail_mode::text = ANY ((ARRAY['automatic'::varchar, 'manual'::varchar])::text[])", True),
+    ("thumbnail_mode::text = ANY (ARRAY[('automatic'::varchar)::text, ('manual'::varchar)::text])", True),
+    ("thumbnail_mode::text = ANY (ARRAY[('automatic'::varchar)::text, ('manual'::varchar)::text, 'other'])", False),
+    ("thumbnail_mode::text = ANY (ARRAY[('automatic'::varchar)::text])", False),
+])
+async def test_schema_validation_checks_archive_roundtrip_mode_expressions(migrated_postgres, expression, compatible):
+    from people_gator_api.persistence.postgres.schema import SchemaValidationError
+    async with migrated_postgres.begin() as connection:
+        await connection.execute(text("ALTER TABLE pg_demo_entities DROP CONSTRAINT ck_pg_demo_entities_thumbnail_mode"))
+        await connection.execute(text(f"ALTER TABLE pg_demo_entities ADD CONSTRAINT ck_pg_demo_entities_thumbnail_mode CHECK ({expression})"))
+    if compatible:
+        await validate_postgres_schema(migrated_postgres)
+    else:
+        with pytest.raises(SchemaValidationError, match="thumbnail consistency constraint"):
+            await validate_postgres_schema(migrated_postgres)
 
 
 @pytest.mark.asyncio

@@ -17,7 +17,7 @@ from people_gator_api.persistence.weaviate import (
     weaviate_database,
 )
 from people_gator_api.schemas.common import GenericActor
-from people_gator_api.schemas.entities import EntityCreateRequest, EntityListRequest
+from people_gator_api.schemas.entities import EntityCreateRequest, EntityListRequest, EntityPatchRequest
 from people_gator_api.schemas.enums import EntityType, SourceKind
 from people_gator_api.schemas.face_models import FaceModelRegisterRequest
 from people_gator_api.schemas.mentions import (
@@ -96,6 +96,132 @@ async def test_entity_creation_serializes_properties_and_preserves_response_type
     properties = collection.data.insert.await_args.kwargs["properties"]
     assert properties["entity_type"] == "person"
     assert "description" not in properties
+
+
+@pytest.mark.asyncio
+async def test_put_creates_missing_entity_with_requested_id() -> None:
+    collection = _collection()
+    actor = GenericActor(user_id=uuid.uuid4())
+    entity_id = uuid.uuid4()
+    result = await WeaviateEntityRepository(_client(collection)).put(
+        entity_id, EntityCreateRequest(name="Ada", entity_type=EntityType.person), actor
+    )
+    assert result.created is True
+    assert result.entity.entity_id == entity_id
+    assert collection.data.insert.await_args.kwargs["uuid"] == entity_id
+    collection.data.update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_put_replaces_every_field_and_clears_omitted_ones() -> None:
+    collection = _collection()
+    stored = _stored(
+        {
+            "name": "Ada",
+            "entity_type": "person",
+            "description": "Old",
+            "wikidata_id": "Q7259",
+            "aliases": ["Countess"],
+        },
+        user=uuid.uuid4(),
+    )
+    collection.query.fetch_object_by_id.return_value = stored
+    sent: list[dict] = []
+    collection.data.update.side_effect = lambda **kwargs: sent.append(dict(kwargs["properties"]))
+    result = await WeaviateEntityRepository(_client(collection)).put(
+        stored.uuid,
+        EntityCreateRequest(name="Ada King", entity_type=EntityType.person),
+        GenericActor(user_id=uuid.uuid4()),
+    )
+    assert result.created is False
+    assert result.entity.name == "Ada King"
+    assert result.entity.description is None
+    assert result.entity.wikidata_id is None
+    assert result.entity.aliases is None
+    assert sent == [{
+        "name": "Ada King",
+        "aliases": [],
+        "description": None,
+        "short_description": None,
+        "wikidata_id": None,
+        "nlcr_authority_id": None,
+    }]
+    collection.data.insert.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_person_fields_round_trip_and_validate_stored_dates() -> None:
+    from people_gator_api.persistence.contracts import InvalidPersonFieldsError
+    from people_gator_api.schemas.entities import PersonCreateRequest, PersonListRequest, PersonPatchRequest
+    collection = _collection()
+    stored = _stored(
+        {"name": "Ada", "entity_type": "person", "birth_date": "1890-03-01", "surname": "Novak"},
+        user=uuid.uuid4(),
+    )
+    collection.query.fetch_object_by_id.return_value = stored
+    sent: list[dict] = []
+    collection.data.update.side_effect = lambda **kwargs: sent.append(dict(kwargs["properties"]))
+    repository = WeaviateEntityRepository(_client(collection))
+    actor = GenericActor(user_id=uuid.uuid4())
+    with pytest.raises(InvalidPersonFieldsError):
+        await repository.patch_person(stored.uuid, PersonPatchRequest(death_date="1800-01-01"), actor)
+    assert sent == []
+    result = await repository.patch_person(stored.uuid, PersonPatchRequest(death_date="1962-05-04"), actor)
+    assert sent == [{"death_date": "1962-05-04", "death_date_precision": 11}]
+    assert (result.surname, result.birth_date, result.death_date) == ("Novak", "1890-03-01", "1962-05-04")
+    # A mirror written before #213 has no precision: its full dates are days.
+    assert (result.birth_date_precision, result.death_date_precision) == (11, 11)
+    # Dates are stored as their period start with the precision (#213); a death
+    # year containing the stored birth day is consistent.
+    sent.clear()
+    result = await repository.patch_person(stored.uuid, PersonPatchRequest(death_date="1890"), actor)
+    assert sent == [{"death_date": "1890-01-01", "death_date_precision": 9}]
+    assert (result.death_date, result.death_date_precision) == ("1890", 9)
+    with pytest.raises(InvalidPersonFieldsError):
+        await repository.patch_person(stored.uuid, PersonPatchRequest(death_date="1890-02"), actor)
+    # A shared entity patch neither sends nor clears person fields.
+    sent.clear()
+    await repository.patch(stored.uuid, EntityPatchRequest(name="Ada N."), actor)
+    assert sent == [{"name": "Ada N."}]
+    # A typed replacement clears omitted person fields.
+    sent.clear()
+    await repository.put_person(stored.uuid, PersonCreateRequest(name="Ada", first_name="Ada"), actor)
+    assert sent[0]["first_name"] == "Ada" and sent[0]["surname"] is None and sent[0]["birth_date"] is None
+    assert sent[0]["birth_date_precision"] is None and sent[0]["death_date_precision"] is None
+    # A null precision without its date sends nothing (#213).
+    sent.clear()
+    await repository.patch_person(stored.uuid, PersonPatchRequest(birth_date_precision=None), actor)
+    assert "birth_date_precision" not in (sent[0] if sent else {})
+    with pytest.raises(NotImplementedError, match="date filters require PostgreSQL"):
+        await repository.list_people(PersonListRequest(limit=1, filter_={"birth_date_from": "1890-01-01"}))
+
+
+@pytest.mark.asyncio
+async def test_person_merge_validates_and_writes_date_precisions() -> None:
+    """#213: a merge checks a death period against the stored birth before moving evidence."""
+    from people_gator_api.persistence.contracts import InvalidPersonFieldsError
+    from people_gator_api.schemas.entities import PersonMergeBatchRequest
+    collection = _collection()
+    collection.data.delete_by_id = AsyncMock()
+    stored = _stored(
+        {"name": "Ada", "entity_type": "person", "birth_date": "1890-05-03", "birth_date_precision": 11},
+        user=uuid.uuid4(),
+    )
+    collection.query.fetch_object_by_id.return_value = stored
+    sent: list[dict] = []
+    collection.data.update.side_effect = lambda **kwargs: sent.append(dict(kwargs["properties"]))
+    repository = WeaviateEntityRepository(_client(collection))
+    actor = GenericActor(user_id=uuid.uuid4())
+    target, source = uuid.uuid4(), uuid.uuid4()
+    with pytest.raises(InvalidPersonFieldsError):
+        await repository.merge_people(target, PersonMergeBatchRequest(
+            source_entity_ids=[source], death_date="1890-04"), context=actor)
+    assert sent == [] and collection.query.fetch_objects.await_count == 0
+    await repository.merge_people(target, PersonMergeBatchRequest(
+        source_entity_ids=[source], death_date="1890", birth_date_precision=None), context=actor)
+    written = {key: value for item in sent for key, value in item.items()}
+    assert (written["death_date"], written["death_date_precision"]) == ("1890-01-01", 9)
+    assert "birth_date_precision" not in written
 
 
 @pytest.mark.asyncio
@@ -208,13 +334,13 @@ async def test_source_creation_and_repeated_identity(kind: SourceKind) -> None:
     collection = _collection()
     spec = _source_spec(kind)
     repository = WeaviateSourceRepository(_client(collection))
-    source, created = await repository.get_or_create(spec=spec)
+    source, created = await repository.get_or_create(spec=spec, context=GenericActor(user_id=uuid.uuid4()))
     assert created is CreateResult.CREATED
     inserted = collection.data.insert.await_args.kwargs
     existing = _stored(inserted["properties"])
     existing.uuid = inserted["uuid"]
     collection.query.fetch_object_by_id.return_value = existing
-    repeated, created = await repository.get_or_create(spec=spec)
+    repeated, created = await repository.get_or_create(spec=spec, context=GenericActor(user_id=uuid.uuid4()))
     assert created is CreateResult.EXISTING
     assert repeated == source
     collection.data.insert.assert_awaited_once()
@@ -331,3 +457,43 @@ async def test_state_only_mention_patch_is_atomic_preserves_identity_and_verific
     assert reassigned.entity_link_state == EntityLinkState.manual
     assert reassigned.entity_link_verified_at is None
     assert reassigned.name == verified.name and reassigned.source_id == source_id
+
+
+@pytest.mark.asyncio
+async def test_explicit_sort_is_rejected_not_ignored() -> None:
+    from people_gator_api.schemas.search import QueryBase, SearchEntitiesRequest
+
+    repository = WeaviateEntityRepository(_client(_collection()))
+    with pytest.raises(NotImplementedError, match="sorting"):
+        await repository.list(query=EntityListRequest(limit=1, sort="name"))
+    with pytest.raises(NotImplementedError, match="sorting"):
+        await repository.search(SearchEntitiesRequest(limit=1, query=QueryBase(text=["Ada"]), sort="name"))
+
+
+@pytest.mark.asyncio
+async def test_identity_ascending_sort_is_the_default_order() -> None:
+    from people_gator_api.schemas.faces import FaceListRequest
+
+    collection = _collection()
+    collection.query.fetch_objects.return_value = SimpleNamespace(objects=[])
+    entities = WeaviateEntityRepository(_client(collection))
+    await entities.list(query=EntityListRequest(limit=1, sort="entity_id"))
+    await WeaviateFaceRepository(_client(collection)).list(
+        query=FaceListRequest(limit=1, sort="detection_id", sort_direction="asc")
+    )
+    await WeaviateTextMentionRepository(_client(collection)).list(
+        query=TextMentionListRequest(limit=1, sort="mention_id")
+    )
+    with pytest.raises(NotImplementedError, match="sorting"):
+        await entities.list(query=EntityListRequest(limit=1, sort="entity_id", sort_direction="desc"))
+
+
+@pytest.mark.asyncio
+async def test_exact_mention_name_filter_is_rejected_not_ignored() -> None:
+    from people_gator_api.schemas.mentions import TextMentionListFilter
+
+    repository = WeaviateTextMentionRepository(_client(_collection()))
+    with pytest.raises(NotImplementedError, match="name"):
+        await repository.list(
+            query=TextMentionListRequest(limit=1, filter_=TextMentionListFilter(name=["Ada"]))
+        )

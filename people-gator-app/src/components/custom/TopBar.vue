@@ -1,10 +1,21 @@
 <script setup lang="ts">
-import { relatedEvidenceQuery } from '@/viewmodels/evidence-filters'
-import { FileText, Scan, User } from '@lucide/vue'
+import { useEntityQuery } from '@/query/entities'
+import { useDocumentLookupQuery, usePageLookupQuery } from '@/query/media'
+import { CircleUser, FileText, LogIn, LogOut, User } from '@lucide/vue'
 import { computed } from 'vue'
 import { RouterLink, useRoute, type RouteLocationRaw } from 'vue-router'
 
 import PeopleGatorIcon from '@/components/custom/PeopleGatorIcon'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { currentUser, isPublicSession, signOut } from '@/query/client'
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -15,11 +26,25 @@ import {
 
 const route = useRoute()
 
+const pageQuery = usePageLookupQuery(
+  () => (route.name === 'document-page' ? String(route.params.libraryId) : ''),
+  () => (route.name === 'document-page' ? String(route.params.documentId) : ''),
+  () => (route.name === 'document-page' ? String(route.params.pageId) : ''),
+)
+
+const documentQuery = useDocumentLookupQuery(
+  () => (route.name === 'document-page' ? String(route.params.libraryId) : ''),
+  () => (route.name === 'document-page' ? String(route.params.documentId) : ''),
+)
+
+// Shares the profile's entity cache, so renames update the label.
+const personQuery = useEntityQuery(() =>
+  route.name === 'person-detail' ? String(route.params.personId) : '',
+)
+
 const breadcrumbs = computed(() => {
-  const library =
-    typeof route.params.libraryId === 'string' ? route.params.libraryId : route.query.library
-  const document =
-    typeof route.params.documentId === 'string' ? route.params.documentId : route.query.document
+  const library = route.params.libraryId
+  const document = route.params.documentId
   const items = [
     {
       label: 'PeopleGator',
@@ -29,10 +54,10 @@ const breadcrumbs = computed(() => {
   if (route.name === 'person-detail') {
     items.push({
       label: 'People',
-      to: { name: 'people-search', query: relatedEvidenceQuery(route) },
+      to: { name: 'people-search' },
     })
     items.push({
-      label: String(route.params.personId),
+      label: personQuery.data.value?.name?.trim() || String(route.params.personId),
       to: { path: route.path, query: route.query },
     })
     return items
@@ -40,74 +65,75 @@ const breadcrumbs = computed(() => {
   if (route.name === 'document-list') {
     items.push({
       label: 'Documents',
-      to: { name: 'document-list', query: relatedEvidenceQuery(route) },
+      to: { name: 'document-list' },
     })
-    if (typeof library === 'string') {
-      items.push({
-        label: library,
-        to: { name: 'document-list', query: relatedEvidenceQuery(route, { library }) },
-      })
-    }
     return items
   }
-  if (typeof library === 'string') {
+  // Source crumbs keep only their explicit library/document context.
+  if (route.name === 'document-page' && typeof library === 'string') {
     items.push({
       label: library,
-      to: { name: 'document-search', query: relatedEvidenceQuery(route, { library }) },
+      to: { name: 'document-list', query: { library } },
     })
     if (typeof document === 'string') {
       items.push({
-        label: document,
-        to: { name: 'document-search', query: relatedEvidenceQuery(route, { library, document }) },
+        label: documentQuery.data.value?.name?.trim() || document,
+        to: {
+          name: 'document-pages',
+          params: { libraryId: library, documentId: document },
+          query: { pages_view: 'expanded' },
+        },
       })
     }
-    if (route.name === 'document-page') {
-      items.push({
-        label: `Page ${String(route.params.pageId)}`,
-        to: { path: route.path, query: route.query },
-      })
-    }
-  } else if (route.name === 'people-search' || route.name === 'person-detail') {
+    items.push({
+      label: `Page ${pageQuery.data.value?.page_number ?? String(route.params.pageId)}`,
+      to: { path: route.path, query: route.query },
+    })
+  } else if (route.name === 'document-source' || route.name === 'document-pages') {
+    items.push({ label: 'Documents', to: { name: 'document-list' } })
+  } else if (route.name === 'people-search') {
     items.push({
       label: 'People',
-      to: { name: 'people-search', query: relatedEvidenceQuery(route) },
+      to: { name: 'people-search' },
     })
-    if (route.name === 'person-detail') {
-      items.push({
-        label: String(route.params.personId),
-        to: { path: route.path, query: route.query },
-      })
-    }
   }
   return items
 })
 
-const isScanRoute = computed(
-  () => route.name === 'document-search' || route.name === 'document-page',
+// On phones the logo links home, leaving room for the record's own label.
+const hidesHomeCrumbOnPhone = computed(
+  () => route.name === 'document-page' || route.name === 'person-detail',
 )
-const scansLink = computed(() => ({
-  name: 'document-search',
-  query: {
-    ...relatedEvidenceQuery(route),
-    ...Object.fromEntries(
-      ['library', 'document', 'q', 'assignment'].flatMap((key) =>
-        typeof route.query[key] === 'string' ? [[key, route.query[key]]] : [],
-      ),
-    ),
-    ...(typeof route.params.libraryId === 'string' && { library: route.params.libraryId }),
-    ...(typeof route.params.documentId === 'string' && { document: route.params.documentId }),
+
+const sections = computed(() => [
+  {
+    label: 'Documents',
+    icon: FileText,
+    to: { name: 'document-list' } as RouteLocationRaw,
+    active: [
+      'document-list',
+      'document-source',
+      'document-pages',
+      'page-source',
+      'document-page',
+    ].includes(String(route.name)),
   },
-}))
-const isPeopleRoute = computed(
-  () => route.name === 'people-search' || route.name === 'person-detail',
-)
+  {
+    label: 'People',
+    icon: User,
+    to: { name: 'people-search' } as RouteLocationRaw,
+    active: route.name === 'people-search' || route.name === 'person-detail',
+  },
+])
 </script>
 
 <template>
+  <!-- Below `md` the bar packs left to right. From `md` the selector sits in the middle;
+       breadcrumbs wider than their half push it aside before they truncate. -->
   <nav
-    class="sticky top-0 z-50 flex h-13 w-full items-center gap-2 border-b bg-background px-2 sm:gap-3 sm:px-4"
+    class="sticky top-0 z-50 grid h-13 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 border-b bg-background px-2 sm:gap-3 sm:px-4 md:grid-cols-[minmax(auto,1fr)_auto_minmax(auto,1fr)]"
   >
-    <div class="flex shrink-0 items-center gap-2">
+    <div class="flex min-w-0 items-center gap-2 md:w-max md:max-w-[calc(100vw-30rem)]">
       <RouterLink
         :to="{ name: 'document-list' }"
         aria-label="PeopleGator"
@@ -115,18 +141,27 @@ const isPeopleRoute = computed(
       >
         <PeopleGatorIcon aria-hidden="true" class="size-10 text-primary" stroke-width="1" />
       </RouterLink>
-    </div>
 
-    <div class="min-w-0 flex-1">
-      <Breadcrumb aria-label="Breadcrumb" class="min-w-0">
+      <Breadcrumb aria-label="Breadcrumb" class="min-w-0 flex-1">
         <BreadcrumbList
           class="min-w-0 flex-nowrap gap-1 font-heading text-base font-extralight leading-normal sm:gap-2"
         >
           <template v-for="(crumb, index) in breadcrumbs" :key="index">
-            <BreadcrumbSeparator v-if="index" class="shrink-0" />
+            <BreadcrumbSeparator
+              v-if="index"
+              class="shrink-0"
+              :class="index === 1 && hidesHomeCrumbOnPhone ? 'hidden sm:block' : undefined"
+            />
             <BreadcrumbItem
               class="min-w-0"
-              :class="index === breadcrumbs.length - 1 ? 'flex-[0_1_auto]' : 'flex-[0_2_auto]'"
+              :class="[
+                index === 0 && hidesHomeCrumbOnPhone ? 'hidden sm:inline-flex' : undefined,
+                index === breadcrumbs.length - 1 && pageQuery.data.value?.page_number != null
+                  ? 'shrink-0'
+                  : index === breadcrumbs.length - 1
+                    ? 'flex-[0_1_auto]'
+                    : 'flex-[0_2_auto]',
+              ]"
             >
               <BreadcrumbLink
                 as-child
@@ -149,64 +184,60 @@ const isPeopleRoute = computed(
       </Breadcrumb>
     </div>
 
-    <div class="flex shrink-0 items-center gap-3 sm:gap-6">
+    <div
+      class="inline-flex h-9 shrink-0 items-center rounded-lg bg-muted p-0.75 text-muted-foreground"
+      data-slot="section-selector"
+    >
       <slot name="navigation">
         <RouterLink
-          :to="scansLink"
-          aria-label="Scans"
-          :aria-current="isScanRoute ? 'page' : undefined"
-          class="flex flex-col items-center gap-1 border-b-2 pb-1 transition-colors"
+          v-for="section in sections"
+          :key="section.label"
+          :to="section.to"
+          :aria-label="section.label"
+          :aria-current="section.active ? 'page' : undefined"
+          class="inline-flex h-full items-center gap-1.5 rounded-md px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50"
           :class="
-            isScanRoute
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
+            section.active ? 'bg-background text-foreground shadow-sm' : 'hover:text-foreground'
           "
         >
-          <span class="flex items-center gap-2">
-            <Scan class="size-[1em]" />
-            <span class="hidden 2xl:inline">Scans</span>
-          </span>
-        </RouterLink>
-
-        <RouterLink
-          :to="{
-            name: 'document-list',
-            query: relatedEvidenceQuery(
-              route,
-              route.query.library ? { library: route.query.library } : {},
-            ),
-          }"
-          aria-label="Documents"
-          :aria-current="route.name === 'document-list' ? 'page' : undefined"
-          class="flex flex-col items-center gap-1 border-b-2 pb-1 transition-colors"
-          :class="
-            route.name === 'document-list'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          "
-        >
-          <span class="flex items-center gap-2">
-            <FileText class="size-[1em]" />
-            <span class="hidden 2xl:inline">Documents</span>
-          </span>
-        </RouterLink>
-
-        <RouterLink
-          :to="{ name: 'people-search', query: relatedEvidenceQuery(route) }"
-          aria-label="People"
-          class="flex flex-col items-center gap-1 border-b-2 pb-1 transition-colors"
-          :class="
-            isPeopleRoute
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          "
-        >
-          <span class="flex items-center gap-2">
-            <User class="size-[1em]" />
-            <span class="hidden 2xl:inline">People</span>
-          </span>
+          <component :is="section.icon" class="size-4 shrink-0" aria-hidden="true" />
+          <span class="hidden sm:inline">{{ section.label }}</span>
         </RouterLink>
       </slot>
+    </div>
+
+    <div class="flex min-w-0 items-center justify-end">
+      <!-- Leaving the public account opens the login page. -->
+      <Button
+        v-if="isPublicSession"
+        variant="outline"
+        class="rounded-lg"
+        aria-label="Sign in"
+        @click="signOut"
+      >
+        <LogIn aria-hidden="true" />
+        <span class="hidden sm:inline">Sign in</span>
+      </Button>
+      <DropdownMenu v-else-if="currentUser">
+        <DropdownMenuTrigger as-child>
+          <Button
+            variant="outline"
+            class="min-w-0 rounded-lg"
+            :aria-label="`Account ${currentUser}`"
+          >
+            <CircleUser aria-hidden="true" />
+            <span class="hidden max-w-32 truncate sm:inline">{{ currentUser }}</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel class="max-w-48 truncate">{{ currentUser }}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem @select="signOut">
+            <LogOut aria-hidden="true" />
+            Sign out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   </nav>
 </template>

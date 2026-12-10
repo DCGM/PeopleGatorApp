@@ -1,10 +1,15 @@
 """Backend-neutral persistence behavior for PostgreSQL and Weaviate.
 
-Repository methods are asynchronous and operate on API schemas only. Ordinary
-list results are ordered by object UUID ascending; search results are ordered by
-score descending and UUID ascending. Cursors are opaque backend-defined strings
-and exclusive. An unknown cursor or a cursor produced by different query inputs
-is invalid.
+Repository methods are asynchronous and operate on API schemas only. Without
+an explicit sort, ordinary list results are ordered by object UUID ascending and
+search results by score descending and UUID ascending. Requests may name one
+allowlisted resource sort field and direction (``schemas.sorting``); the order
+applies to the complete matching (or bounded search-candidate) set before
+pagination, places unknown values last in both directions and ends with the
+canonical UUID ascending. A backend that cannot honour a requested sort raises
+NotImplementedError instead of silently ignoring it. Cursors are opaque
+backend-defined strings and exclusive. An unknown cursor or a cursor produced by
+different query inputs, including a different sort, is invalid.
 
 Filter fields are combined with logical AND and values inside a filter list with
 logical OR. Empty filter lists are invalid. When requested, total_count counts
@@ -56,7 +61,19 @@ from people_gator_api.schemas.entities import (
     EntityPatchRequest,
     EntityPatchBatchItem,
     EntityResponse,
+    GenericEntityListRequest,
+    PersonCreateRequest,
+    PersonListRequest,
+    PersonListResponse,
+    PersonMergeBatchRequest,
+    PersonMergeBatchResponse,
+    PersonMergeFromRequest,
+    PersonMergeResponse,
+    PersonPatchBatchItem,
+    PersonPatchRequest,
+    PersonResponse,
 )
+from people_gator_api.schemas.enums import EntityType
 from people_gator_api.schemas.enums import SourceKind
 from people_gator_api.schemas.faces import (
     FaceCreateRequest,
@@ -74,7 +91,11 @@ from people_gator_api.schemas.face_models import (
 from people_gator_api.schemas.search import (
     SearchDocumentsRequest,
     SearchDocumentsResultListResponse,
+    FoundPerson,
+    GenericSearchEntitiesRequest,
     SearchEntitiesRequest,
+    SearchPeopleRequest,
+    SearchPeopleResultListResponse,
     SearchEntitiesResultListResponse,
     SearchFacesRequest,
     SearchFacesResultListResponse,
@@ -103,6 +124,7 @@ from people_gator_api.schemas.sources import (
     PageListResponse,
     PageLookupRequest,
     PageResponse,
+    PagePatchRequest,
     SourceCreateRequestBase,
     SourceListRequest,
     SourceListResponse,
@@ -118,6 +140,8 @@ from people_gator_api.schemas.mentions import (
     TextMentionPatchRequest,
     TextMentionPatchBatchItem,
     TextMentionListRequest,
+    TextMentionGroupListRequest,
+    TextMentionGroupListResponse,
     TextMentionListResponse,
     TextMentionResponse,
 )
@@ -135,7 +159,43 @@ class CreateResult(enum.StrEnum):
     CREATED = "created"
 
 
+class EntityTypeConflictError(ValueError):
+    """A replacement tried to change an existing entity's immutable type."""
+
+
+class InvalidPersonFieldsError(ValueError):
+    """Person fields are invalid for the stored record, e.g. death before birth.
+
+    Raised after combining a partial patch or merge with stored values.
+    """
+
+
+@dataclass(frozen=True)
+class EntityPutResult:
+    """The stored entity and whether the PUT created it."""
+
+    entity: EntityResponse
+    created: bool
+
+
+@dataclass(frozen=True)
+class PersonPutResult:
+    """The stored person and whether the PUT created it."""
+
+    person: PersonResponse
+    created: bool
+
+
 class EntityRepository(ABC):
+    """Entities and their subtypes through one repository, like sources.
+
+    Generic methods accept the shared ``Entity*`` schemas or their ``GenericEntity*``
+    variants, which add subtype fields (person names and life dates), filters and
+    sorts, and return ``GenericEntityResponse``/``GenericFoundEntity`` records.
+    Shared payloads leave subtype fields unchanged. The typed ``*_person``/
+    ``*_people`` methods convert to and from the generic schemas.
+    """
+
     @abstractmethod
     async def get(self, entity_id: uuid.UUID) -> EntityResponse | None:
         """
@@ -149,7 +209,7 @@ class EntityRepository(ABC):
         """
 
     @abstractmethod
-    async def list(self, query: EntityListRequest) -> EntityListResponse:
+    async def list(self, query: EntityListRequest | GenericEntityListRequest) -> EntityListResponse:
         """
         Retrieve a list of entities based on the given query.
 
@@ -231,6 +291,21 @@ class EntityRepository(ABC):
         """
 
     @abstractmethod
+    async def put(
+        self, entity_id: uuid.UUID, payload: EntityCreateRequest, context: GenericActor
+    ) -> EntityPutResult:
+        """Create an entity with the given ID, or replace an existing one's fields.
+
+        Replacement sets every field from the payload and clears omitted
+        optional ones. Linked faces, text mentions, the portrait selection and
+        creation metadata are kept. A replacement that changes nothing does not
+        touch the entity.
+
+        :raises EntityTypeConflictError: when the payload changes the type of
+            an existing entity.
+        """
+
+    @abstractmethod
     async def delete(self, entity_id: uuid.UUID, *, context: GenericActor) -> bool:
         """Delete an entity and unassign its faces and text mentions.
 
@@ -305,10 +380,18 @@ class EntityRepository(ABC):
 
     @abstractmethod
     async def search(
-        self, query: SearchEntitiesRequest
+        self, query: SearchEntitiesRequest | GenericSearchEntitiesRequest
     ) -> SearchEntitiesResultListResponse:
         """
         Search for entities based on the given query.
+
+        query.entity_id resolves the complete stored reference set for the chosen
+        annotations (faces/aliases/name; all by default), combined with explicit
+        inputs. Skip missing/incompatible/zero entity face embeddings; reject
+        unusable explicit IDs. Unknown entities or no usable combined signals
+        raise ValueError. Exclude the entity itself when reference exclusion is
+        enabled. Keep finite scores and bind cursors to the original selection.
+        Unsupported adapters raise NotImplementedError.
 
         Take the configuraiton from the query object.
         Vector-searchable items will be handled according to the vector search configuration specified in the query object.
@@ -326,6 +409,129 @@ class EntityRepository(ABC):
         :return: The list of entities matching the search criteria.
         :rtype: SearchEntitiesResultListResponse
         """
+
+    # Typed person projections (#123), mirroring the typed source methods.
+
+    @abstractmethod
+    async def entity_kinds(self, entity_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
+        """Stored type of each existing entity, including historical kinds.
+
+        Absent IDs are omitted. Typed subtype methods use this to treat other
+        entity types as absent without loading them.
+        """
+
+    async def get_person(self, entity_id: uuid.UUID) -> PersonResponse | None:
+        """Return the person with this ID, or None if absent or not a person."""
+        if await self._non_people([entity_id]) or (entity := await self.get(entity_id)) is None:
+            return None
+        return PersonResponse.from_generic(entity)
+
+    async def list_people(self, query: PersonListRequest) -> PersonListResponse:
+        """List people with person filters and sorts."""
+        result = await self.list(query.to_generic())
+        return PersonListResponse(
+            items=[PersonResponse.from_generic(item) for item in result.items],
+            limit=result.limit,
+            total_count=result.total_count,
+            cursor=result.cursor,
+        )
+
+    async def search_people(self, query: SearchPeopleRequest) -> SearchPeopleResultListResponse:
+        """Search people with person filters and sorts."""
+        result = await self.search(query.to_generic())
+        return SearchPeopleResultListResponse(
+            items=[FoundPerson.from_generic(item) for item in result.items],
+            limit=result.limit,
+            total_count=result.total_count,
+            cursor=result.cursor,
+        )
+
+    async def create_person(self, payload: PersonCreateRequest, context: GenericActor) -> PersonResponse:
+        return PersonResponse.from_generic(await self.create(payload.to_generic(), context))
+
+    async def create_person_batch(
+        self, payloads: Sequence[PersonCreateRequest], context: GenericActor
+    ) -> list[PersonResponse]:
+        created = await self.create_batch([payload.to_generic() for payload in payloads], context)
+        return [PersonResponse.from_generic(item) for item in created]
+
+    async def _non_people(self, ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+        """IDs that exist but are not people; typed person writes treat them as absent."""
+        kinds = await self.entity_kinds(list(dict.fromkeys(ids)))
+        return {item_id for item_id, kind in kinds.items() if kind != EntityType.person.value}
+
+    async def patch_person(
+        self, entity_id: uuid.UUID, payload: PersonPatchRequest, context: GenericActor
+    ) -> PersonResponse | None:
+        """Patch a person; return None if absent or not a person."""
+        if await self._non_people([entity_id]):
+            return None
+        entity = await self.patch(entity_id, payload.to_generic(), context)
+        return PersonResponse.from_generic(entity) if entity is not None else None
+
+    async def patch_person_batch(
+        self, commands: Sequence[PersonPatchBatchItem], context: GenericActor
+    ) -> list[PersonResponse | None]:
+        """Patch people; non-people are skipped and reported as None, like absent IDs."""
+        skipped = await self._non_people([command.entity_id for command in commands])
+        results = await self.patch_batch(
+            [command.to_generic() for command in commands if command.entity_id not in skipped], context
+        )
+        patched = iter(results)
+        return [
+            None if command.entity_id in skipped
+            else (PersonResponse.from_generic(item) if (item := next(patched)) is not None else None)
+            for command in commands
+        ]
+
+    async def put_person(
+        self, entity_id: uuid.UUID, payload: PersonCreateRequest, context: GenericActor
+    ) -> PersonPutResult:
+        """Create a person with this ID or replace an existing person's fields.
+
+        Omitted optional fields, including person fields, are cleared.
+
+        :raises EntityTypeConflictError: when the ID belongs to another entity type.
+        """
+        result = await self.put(entity_id, payload.to_generic(), context)
+        return PersonPutResult(PersonResponse.from_generic(result.entity), result.created)
+
+    async def merge_people(
+        self,
+        target_entity_id: uuid.UUID,
+        payload: PersonMergeBatchRequest,
+        *, context: GenericActor,
+    ) -> PersonMergeBatchResponse | None:
+        """Merge people into the target person; None if any is absent or not a person.
+
+        The target keeps its person fields unless the request sets them.
+        """
+        if await self._non_people([target_entity_id, *payload.source_entity_ids]):
+            return None
+        result = await self.merge_batch(
+            target_entity_id, payload.source_entity_ids, target_patch=payload.to_generic(), context=context
+        )
+        return PersonMergeBatchResponse.from_generic(result) if result is not None else None
+
+    async def merge_person(
+        self,
+        target_entity_id: uuid.UUID,
+        payload: PersonMergeFromRequest,
+        *, context: GenericActor,
+    ) -> PersonMergeResponse | None:
+        """Merge one person into the target person."""
+        if await self._non_people([target_entity_id, payload.source_entity_id]):
+            return None
+        result = await self.merge(
+            target_entity_id, payload.source_entity_id, target_patch=payload.to_generic(), context=context
+        )
+        return PersonMergeResponse.from_generic(result) if result is not None else None
+
+    async def delete_person(self, entity_id: uuid.UUID, *, context: GenericActor) -> bool:
+        """Delete a person; False if absent or not a person."""
+        if await self._non_people([entity_id]):
+            return False
+        return await self.delete(entity_id, context=context)
 
 
 class SourceRepository(ABC):
@@ -568,7 +774,7 @@ class SourceRepository(ABC):
 
     @abstractmethod
     async def get_or_create(
-        self, spec: GenericSourceCreateRequest
+        self, spec: GenericSourceCreateRequest, *, context: GenericActor
     ) -> tuple[GenericSourceResponse, CreateResult]:
         """
         Retrieve an existing generic source matching the specification or create a new one if it doesn't exist.
@@ -580,8 +786,19 @@ class SourceRepository(ABC):
         :rtype: tuple[GenericSourceResponse, CreateResult]
         """
 
+    async def restore_legacy_source(
+        self, spec: GenericSourceCreateRequest, *, context: GenericActor,
+    ) -> tuple[GenericSourceResponse, CreateResult]:
+        """Restore a historical source whose creation is unknown.
+
+        Internal import/fixture operation, never exposed by registration routes.
+        Requires the restoring actor but does not attribute historical creation to
+        them. Existing sources and all their metadata remain unchanged.
+        """
+        raise NotImplementedError("Legacy source restoration requires PostgreSQL")
+
     async def get_or_create_page(
-        self, spec: PageCreateRequest
+        self, spec: PageCreateRequest, *, context: GenericActor
     ) -> tuple[PageResponse, CreateResult]:
         """
         Retrieve an existing page matching the specification or create a new one if it doesn't exist.
@@ -592,11 +809,11 @@ class SourceRepository(ABC):
         :return: A tuple containing the response for the page and a flag indicating if it was created.
         :rtype: tuple[PageResponse, CreateResult]
         """
-        generic_response, created = await self.get_or_create(spec.to_generic())
+        generic_response, created = await self.get_or_create(spec.to_generic(), context=context)
         return PageResponse.from_generic(generic_response), created
 
     async def get_or_create_document(
-        self, spec: DocumentCreateRequest
+        self, spec: DocumentCreateRequest, *, context: GenericActor
     ) -> tuple[DocumentResponse, CreateResult]:
         """
         Retrieve an existing document matching the specification or create a new one if it doesn't exist.
@@ -607,11 +824,11 @@ class SourceRepository(ABC):
         :return: A tuple containing the response for the document and a flag indicating if it was created.
         :rtype: tuple[DocumentResponse, CreateResult]
         """
-        generic_response, created = await self.get_or_create(spec.to_generic())
+        generic_response, created = await self.get_or_create(spec.to_generic(), context=context)
         return DocumentResponse.from_generic(generic_response), created
 
     async def get_or_create_image(
-        self, spec: ImageCreateRequest
+        self, spec: ImageCreateRequest, *, context: GenericActor
     ) -> tuple[ImageResponse, CreateResult]:
         """
         Retrieve an existing image matching the specification or create a new one if it doesn't exist.
@@ -622,15 +839,18 @@ class SourceRepository(ABC):
         :return: A tuple containing the response for the image and a flag indicating if it was created.
         :rtype: tuple[ImageResponse, CreateResult]
         """
-        generic_response, created = await self.get_or_create(spec.to_generic())
+        generic_response, created = await self.get_or_create(spec.to_generic(), context=context)
         return ImageResponse.from_generic(generic_response), created
 
     @abstractmethod
     async def get_or_create_batch(
-        self, specs: Sequence[GenericSourceCreateRequest]
+        self, specs: Sequence[GenericSourceCreateRequest], *, context: GenericActor
     ) -> list[tuple[GenericSourceResponse, CreateResult]]:
         """
         Retrieve existing generic sources matching the specifications or create new ones if they don't exist.
+
+        Creation records the actor and server time only for newly inserted sources.
+        Existing creation metadata is immutable, including unknown legacy values.
 
         Only unique new items are inserted into the repository.
         Repeated input identities are returned from the repository. The first new occurrence is CREATED and later occurrences are EXISTING.
@@ -647,6 +867,7 @@ class SourceRepository(ABC):
         self,
         specs: Sequence[TI],
         cls: type[TO],
+        *, context: GenericActor,
     ) -> list[tuple[TO, CreateResult]]:
         """
         Internal helper method to retrieve existing sources matching the specifications or create new ones if they don't exist.
@@ -662,7 +883,7 @@ class SourceRepository(ABC):
         """
 
         generic_specs = [spec.to_generic() for spec in specs]
-        generic_results = await self.get_or_create_batch(generic_specs)
+        generic_results = await self.get_or_create_batch(generic_specs, context=context)
         results = [
             (cls.from_generic(response), created)
             for response, created in generic_results
@@ -670,7 +891,7 @@ class SourceRepository(ABC):
         return results
 
     async def get_or_create_image_batch(
-        self, specs: Sequence[ImageCreateRequest]
+        self, specs: Sequence[ImageCreateRequest], *, context: GenericActor
     ) -> list[tuple[ImageResponse, CreateResult]]:
         """
         Retrieve existing images matching the specifications or create new ones if they don't exist.
@@ -684,10 +905,11 @@ class SourceRepository(ABC):
         return await self._get_or_create_batch(
             specs=specs,
             cls=ImageResponse,
+            context=context,
         )
 
     async def get_or_create_document_batch(
-        self, specs: Sequence[DocumentCreateRequest]
+        self, specs: Sequence[DocumentCreateRequest], *, context: GenericActor
     ) -> list[tuple[DocumentResponse, CreateResult]]:
         """
         Retrieve existing documents matching the specifications or create new ones if they don't exist.
@@ -701,15 +923,29 @@ class SourceRepository(ABC):
         return await self._get_or_create_batch(
             specs=specs,
             cls=DocumentResponse,
+            context=context,
         )
 
+    async def patch_page(
+        self, source_id: uuid.UUID, payload: "PagePatchRequest", *, context: GenericActor, touch: bool = True,
+    ) -> PageResponse | None:
+        """Edit numbering with actor attribution; omission preserves, null clears.
+
+        Duplicate numbers and gaps are allowed; other pages never renumber.
+        Imports preserve all existing annotations, including conflicting values.
+        ``touch=False`` is for additive data upgrades that must keep the page's
+        and document's last-touched time and modifier unchanged.
+        """
+        raise NotImplementedError
+
     async def get_or_create_page_batch(
-        self, specs: Sequence[PageCreateRequest]
+        self, specs: Sequence[PageCreateRequest], *, context: GenericActor
     ) -> list[tuple[PageResponse, CreateResult]]:
         """Get or create pages, preserving input order."""
         return await self._get_or_create_batch(
             specs=specs,
             cls=PageResponse,
+            context=context,
         )
 
     @abstractmethod
@@ -888,6 +1124,10 @@ class FaceRepository(ABC):
     @abstractmethod
     async def search(self, query: SearchFacesRequest) -> SearchFacesResultListResponse:
         """
+        Entity references follow EntityRepository.search's input/error contract.
+        Reference exclusion also removes every face assigned to that entity,
+        including when the query uses only its recorded text.
+
         Search for face entries based on the given query.
 
         :param self: The instance of the repository.
@@ -922,6 +1162,19 @@ class TextMentionRepository(ABC):
         :return: The list of text mentions matching the query.
         :rtype: TextMentionListResponse
         """
+
+    async def list_groups(
+        self, query: TextMentionGroupListRequest
+    ) -> TextMentionGroupListResponse:
+        """
+        Group the complete filtered mention set by exact recorded text or stable document/page identity.
+
+        Text is never normalized for grouping: spelling, case, accents and
+        punctuation variants form separate groups. Counts cover every matching
+        occurrence regardless of pagination. Backends without grouping support
+        raise NotImplementedError rather than approximating it.
+        """
+        raise NotImplementedError("mention grouping is not supported by this backend")
 
     @abstractmethod
     async def create(

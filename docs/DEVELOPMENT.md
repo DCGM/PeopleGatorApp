@@ -1,7 +1,8 @@
 # Local development and test stores
 
-Run commands from the directories shown. Use an existing checkout; in Codex cloud
-each task is already isolated, so do not create a worktree unless requested.
+Run commands from the directories shown, inside your task's worktree under
+`../PeopleGatorApp-worktrees/` (see [AGENTS.md](../AGENTS.md#worktrees)), never
+in the main checkout, which stays on the latest `main`.
 Keep credentials, `.env` files, media and disposable databases out of Git.
 
 ## Prerequisites and installation
@@ -87,8 +88,6 @@ Create `people-gator-app/.env.local`:
 
 ```dotenv
 VITE_API_BASE_URL=http://localhost:8000
-VITE_API_USERNAME=test
-VITE_API_PASSWORD=test
 ```
 
 In a second terminal, from `people-gator-app`:
@@ -98,8 +97,14 @@ npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
 Set the API base explicitly: without it the client falls back to a remote
-development server. The app automatically logs in with the configured demo
-credentials and requests all four scopes. `VITE_*` values enter browser code.
+development server. `VITE_*` values enter browser code. The app shows its login
+page; sign in with `test` / `test`. To open as that account without the login
+page, as development Compose does, add to the API's `.env`:
+
+```dotenv
+PEOPLE_GATOR_API__PUBLIC_LOGIN__USERNAME=test
+PEOPLE_GATOR_API__PUBLIC_LOGIN__PASSWORD=test
+```
 
 ## Readiness and first checks
 
@@ -161,6 +166,14 @@ export PEOPLE_GATOR_SCHEMA_TEST_URL=postgresql+asyncpg://test:test@127.0.0.1:554
 uv run --locked pytest tests
 ```
 
+For a faster full PostgreSQL run, use
+`uv run --locked pytest tests -n 4 --dist=worksteal --basetemp=/dev/shm/people-gator-pytest`
+with both URLs above (on Linux; omit `--basetemp` elsewhere). Each
+worker receives private databases; the disposable user must have `CREATEDB`.
+Use `-n 2` on smaller machines or `-n 0` for debugging. See
+[test performance guidance](TEST.md#faster-backend-feedback) for isolation,
+cleanup and timing details.
+
 Schema tests drop/recreate objects. Reuse only disposable stores. Optional live
 Weaviate coverage needs its own service and
 `PEOPLE_GATOR_WEAVIATE_TEST_HTTP_PORT`/`PEOPLE_GATOR_WEAVIATE_TEST_GRPC_PORT`;
@@ -171,7 +184,8 @@ twice in a third isolated database and runs the deployment utility tests:
 PYTHONPATH=deploy/people-gator-deploy/src python3 -B -m unittest discover -s deploy/people-gator-deploy/tests -v
 ```
 
-Run it from the repository root. The [utility guide](../deploy/people-gator-deploy/README.md#development)
+Run it from the repository root with PyYAML available (or through `uv run` from
+`people-gator-api`, as CI does). The [utility guide](../deploy/people-gator-deploy/README.md#development)
 explains the opt-in database-isolation, snapshot, runtime-image and log-delivery checks.
 
 For the disposable media-upload concurrency investigation, see

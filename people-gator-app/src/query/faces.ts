@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import {
+  deleteFaceRouteApiV1FacesDetectionIdDelete,
   createFaceRouteApiV1FacesPost,
   createFaceBatchRouteApiV1FacesBatchPost,
   getFaceAlignedCropRouteApiV1FacesDetectionIdAlignedCropGet,
@@ -14,6 +15,7 @@ import {
 } from '@/client'
 import { responseData } from '@/query/api'
 import { initialCursor, nextCursor, withCursor, useFirstPageOnFilterChange } from '@/query/cursor'
+import { invalidateEvidence } from '@/query/invalidation'
 import { queryKeys } from '@/query/keys'
 
 export type FaceListParams = NonNullable<ListFacesRouteApiV1FacesGetData['query']>
@@ -96,16 +98,7 @@ export function useCreateFaceMutation() {
       ),
     onSuccess: (face) => {
       queryClient.setQueryData(queryKeys.faces.detail(face.detection_id), face)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.faces.lists() })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.entities.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.search.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sources.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.images.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.faces.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.textMentions.all })
+      void invalidateEvidence(queryClient)
     },
   })
 }
@@ -127,16 +120,7 @@ export function useCreateFacesMutation() {
       for (const face of faces) {
         queryClient.setQueryData(queryKeys.faces.detail(face.detection_id), face)
       }
-      void queryClient.invalidateQueries({ queryKey: queryKeys.faces.lists() })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.entities.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.search.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sources.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.images.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.faces.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.textMentions.all })
+      void invalidateEvidence(queryClient)
     },
   })
 }
@@ -154,16 +138,7 @@ export function useAssignFaceMutation() {
       ),
     onSuccess: (face) => {
       queryClient.setQueryData(queryKeys.faces.detail(face.detection_id), face)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.faces.lists() })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.entities.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.search.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sources.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.images.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.faces.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.textMentions.all })
+      void invalidateEvidence(queryClient)
     },
   })
 }
@@ -188,18 +163,7 @@ export function useAssignFacesMutation() {
         queryClient.setQueryData(queryKeys.faces.detail(face.detection_id), face)
       }
     },
-    onSettled: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.faces.lists() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.entities.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.pages.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.search.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.documents.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.sources.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.images.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.pages.all }),
-      ])
-    },
+    onSettled: () => invalidateEvidence(queryClient),
   })
 }
 
@@ -231,18 +195,25 @@ export function useReviewFacesMutation() {
         throw new Error('Some selected faces are no longer available.')
       return faces
     },
-    onSettled: async () => {
-      await Promise.all(
-        [
-          queryKeys.faces.all,
-          queryKeys.entities.all,
-          queryKeys.pages.all,
-          queryKeys.documents.all,
-          queryKeys.sources.all,
-          queryKeys.images.all,
-          queryKeys.search.all,
-        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-      )
+    onSettled: () => invalidateEvidence(queryClient),
+  })
+}
+
+export function useDeleteFaceMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (detectionId: string) =>
+      responseData(
+        deleteFaceRouteApiV1FacesDetectionIdDelete({
+          path: { detection_id: detectionId },
+          throwOnError: true,
+        }),
+      ),
+    onSuccess: async (_data, detectionId) => {
+      // A deleted detail must not remain available as a selected reference face.
+      client.removeQueries({ queryKey: queryKeys.faces.detail(detectionId), exact: true })
+      client.removeQueries({ queryKey: queryKeys.faceCrops.detection(detectionId) })
+      await invalidateEvidence(client)
     },
   })
 }

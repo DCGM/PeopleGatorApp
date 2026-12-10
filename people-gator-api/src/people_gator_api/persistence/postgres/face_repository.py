@@ -7,6 +7,7 @@ import numpy as np
 from collections.abc import Sequence
 
 from sqlalchemy import (
+    or_,
     ColumnElement,
     delete,
     func,
@@ -49,13 +50,11 @@ from people_gator_api.persistence.postgres.models import (
 
 from people_gator_api.persistence.postgres.utils import (
     aggregate_scores,
+    face_text_candidates,
     search_face_scores,
     commit,
     ensure_ids,
-    validate_cursor,
     cursor_fingerprint,
-    decode_cursor,
-    next_cursor,
     fuse_scores,
     search_page,
     face_response,
@@ -63,7 +62,25 @@ from people_gator_api.persistence.postgres.utils import (
     validate_face_embeddings,
 )
 
+from people_gator_api.schemas.sorting import RELEVANCE, SortDirection
+from .sorting import (
+    Builders,
+    person_keys,
+    SortKey,
+    SortSpec,
+    after_predicate,
+    annotation_builders,
+    build_spec,
+    decode_keyset,
+    keyset_page,
+    order_by,
+    sort_columns,
+    with_sort_joins,
+    sort_ranked,
+)
 from .touch import touch_entities, touch_sources, lock_annotation_graph, creation_values, touch_values, apply_touch
+from .search_resolution import resolve_entity_search
+
 
 class PostgresFaceRepository(FaceRepository):
     def __init__(self, session: AsyncSession) -> None:
@@ -83,11 +100,20 @@ class PostgresFaceRepository(FaceRepository):
         face = (await self._load_many([detection_id])).get(detection_id)
         return face_response(face) if face is not None else None
 
+    @staticmethod
+    def _sort_spec(field: str | None, direction: SortDirection) -> SortSpec:
+        builders: Builders = {
+            **annotation_builders(Face),
+            "confidence": lambda desc: [SortKey(Face.confidence, "number", desc)],
+            "person": person_keys(Face),
+        }
+        return build_spec(field, direction, Face.id, builders, "detection_id")
+
     async def list(self, query: FaceListRequest) -> FaceListResponse:
         filters = face_filters(query.filter_)
         fingerprint = cursor_fingerprint(query)
-        cursor_id = decode_cursor(query.cursor, fingerprint)
-        await validate_cursor(self._session, Face, cursor_id, filters)
+        spec = self._sort_spec(*query.effective_sort())
+        after = decode_keyset(query.cursor, spec, fingerprint)
         total = None
         if query.return_total_count:
             total = (
@@ -97,18 +123,17 @@ class PostgresFaceRepository(FaceRepository):
         if query.limit == 0:
             return FaceListResponse(items=[], limit=0, total_count=total)
         page_filters = [*filters]
-        if cursor_id is not None:
-            page_filters.append(Face.id > cursor_id)
-        rows = list(
-            await self._session.scalars(
-                select(Face)
-                .options(selectinload(Face.embeddings))
-                .where(*page_filters)
-                .order_by(Face.id)
-                .limit(query.limit + 1)
-            )
+        if after is not None:
+            page_filters.append(after_predicate(spec, after))
+        result = await self._session.execute(
+            with_sort_joins(select(Face, *sort_columns(spec)), spec)
+            .options(selectinload(Face.embeddings))
+            .where(*page_filters)
+            .order_by(*order_by(spec))
+            .limit(query.limit + 1)
         )
-        page, cursor = next_cursor(rows, query.limit, Face.id, fingerprint)
+        rows = [(row[0], tuple(row[1:])) for row in result.all()]
+        page, cursor = keyset_page(rows, query.limit, spec, fingerprint)
         return FaceListResponse(
             items=[face_response(row) for row in page],
             limit=query.limit,
@@ -312,7 +337,7 @@ class PostgresFaceRepository(FaceRepository):
                 select(Face.id, score.label("score"))
                 .outerjoin(Entity, Entity.id == Face.entity_id)
                 .outerjoin(Alias, Alias.entity_id == Entity.id)
-                .where(*filters)
+                .where(*filters, Face.id.in_(face_text_candidates(term, filters)))
                 .group_by(Face.id, Entity.id)
             )
             for item_id, raw_score in rows.all():
@@ -338,16 +363,31 @@ class PostgresFaceRepository(FaceRepository):
         )
 
     async def search(self, query: SearchFacesRequest) -> SearchFacesResultListResponse:
+        fingerprint = cursor_fingerprint(query)
+        query = await resolve_entity_search(self._session, query)
         filters = face_filters(query.filter_)
+        if query.query.entity_id is not None and query.query.exclude_reference_face_id:
+            filters.append(or_(Face.entity_id.is_(None), Face.entity_id != query.query.entity_id))
         ranked = fuse_scores(
             await self._text_scores(query, filters),
             await self._face_scores(query, filters),
         )
+        field, direction = query.effective_sort()
+        spec = None if field == RELEVANCE else self._sort_spec(field, direction)
+        values: dict[uuid.UUID, tuple[object, ...]] = {}
+        if spec is not None and ranked:
+            rows = await self._session.execute(
+                with_sort_joins(select(Face.id, *sort_columns(spec)), spec).where(
+                    Face.id.in_([item[0] for item in ranked])
+                )
+            )
+            values = {row[0]: tuple(row[1:]) for row in rows.all()}
+        ranked = sort_ranked(ranked, spec, direction, values)
         page, cursor = search_page(
             ranked,
             query.cursor,
             query.limit,
-            cursor_fingerprint(query),
+            fingerprint,
         )
         faces = await self._load_many([item[0] for item in page])
         items = [

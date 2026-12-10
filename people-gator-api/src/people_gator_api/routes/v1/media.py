@@ -13,7 +13,10 @@ from people_gator_api.media.page_layout import get_page_layout, put_page_layout
 from people_gator_api.media.text_mention_spans import get_text_mention_spans
 from people_gator_api.persistence.contracts import CreateResult
 from people_gator_api.routes.v1.query_dependencies import (
+    DEFAULT_SORT,
     DocumentListFilterDependency,
+    DocumentListSortDependency,
+    PageListSortDependency,
     ImageListFilterDependency,
     ListRequestDependency,
     PageListFilterDependency,
@@ -41,9 +44,11 @@ from people_gator_api.schemas.sources import (
     PageListResponse,
     PageLookupRequest,
     PageResponse,
+    PagePatchRequest,
 )
 from people_gator_api.services.auth_service import (
     AdminActorDependency,
+    AnnotatorActorDependency,
     BrowseActorDependency,
     DataIngestActorDependency,
 )
@@ -112,6 +117,7 @@ async def list_documents_route(
     user: BrowseActorDependency,
     filter: DocumentListFilterDependency,
     list_request: ListRequestDependency,
+    sort: DocumentListSortDependency = DEFAULT_SORT,
 ) -> DocumentListResponse:
     try:
         return await database.sources.list_documents(
@@ -120,6 +126,8 @@ async def list_documents_route(
                 limit=list_request.limit,
                 return_total_count=list_request.return_total_count,
                 cursor=list_request.cursor,
+                sort=sort.sort,
+                sort_direction=sort.sort_direction,
             )
         )
     except NotImplementedError as exc:
@@ -139,8 +147,7 @@ async def create_document_route(
     database: DatabaseDependency,
     user: DataIngestActorDependency,
 ) -> DocumentResponse:
-    del user
-    document, result = await database.sources.get_or_create_document(payload)
+    document, result = await database.sources.get_or_create_document(payload, context=user)
     if result == CreateResult.EXISTING:
         raise_api_error(409, "already_exists", "Document already registered")
     return document
@@ -157,10 +164,9 @@ async def create_document_batch_route(
     database: DatabaseDependency,
     user: DataIngestActorDependency,
 ) -> list[DocumentResponse]:
-    del user
     return [
         response
-        for response, _ in await database.sources.get_or_create_document_batch(payload)
+        for response, _ in await database.sources.get_or_create_document_batch(payload, context=user)
     ]
 
 
@@ -228,6 +234,7 @@ async def list_pages_route(
     user: BrowseActorDependency,
     filter: PageListFilterDependency,
     list_request: ListRequestDependency,
+    sort: PageListSortDependency = DEFAULT_SORT,
 ) -> PageListResponse:
     try:
         return await database.sources.list_pages(
@@ -236,6 +243,8 @@ async def list_pages_route(
                 limit=list_request.limit,
                 return_total_count=list_request.return_total_count,
                 cursor=list_request.cursor,
+                sort=sort.sort,
+                sort_direction=sort.sort_direction,
             )
         )
     except NotImplementedError as exc:
@@ -255,8 +264,7 @@ async def create_page_route(
     database: DatabaseDependency,
     user: DataIngestActorDependency,
 ) -> PageResponse:
-    del user
-    page, result = await database.sources.get_or_create_page(payload)
+    page, result = await database.sources.get_or_create_page(payload, context=user)
     if result == CreateResult.EXISTING:
         raise_api_error(409, "already_exists", "Page already registered")
     return page
@@ -273,10 +281,9 @@ async def create_page_batch_route(
     database: DatabaseDependency,
     user: DataIngestActorDependency,
 ) -> list[PageResponse]:
-    del user
     return [
         response
-        for response, _ in await database.sources.get_or_create_page_batch(payload)
+        for response, _ in await database.sources.get_or_create_page_batch(payload, context=user)
     ]
 
 
@@ -300,6 +307,14 @@ async def lookup_page_route(
     if resolved is None:
         raise_api_error(404, "not_found", "Page not found")
     return resolved
+
+
+@router.patch("/pages/{page_source_id:uuid}", response_model=PageResponse, tags=["pages"])
+async def patch_page_route(page_source_id: uuid.UUID, payload: PagePatchRequest, database: DatabaseDependency, user: AnnotatorActorDependency) -> PageResponse:
+    page = await database.sources.patch_page(page_source_id, payload, context=user)
+    if page is None:
+        raise_api_error(404, "not_found", "Page not found")
+    return page
 
 
 @router.get("/pages/{page_source_id:uuid}", response_model=PageResponse, tags=["pages"])
@@ -502,8 +517,7 @@ async def create_image_route(
     database: DatabaseDependency,
     user: DataIngestActorDependency,
 ) -> ImageResponse:
-    del user
-    image, result = await database.sources.get_or_create_image(payload)
+    image, result = await database.sources.get_or_create_image(payload, context=user)
     if result == CreateResult.EXISTING:
         raise_api_error(409, "already_exists", "Image already registered")
     return image
@@ -520,10 +534,9 @@ async def create_image_batch_route(
     database: DatabaseDependency,
     user: DataIngestActorDependency,
 ) -> list[ImageResponse]:
-    del user
     return [
         response
-        for response, _ in await database.sources.get_or_create_image_batch(payload)
+        for response, _ in await database.sources.get_or_create_image_batch(payload, context=user)
     ]
 
 

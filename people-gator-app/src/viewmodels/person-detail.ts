@@ -1,23 +1,27 @@
-import type { EvidenceQuery } from './evidence-filters'
+import type { SharedQuery } from './shared-filters'
 import { useQueries } from '@tanstack/vue-query'
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 
 import { linkMetadata } from '@/lib/entity-links'
-import type { EntityLinkState, PageResponse } from '@/client'
+import type { EntityLinkState, FaceSortField, PageResponse, TextMentionSortField } from '@/client'
 import type {
   PersonIdentifiers,
+  PersonNameDates,
   PersonFace,
   PersonMention,
   PersonProfile,
   PersonProcessingInfo,
 } from '@/viewmodels/person-detail.types'
-import { useEntityQuery, usePatchEntityMutation } from '@/query/entities'
+import { usePatchPersonMutation, usePersonQuery } from '@/query/people'
 import { fetchFaceAlignedCrop, useFaceListQuery } from '@/query/faces'
 import { fetchPage, fetchPageImage } from '@/query/media'
 import { useObjectUrlMap } from '@/composables/object-url'
 import { queryKeys } from '@/query/keys'
 import { usePeopleFilterOptions } from '@/query/people-filter-options'
 import { useTextMentionListQuery } from '@/query/text-mentions'
+import { listSortParams, sortParams, type SortState } from '@/lib/sorting'
+import { FACE_DEFAULT, MENTION_DEFAULT } from '@/viewmodels/sort-options'
+import { useMentionViews } from '@/viewmodels/person-mentions'
 
 function percentage(value: number) {
   return Math.round(value <= 1 ? value * 100 : value)
@@ -28,12 +32,16 @@ const PERSON_DETAIL_GC_TIME = 60 * 60_000
 export function usePersonDetail(
   personId: MaybeRefOrGetter<string>,
   linkStates: MaybeRefOrGetter<EntityLinkState[]> = [],
-  evidence: MaybeRefOrGetter<EvidenceQuery> = {},
+  evidence: MaybeRefOrGetter<SharedQuery> = {},
   evidenceValid: MaybeRefOrGetter<boolean> = true,
   matchedFaceIds: MaybeRefOrGetter<string[]> = [],
+  faceSort: MaybeRefOrGetter<SortState<FaceSortField>> = FACE_DEFAULT,
+  mentionSort: MaybeRefOrGetter<SortState<TextMentionSortField>> = MENTION_DEFAULT,
+  mentionsEnabled: MaybeRefOrGetter<boolean> = true,
 ) {
-  const entityQuery = useEntityQuery(personId)
-  const patchEntity = usePatchEntityMutation()
+  // The person page reads and writes through the typed person API (#123).
+  const entityQuery = usePersonQuery(personId)
+  const patchEntity = usePatchPersonMutation()
   const touchedUserId = computed(() => entityQuery.data.value?.last_touched_by_user_id ?? '')
   const touchedApiKeyId = computed(() => entityQuery.data.value?.last_touched_by_api_key_id ?? '')
   const processingUsers = usePeopleFilterOptions('user', touchedUserId, () =>
@@ -52,11 +60,19 @@ export function usePersonDetail(
   }))
 
   const hasPerson = computed(() => Boolean(toValue(personId)))
+  // The same evidence scope serves the flat list, the exact-appearance groups
+  // and each group's occurrences, so counts and members always agree.
+  const mentionFilters = computed(() => ({
+    ...toValue(evidence),
+    'filter.entity_id': [toValue(personId)],
+    'filter.entity_link_state': toValue(linkStates).length ? toValue(linkStates) : undefined,
+  }))
   const faceQuery = useFaceListQuery(
     computed(() => ({
       ...toValue(evidence),
       'filter.entity_id': [toValue(personId)],
       'filter.entity_link_state': toValue(linkStates).length ? toValue(linkStates) : undefined,
+      ...listSortParams(toValue(faceSort)),
       limit: 100,
       return_total_count: true,
     })),
@@ -64,13 +80,16 @@ export function usePersonDetail(
   )
   const mentionQuery = useTextMentionListQuery(
     computed(() => ({
-      ...toValue(evidence),
-      'filter.entity_id': [toValue(personId)],
-      'filter.entity_link_state': toValue(linkStates).length ? toValue(linkStates) : undefined,
+      ...mentionFilters.value,
+      ...sortParams(toValue(mentionSort)),
       limit: 100,
       return_total_count: true,
     })),
-    computed(() => hasPerson.value && toValue(evidenceValid)),
+    computed(() => hasPerson.value && toValue(evidenceValid) && toValue(mentionsEnabled)),
+  )
+  const mentionTotal = useTextMentionListQuery(
+    computed(() => ({ ...mentionFilters.value, limit: 0, return_total_count: true })),
+    computed(() => hasPerson.value && toValue(evidenceValid) && !toValue(mentionsEnabled)),
   )
 
   const matchedFaces = useFaceListQuery(
@@ -82,6 +101,16 @@ export function usePersonDetail(
     })),
     computed(() => hasPerson.value && toValue(evidenceValid) && toValue(matchedFaceIds).length > 0),
   )
+  // Witnesses from the originating search are pinned first and labelled; the
+  // remaining faces follow the selected order.
+  const matchedIds = computed(
+    () =>
+      new Set(
+        (matchedFaces.data.value?.pages ?? [])
+          .flatMap((page) => page.items)
+          .map((face) => face.detection_id),
+      ),
+  )
   const faceRecords = computed(() => [
     ...new Map(
       [
@@ -90,33 +119,10 @@ export function usePersonDetail(
       ].map((face) => [face.detection_id, face]),
     ).values(),
   ])
-  const discoveryFaces = useFaceListQuery(
-    computed(() => ({ 'filter.entity_id': [toValue(personId)], limit: 100 })),
-    hasPerson,
-  )
-  const discoveryFaceRecords = computed(() =>
-    (discoveryFaces.data.value?.pages ?? []).flatMap((page) => page.items),
-  )
-  const faceEmbeddingModel = computed(
-    () =>
-      discoveryFaceRecords.value.find((face) => face.embeddings?.length)?.embeddings?.[0] ?? null,
-  )
-  const similarityFaceIds = computed(() => {
-    const model = faceEmbeddingModel.value
-    if (!model) return []
-    return discoveryFaceRecords.value
-      .filter((face) => face.embeddings?.includes(model))
-      .map((face) => face.detection_id)
-  })
   const mentionRecords = computed(() =>
     (mentionQuery.data.value?.pages ?? []).flatMap((page) => page.items),
   )
-  const sourceIds = computed(() => [
-    ...new Set([
-      ...faceRecords.value.map((face) => face.source_id),
-      ...mentionRecords.value.map((mention) => mention.source_id),
-    ]),
-  ])
+  const sourceIds = computed(() => [...new Set(faceRecords.value.map((face) => face.source_id))])
 
   const pageQueries = useQueries({
     queries: computed(() =>
@@ -141,7 +147,7 @@ export function usePersonDetail(
   const imageQueries = useQueries({
     queries: computed(() =>
       [...pages.value.keys()].map((sourceId) => ({
-        queryKey: queryKeys.pages.image(sourceId, 256),
+        queryKey: queryKeys.pageImages.image(sourceId, 256),
         queryFn: ({ signal }: { signal: AbortSignal }) => fetchPageImage(sourceId, 256, signal),
         staleTime: Number.POSITIVE_INFINITY,
         gcTime: PERSON_DETAIL_GC_TIME,
@@ -193,6 +199,13 @@ export function usePersonDetail(
     wikidataId: entityQuery.data.value?.wikidata_id ?? '',
     nationalLibraryAuthorityId: entityQuery.data.value?.nlcr_authority_id ?? '',
   }))
+  const nameDates = computed<PersonNameDates>(() => ({
+    firstName: entityQuery.data.value?.first_name ?? '',
+    middleNames: entityQuery.data.value?.middle_names ?? '',
+    surname: entityQuery.data.value?.surname ?? '',
+    birthDate: entityQuery.data.value?.birth_date ?? '',
+    deathDate: entityQuery.data.value?.death_date ?? '',
+  }))
 
   const faces = computed<PersonFace[]>(() =>
     faceRecords.value.flatMap((face, faceIndex) => {
@@ -203,6 +216,7 @@ export function usePersonDetail(
       return [
         {
           ...linkMetadata(face),
+          matched: matchedIds.value.has(face.detection_id),
           metadata: face,
           sourceId: face.source_id,
           sourceLoading:
@@ -216,6 +230,7 @@ export function usePersonDetail(
           confidence: percentage(face.confidence),
           library: page?.library ?? 'Source unavailable',
           documentId: page?.document_id ?? face.source_id,
+          pageUrl: page?.url,
           pageId: page?.page_id ?? '',
           pageLabel: page?.page_id ?? '',
           position: face.bounding_box,
@@ -224,28 +239,7 @@ export function usePersonDetail(
     }),
   )
 
-  const mentions = computed<PersonMention[]>(() =>
-    mentionRecords.value.flatMap((mention) => {
-      const page = pages.value.get(mention.source_id)
-      return [
-        {
-          ...linkMetadata(mention),
-          metadata: mention,
-          sourceId: mention.source_id,
-          sourceLoading:
-            pageQueries.value[sourceIds.value.indexOf(mention.source_id)]?.isPending ?? false,
-          id: mention.mention_id,
-          excerpt: mention.context || mention.name,
-          matchedText: mention.name,
-          library: page?.library ?? 'Source unavailable',
-          documentId: page?.document_id ?? mention.source_id,
-          documentTitle: page?.document_id ?? mention.source_id,
-          pageId: page?.page_id ?? '',
-          pageLabel: page?.page_id ?? '',
-        },
-      ]
-    }),
-  )
+  const mentions = useMentionViews(mentionRecords)
 
   function updateProfile(nextProfile: PersonProfile) {
     patchEntity.mutate({
@@ -255,6 +249,19 @@ export function usePersonDetail(
         short_description: nextProfile.shortDescription || null,
         description: nextProfile.article || null,
         aliases: nextProfile.aliases,
+      },
+    })
+  }
+
+  function updateNameDates(next: PersonNameDates) {
+    patchEntity.mutate({
+      entityId: toValue(personId),
+      body: {
+        first_name: next.firstName || null,
+        middle_names: next.middleNames || null,
+        surname: next.surname || null,
+        birth_date: next.birthDate || null,
+        death_date: next.deathDate || null,
       },
     })
   }
@@ -291,17 +298,22 @@ export function usePersonDetail(
     loadMoreFaces: () => faceQuery.fetchNextPage(),
     loadMoreMentions: () => mentionQuery.fetchNextPage(),
     error: entityQuery.error,
-    faceEmbeddingModel,
     faceCount: computed(() => faceQuery.data.value?.pages[0]?.total_count ?? 0),
-    faceIds: similarityFaceIds,
     faces,
     identifiers,
+    nameDates,
+    updateNameDates,
     isLoading: computed(
       () =>
         entityQuery.isPending.value || faceQuery.isPending.value || mentionQuery.isPending.value,
     ),
     libraryCount: computed(() => new Set(faces.value.map((face) => face.library)).size),
-    mentionCount: computed(() => mentionQuery.data.value?.pages[0]?.total_count ?? 0),
+    mentionCount: computed(
+      () =>
+        (toValue(mentionsEnabled) ? mentionQuery : mentionTotal).data.value?.pages[0]
+          ?.total_count ?? 0,
+    ),
+    mentionFilters,
     mentions,
     // Weaviate stores no portrait; PostgreSQL leaves none only without linked
     // faces. Fall back to the first loaded face once the entity is known.

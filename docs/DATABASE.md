@@ -13,6 +13,7 @@ The historical `pg_demo_` table prefix remains in the active application schema.
 | `pg_demo_users` | Actor identities; referenced users cannot be deleted |
 | `pg_demo_api_keys` | Stable API-key identifier/display name and owning user; no credentials |
 | `pg_demo_entities` | Person/entity profile, original owner and nullable last-touch actor/time |
+| `pg_demo_persons` | Person subtype keyed by `entity_id`: optional first/middle/surname and birth/death dates (death not before birth); cascades with its entity. A deferred `ensure_person` trigger adds the row for any person inserted without it, and schema validation rejects people lacking one (#123) |
 | `pg_demo_aliases` | Entity aliases; cascade when their identity is deleted |
 | `pg_demo_sources` | Unique canonical URL, source kind and processing attribution |
 | `pg_demo_documents` | Source subtype: library, archive document UUID and optional name |
@@ -107,3 +108,78 @@ bootstrap stores require the reviewed `migrate --adopt-bootstrap` procedure in
 [Database migrations](../people-gator-api/docs/DATABASE-MIGRATIONS.md).
 Never stamp `head` to suppress schema drift. Test migration changes in a separate
 disposable store before applying them to retained data.
+
+Annotation count sorts and minima (#78) reuse the document/page scope used by
+response summaries. Count-aware browse joins one grouped `UNION ALL` projection
+of face and text-mention annotations; conditional aggregates provide all fifteen
+category/state counts without multiplying faces by mentions. The projection
+joins to resources before filtering, total calculation and keyset pagination;
+missing groups coalesce to zero. Ordinary queries without count criteria do not
+build this projection. Search uses a grouped membership predicate and loads sort
+keys only for its bounded candidate IDs. These are live aggregates, so assignment,
+verification, unassignment and deletion immediately affect membership/order.
+No persisted counter, migration or additional index is required; existing source,
+state and library/document relationship indexes serve the scope. Responses retain
+their bounded batch summary queries, independent of result batch size.
+
+### Page and document verification (#149)
+
+`pg_demo_pages.verification_state` (`pg_demo_verification_state`: `not_verified`
+or `verified`) is the only stored review state. Verified pages also record
+`verified_at`, `verified_by_user_id` and, for key requests, `verified_by_api_key_id`;
+a check constraint keeps these empty for not-verified pages. Existing pages
+migrate as not verified. `PATCH /api/v1/pages/{page_source_id}` with
+`verification_state` sets or clears it under the annotate scope; repeating the
+current state changes nothing. Changes touch the page and its document.
+
+Documents store no state. A document is verified when it has at least one
+registered page with the same library/document identity and all such pages are
+verified; `verified_page_count` reports progress. The summary query computes
+both in the existing page window, and `filter.verification_state` uses correlated
+`EXISTS` checks over the page identity index. Page verification is unrelated to
+evidence link states (`pg_demo_entity_link_state`).
+
+### Page sequence metadata
+
+`pg_demo_pages.page_number` is a nullable positive 32-bit integer: a 1-based
+position local to `(library, document_id)`, separate from archive/source UUIDs.
+Legacy records remain NULL. Duplicate positions and gaps are allowed and never
+renumber other records. Repeated create/import calls preserve the first record,
+even when a later payload supplies a different number or null. Correct with
+`PATCH /api/v1/pages/{page_source_id}` under the annotate scope; omission preserves
+and explicit null clears. Changes attribute the real actor and touch the page
+and parent document using the existing annotation conventions.
+
+Typed page list/detail/search responses include `page_number` and
+`registered_page_count`. Counts are batched for the response, independent of
+filters and loaded batches, and include all registered pages with the same
+library/document identity, even without a registered parent Document. They are
+not the original document's authoritative length or the largest number; partial
+imports and gaps can legitimately produce `10/3`. Unknown displays use `–`.
+Batch imports project totals after all inserts, for existing and newly created
+records alike, including repeated page identities within a batch.
+
+Shared `sort=page_number&sort_direction=asc|desc` compares numbers, unknowns last
+in both directions, then canonical source UUID ascending. Cross-document sorting
+compares local positions across documents; it is not one continuous sequence.
+API defaults remain compatible: identity for lists and relevance for searches.
+Document browsing/gallery explicitly default to numeric order, with user sort
+choices taking precedence. Search retains its existing bounded candidate set;
+explicit numeric sort orders that complete set before pagination. Cursor query
+fingerprints include the shared sort. Concurrent edits are not a snapshot;
+after numbering edits the frontend resets affected result chains while retaining
+the current page route, filters and sort settings.
+
+Entity count ranges and sorts derive assigned totals from one grouped
+`UNION ALL` of face occurrences (`occurrence_type = 'face'`) and text mentions,
+keyed by entity UUID. They exclude null owners and generic image occurrences,
+coalesce missing owners to zero, and reuse existing owner indexes. No stored
+counter or schema migration is required. Evidence membership filters remain
+independent of the aggregate; the batched response link statistics use the same
+annotation definition. See [People counts](SEARCH_FILTERS.md#people-assigned-annotation-counts)
+for range, ordering and bounded-search semantics.
+
+Entity count ranges/orderings additionally derive automatic, manual and verified
+buckets from the same assigned evidence union, grouped by entity. Combined state
+counts sum faces and mentions of that state. Ownerless records have no entity
+bucket; no unassigned-person count, stored counter, index or migration is added.

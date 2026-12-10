@@ -8,7 +8,7 @@ indexes for each registered face model.
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime
+from datetime import date, datetime
 import uuid
 from typing import Any
 
@@ -18,14 +18,18 @@ from sqlalchemy import (
     DDL,
     CheckConstraint,
     Computed,
+    Date,
     DateTime,
     Float,
     Enum,
     ForeignKey,
     Index,
+    Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
+    case,
     cast,
     event,
 )
@@ -33,9 +37,10 @@ from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
-from people_gator_api.schemas.enums import EntityLinkState
+from people_gator_api.schemas.enums import EntityLinkState, VerificationState
 
 ENTITY_LINK_ENUM = Enum(EntityLinkState, name="pg_demo_entity_link_state", values_callable=lambda enum: [item.value for item in enum])
+VERIFICATION_ENUM = Enum(VerificationState, name="pg_demo_verification_state", values_callable=lambda enum: [item.value for item in enum])
 
 def link_constraints(table):
     return (
@@ -124,14 +129,16 @@ class APIKey(Base):
 
 
 class RecordedCreation:
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey(TABLE_NAME_FORMAT.format("users.id"), ondelete="RESTRICT"))
+        ForeignKey(TABLE_NAME_FORMAT.format("users.id"), ondelete="RESTRICT"), index=True)
     created_by_api_key_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey(TABLE_NAME_FORMAT.format("api_keys.id"), ondelete="RESTRICT"))
+        ForeignKey(TABLE_NAME_FORMAT.format("api_keys.id"), ondelete="RESTRICT"), index=True)
 
 
-class AnnotationMetadata(RecordedCreation):
+class RecordedTouch:
+    """Latest modification fields shared by sources, entities and annotations."""
+
     last_touched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     last_touched_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey(TABLE_NAME_FORMAT.format("users.id"), ondelete="RESTRICT"), index=True)
@@ -139,7 +146,11 @@ class AnnotationMetadata(RecordedCreation):
         ForeignKey(TABLE_NAME_FORMAT.format("api_keys.id"), ondelete="RESTRICT"), index=True)
 
 
-class Entity(RecordedCreation, Base):
+class AnnotationMetadata(RecordedCreation, RecordedTouch):
+    """Creation and latest modification metadata for an annotation."""
+
+
+class Entity(RecordedCreation, RecordedTouch, Base):
     """A canonical real-world entity."""
 
     __tablename__ = TABLE_NAME_FORMAT.format("entities")
@@ -165,13 +176,6 @@ class Entity(RecordedCreation, Base):
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey(TABLE_NAME_FORMAT.format("users.id"), ondelete="RESTRICT"), nullable=False, index=True
-    )
-    last_touched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
-    last_touched_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey(TABLE_NAME_FORMAT.format("users.id"), ondelete="RESTRICT"), index=True
-    )
-    last_touched_by_api_key_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey(TABLE_NAME_FORMAT.format("api_keys.id"), ondelete="RESTRICT"), index=True
     )
     thumbnail_face_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey(TABLE_NAME_FORMAT.format("faces.id"), name="fk_pg_demo_entities_thumbnail_face",
@@ -205,6 +209,73 @@ class Entity(RecordedCreation, Base):
     image_occurrences: Mapped[list[ImageOccurrence]] = relationship(
         back_populates="entity"
     )
+
+    # Entity is the shared identity base; the API creates only subtypes. Rows
+    # of historical kinds without a subtype still load as the base, read-only.
+    # Writers set ``kind`` explicitly because the discriminator is an expression.
+    __mapper_args__ = {  # noqa: RUF012
+        "polymorphic_on": case((kind == "person", "person"), else_="entity"),
+        "polymorphic_identity": "entity",
+    }
+
+
+# A death known to its year or month must not end before the birth starts (#213).
+# Written in PostgreSQL's fully parenthesized form, which schema validation compares.
+PERSON_LIFE_DATES_CHECK = (
+    "((death_date IS NULL) OR (birth_date IS NULL) OR (death_date >= date_trunc("
+    "CASE WHEN (death_date_precision >= 11) THEN 'day'::text "
+    "WHEN (death_date_precision = 10) THEN 'month'::text ELSE 'year'::text END, "
+    "(birth_date)::timestamp without time zone)))"
+)
+# A date and its precision are known together, on Wikidata's 0-11 scale.
+PERSON_PRECISION_CHECKS = {
+    name: f"((({name} IS NULL) = ({name}_precision IS NULL))"
+    f" AND ({name}_precision >= 0) AND ({name}_precision <= 11))"
+    for name in ("birth_date", "death_date")
+}
+
+
+class Person(Entity):
+    """A person identity with optional structured names and life dates.
+
+    Subtype columns load in a separate IN query, so locking statements on the
+    entity table never outer-join this table.
+    """
+
+    __tablename__ = TABLE_NAME_FORMAT.format("persons")
+    __table_args__ = (
+        CheckConstraint(PERSON_LIFE_DATES_CHECK, name="ck_pg_demo_persons_life_dates"),
+        *(
+            CheckConstraint(check, name=f"ck_pg_demo_persons_{name}_precision")
+            for name, check in PERSON_PRECISION_CHECKS.items()
+        ),
+        Index(INDEX_NAME_FORMAT.format("persons_birth_date"), "birth_date"),
+        Index(INDEX_NAME_FORMAT.format("persons_death_date"), "death_date"),
+    )
+
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey(TABLE_NAME_FORMAT.format("entities.id"), ondelete="CASCADE"),
+        primary_key=True,
+    )
+    first_name: Mapped[str | None] = mapped_column(Text)
+    middle_names: Mapped[str | None] = mapped_column(Text)
+    surname: Mapped[str | None] = mapped_column(Text)
+    # Period start and Wikidata precision (9 year, 10 month, 11 day) (#213).
+    birth_date: Mapped[date | None] = mapped_column(Date)
+    birth_date_precision: Mapped[int | None] = mapped_column(SmallInteger)
+    death_date: Mapped[date | None] = mapped_column(Date)
+    death_date_precision: Mapped[int | None] = mapped_column(SmallInteger)
+
+    __mapper_args__ = {  # noqa: RUF012
+        "polymorphic_identity": "person",
+        "polymorphic_load": "selectin",
+    }
+
+
+PERSON_FIELDS = (
+    "first_name", "middle_names", "surname",
+    "birth_date", "birth_date_precision", "death_date", "death_date_precision",
+)
 
 
 class Alias(Base):
@@ -251,7 +322,7 @@ class Alias(Base):
     entity: Mapped[Entity] = relationship(back_populates="aliases")
 
 
-class Source(Base):
+class Source(RecordedCreation, RecordedTouch, Base):
     """URL-addressable evidence source and polymorphic source root."""
 
     __tablename__ = TABLE_NAME_FORMAT.format("sources")
@@ -262,13 +333,6 @@ class Source(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
-    last_touched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
-    last_touched_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey(TABLE_NAME_FORMAT.format("users.id"), ondelete="RESTRICT"), index=True
-    )
-    last_touched_by_api_key_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey(TABLE_NAME_FORMAT.format("api_keys.id"), ondelete="RESTRICT"), index=True
     )
     url: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     source_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
@@ -317,11 +381,13 @@ class Page(Source):
             "page_id",
             name="uq_pg_demo_page_identity",
         ),
-        Index(
-            INDEX_NAME_FORMAT.format("page_document"), 
-            "library", 
-            "document_id"
+        CheckConstraint("page_number > 0", name="ck_pg_demo_pages_page_number"),
+        CheckConstraint(
+            "(verification_state = 'verified' AND verified_at IS NOT NULL AND verified_by_user_id IS NOT NULL) OR (verification_state = 'not_verified' AND verified_at IS NULL AND verified_by_user_id IS NULL AND verified_by_api_key_id IS NULL)",
+            name="ck_pg_demo_pages_verification",
         ),
+        # Also serves (library, document_id) lookups, which need no separate index.
+        Index(INDEX_NAME_FORMAT.format("pages_number"), "library", "document_id", "page_number", "id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -330,6 +396,19 @@ class Page(Source):
     library: Mapped[str] = mapped_column(String(255), nullable=False)
     document_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     page_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Documents derive their verification from these page states (#149).
+    verification_state: Mapped[VerificationState] = mapped_column(
+        VERIFICATION_ENUM, nullable=False, default=VerificationState.not_verified,
+        server_default=VerificationState.not_verified.value,
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verified_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey(TABLE_NAME_FORMAT.format("users.id"), ondelete="RESTRICT")
+    )
+    verified_by_api_key_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey(TABLE_NAME_FORMAT.format("api_keys.id"), ondelete="RESTRICT")
+    )
 
     __mapper_args__ = {"polymorphic_identity": "page"}  # noqa: RUF012
 
@@ -423,6 +502,12 @@ class Face(ImageOccurrence):
 
     __tablename__ = TABLE_NAME_FORMAT.format("faces")
     __table_args__ = (
+        Index(
+            "ix_pg_demo_faces_identifier_trgm",
+            "identifier",
+            postgresql_using="gin",
+            postgresql_ops={"identifier": "gin_trgm_ops"},
+        ),
         CheckConstraint(
             """array_ndims(keypoints) = 2
             AND array_length(keypoints, 1) = 5
@@ -481,6 +566,11 @@ class FaceEmbedding(Base):
         CheckConstraint(
             "vector_dims(embedding) > 0",
             name="ck_pg_demo_face_embedding_nonempty",
+        ),
+        # Cosine search is undefined for a zero vector (#134).
+        CheckConstraint(
+            "vector_norm(embedding) > 0",
+            name="ck_pg_demo_face_embedding_nonzero",
         ),
     )
 
@@ -546,3 +636,23 @@ def _thumbnail_schema_present(ddl, target, connection, **kwargs):
 
 for statement in THUMBNAIL_DDL:
     event.listen(Base.metadata, "after_create", DDL(statement).execute_if(callable_=_thumbnail_schema_present))
+
+# Bootstrap installs the person subtype trigger and backfills subtype rows for
+# people a retained store already holds, like migrations d34a021b0019/0020.
+from .person_ddl import LIFE_DATE_PRECISION_DDL, PERSON_BACKFILL, PERSON_DDL
+
+for statement in (*PERSON_DDL, PERSON_BACKFILL):
+    event.listen(Base.metadata, "after_create", DDL(statement))
+
+
+def _life_date_precision_present(ddl, target, connection, **kwargs):
+    from sqlalchemy import inspect
+    # Like the thumbnail DDL: a retained pre-#213 store lacks the columns the
+    # trigger writes; leave it to the explicit migration.
+    return "birth_date_precision" in {
+        column["name"] for column in inspect(connection).get_columns(Person.__tablename__)
+    }
+
+
+for statement in LIFE_DATE_PRECISION_DDL:
+    event.listen(Base.metadata, "after_create", DDL(statement).execute_if(callable_=_life_date_precision_present))

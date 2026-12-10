@@ -10,6 +10,7 @@ from people_gator_api.services.auth_service import (
     TokenDependency,
     refresh_access_token,
 )
+from people_gator_api.services.database_service import DatabaseContextDependency
 from people_gator_api.services.jwk_service import TOKEN_ISSUER, get_key_set
 
 router = APIRouter(tags=["jwks"])
@@ -46,15 +47,17 @@ async def get_openid_configuration() -> OpenIDConfigurationResponse:
 
 @router.post("/token/login", response_model=TokenResponse)
 async def get_token(token: TokenDependency) -> TokenResponse:
-    """Return a signed JWT token for testing purposes."""
+    """Sign in with a username and password; the token carries the requested or all held scopes."""
     return token
 
 
 @router.post("/token/refresh", response_model=TokenResponse)
-async def refresh_token(request: RefreshTokenRequest) -> TokenResponse:
+async def refresh_token(
+    request: RefreshTokenRequest, database_context: DatabaseContextDependency,
+) -> TokenResponse:
     """Refresh an access token using a valid refresh token.
     
     The refresh token must be valid and its session must still be active.
     Returns a new access token with the same scopes as the original.
     """
-    return await refresh_access_token(request.refresh_token)
+    return await refresh_access_token(request.refresh_token, database_context)

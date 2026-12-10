@@ -10,11 +10,10 @@ import DocumentPageOverlay from '../components/custom/DocumentPageOverlay.vue'
 import DocumentTeleprompter from '../components/custom/DocumentTeleprompter.vue'
 import TopBar from '../components/custom/TopBar.vue'
 import router from '../router'
-import { readEvidenceFilters } from '@/viewmodels/evidence-filters'
+import { readSharedFilters } from '@/viewmodels/shared-filters'
 
 const documentWorkspaceMock = vi.hoisted(() => ({
   faces: [] as Array<Record<string, unknown>>,
-  similarPeople: [] as Array<Record<string, unknown>>,
   transcription: [] as Array<{
     id: string
     text: string
@@ -32,6 +31,8 @@ const documentWorkspaceMock = vi.hoisted(() => ({
 
 vi.mock('@panzoom/panzoom', () => ({
   default: vi.fn<() => object>(() => ({
+    getScale: () => 0.82,
+    getPan: () => ({ x: 0, y: 0 }),
     destroy: vi.fn<() => void>(),
     reset: vi.fn<() => void>(),
     zoomIn: vi.fn<() => void>(),
@@ -40,19 +41,8 @@ vi.mock('@panzoom/panzoom', () => ({
   })),
 }))
 
-vi.mock('@/viewmodels/document-search', () => ({
-  useDocumentSearch: () => ({
-    cards: ref([]),
-    error: ref(null),
-    hasNextPage: ref(false),
-    isFetchingNextPage: ref(false),
-    isLoading: ref(false),
-    loadMore: vi.fn<() => void>(),
-    resultCount: ref(26),
-  }),
-}))
-
-vi.mock('@/viewmodels/document-list', () => ({
+vi.mock('@/viewmodels/document-list', async (original) => ({
+  ...(await original<typeof import('@/viewmodels/document-list')>()),
   useDocumentList: () => ({
     documents: ref([]),
     resultCount: ref(0),
@@ -101,20 +91,18 @@ vi.mock('@/viewmodels/document-workspace', () => ({
   useDocumentWorkspace: () => ({
     assignFace: vi.fn<() => void>(),
     assignmentStatus: ref('idle'),
+    assignmentError: ref(null),
     createAndAssign: vi.fn<() => void>(),
     error: ref(null),
     annotationsLoading: ref(false),
+    referenceFace: ref(null),
     faces: ref([]),
-    hasNextPage: ref(false),
-    isFetchingNextPage: ref(false),
     isLoading: ref(false),
-    loadMore: vi.fn<() => void>(),
+    page: ref(null),
     pageDimensions: ref({ width: 210, height: 297 }),
     pageImageLoading: ref(false),
     pageImageReady: ref(false),
     pageImageUrl: ref(''),
-    similarPeople: ref(documentWorkspaceMock.similarPeople),
-    similarPeopleLoading: ref(false),
     transcription: ref(documentWorkspaceMock.transcription),
   }),
 }))
@@ -123,7 +111,7 @@ enableAutoUnmount(afterEach)
 
 describe('App', () => {
   it('keeps the logo when the optional top bar title is omitted', () => {
-    const wrapper = mount(TopBar, { global: { plugins: [router] } })
+    const wrapper = mount(TopBar, { global: { plugins: [router, VueQueryPlugin] } })
 
     const logo = wrapper.get('a[aria-label="PeopleGator"] svg.lucide-people-gator')
     expect(logo.attributes('stroke-width')).toBe('1')
@@ -131,20 +119,20 @@ describe('App', () => {
   })
 
   it.each(['00000000-0000-4000-8000-000000000002', undefined])(
-    'uses normal People navigation with the current key selection: %s',
+    'opens default People regardless of the current key selection: %s',
     async (currentKey) => {
       const originalKey = '00000000-0000-4000-8000-000000000001'
       await router.push({
         name: 'person-detail',
         params: { personId: 'irena' },
         query: {
-          origin_return: `/people?q=Irena&evidence_key=${originalKey}`,
-          evidence_key: originalKey,
-          evidence_library: 'preview-mzk',
+          origin_return: `/people?q=Irena&api_key=${originalKey}`,
+          api_key: originalKey,
+          library: 'preview-mzk',
         },
       })
-      const wrapper = mount(TopBar, { global: { plugins: [router] } })
-      await router.push({ query: { ...router.currentRoute.value.query, evidence_key: currentKey } })
+      const wrapper = mount(TopBar, { global: { plugins: [router, VueQueryPlugin] } })
+      await router.push({ query: { ...router.currentRoute.value.query, api_key: currentKey } })
       await flushPromises()
       const crumb = wrapper.get('[aria-label="Breadcrumb"]').findAll('a')[1]!
       expect(
@@ -158,19 +146,15 @@ describe('App', () => {
       await crumb.trigger('click')
       await flushPromises()
       expect(router.currentRoute.value.name).toBe('people-search')
-      expect(readEvidenceFilters(router.currentRoute.value.query).apiKeyIds).toEqual(
-        currentKey ? [currentKey] : [],
-      )
-      expect(readEvidenceFilters(router.currentRoute.value.query).libraries).toEqual([
-        'preview-mzk',
-      ])
+      expect(readSharedFilters(router.currentRoute.value.query).apiKeyIds).toEqual([])
+      expect(readSharedFilters(router.currentRoute.value.query).libraries).toEqual([])
       expect(router.currentRoute.value.query).not.toHaveProperty('origin_return')
       expect(router.currentRoute.value.query.q).toBeUndefined()
       wrapper.unmount()
     },
   )
 
-  it('renders floating document controls inside the viewer', async () => {
+  it('renders document controls in the viewer header above the image', async () => {
     await router.push('/libraries/library/documents/document/pages/page')
     await router.isReady()
 
@@ -179,9 +163,9 @@ describe('App', () => {
     const topBar = wrapper.get('nav')
 
     expect(topBar.text()).not.toContain('People Gator')
-    expect(topBar.find('[aria-label="Previous line"]').exists()).toBe(false)
-    const tools = wrapper.get('.workspace-viewer [aria-label="Scan tools"]')
-    expect(tools.find('[aria-label="Previous line"]').exists()).toBe(true)
+    expect(topBar.find('[aria-label="Zoom in"]').exists()).toBe(false)
+    const tools = wrapper.get('header.viewer-tools [aria-label="Scan tools"]')
+    expect(tools.find('[aria-label="Zoom in"]').exists()).toBe(true)
     expect(wrapper.get('.panzoom-layer').find('[aria-label="Scan tools"]').exists()).toBe(false)
 
     const badgeNamesToggle = tools.get('[aria-label="Hide overlay badge names"]')
@@ -196,78 +180,90 @@ describe('App', () => {
     expect(wrapper.getComponent(DocumentPageOverlay).props('showBadgeNames')).toBe(false)
   })
 
-  it('restores top-level sidebar tabs without keeping face assignment controls in Activity or Statistics', async () => {
+  it('restores sidebar tabs from the URL, including former Activity and Statistics links', async () => {
     await router.push(
       '/libraries/library/documents/document/pages/page?panel=activity&candidate_text=Ada&origin_text=Irena',
     )
     const wrapper = mount(App, { global: { plugins: [router, VueQueryPlugin] } })
     await flushPromises()
     const sidebar = wrapper.get('.workspace-sidebar')
-    expect(sidebar.get('[role="tab"][data-state="active"]').text()).toBe('Activity')
-    expect(sidebar.find('[aria-labelledby="face-gallery-title"]').exists()).toBe(false)
-    expect(sidebar.find('input').exists()).toBe(false)
-    expect(sidebar.find('details').exists()).toBe(false)
+    expect(sidebar.findAll('[role="tab"]').map((tab) => tab.text())).toEqual([
+      'People',
+      'Faces',
+      'Mentions',
+      'Info',
+    ])
+    expect(sidebar.get('[role="tab"][data-state="active"]').text()).toBe('Info')
+    expect(sidebar.find('input[aria-label="Search people"]').exists()).toBe(false)
 
     await router.push({ query: { ...router.currentRoute.value.query, panel: 'statistics' } })
     await flushPromises()
-    expect(sidebar.get('[role="tab"][data-state="active"]').text()).toBe('Statistics')
-    expect(sidebar.text()).toContain('Whole document')
-    expect(sidebar.find('details').exists()).toBe(false)
-    expect(sidebar.find('[aria-labelledby="face-gallery-title"]').exists()).toBe(false)
+    expect(sidebar.get('[role="tab"][data-state="active"]').text()).toBe('Info')
 
     await router.push({ query: { ...router.currentRoute.value.query, panel: undefined } })
     await flushPromises()
-    expect(sidebar.get('[role="tab"][data-state="active"]').text()).toBe('Faces')
-    expect(sidebar.find('[aria-labelledby="face-gallery-title"]').exists()).toBe(true)
+    expect(sidebar.get('[role="tab"][data-state="active"]').text()).toBe('People')
+    expect(sidebar.get('input[aria-label="Search people"]').element).toHaveProperty('value', 'Ada')
     expect(router.currentRoute.value.query.candidate_text).toBe('Ada')
-    expect(router.currentRoute.value.query.origin_text).toBe('Irena')
+    // Never-applied origin text is dropped from copied links (#52).
+    expect(router.currentRoute.value.query).not.toHaveProperty('origin_text')
+
+    // Switching tabs keeps every other tab's settings.
+    await router.push({ query: { ...router.currentRoute.value.query, panel: 'faces' } })
+    await flushPromises()
+    expect(sidebar.get('[role="tab"][data-state="active"]').text()).toBe('Faces')
+    expect(router.currentRoute.value.query.candidate_text).toBe('Ada')
     await router.push({ path: router.currentRoute.value.path, hash: '#link-statistics' })
     await flushPromises()
-    expect(sidebar.get('[role="tab"][data-state="active"]').text()).toBe('Statistics')
+    expect(sidebar.get('[role="tab"][data-state="active"]').text()).toBe('Info')
     wrapper.unmount()
   })
 
-  it('links breadcrumbs to scoped scan lists and preserves scope when searching', async () => {
-    await router.push('/libraries/library/documents/document/pages/page')
+  it.each(['', '&page=bad-page&touched_from=bad-date'])(
+    'keeps workspace filters out of the scan sidebar and its page toolbar (%s)',
+    async (extra) => {
+      await router.push(
+        '/libraries/library/documents/document/pages/page?library=preview-mzk&link_state=manual&person=face-a&candidate_text=Ada' +
+          extra,
+      )
+      const original = { ...router.currentRoute.value.query }
+      const wrapper = mount(App, { global: { plugins: [router, VueQueryPlugin] } })
+      await flushPromises()
+      const sidebar = wrapper.get('.workspace-sidebar')
+      expect(sidebar.find('[aria-label="Active filters"]').exists()).toBe(false)
+      expect(sidebar.find('[role="alert"]').exists()).toBe(false)
+      expect(sidebar.text()).not.toContain('Clear filters')
+      expect(
+        sidebar.get('input[aria-label="Search people"]').attributes('disabled'),
+      ).toBeUndefined()
+      expect(router.currentRoute.value.query).toEqual(original)
+      const tools = wrapper.get('[aria-label="Scan tools"]')
+      expect(tools.get('button[aria-label="Manual"]').attributes('data-state')).toBe('off')
+      await tools.get('button[aria-label="Verified"]').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toMatchObject(original)
+      expect(router.currentRoute.value.query.page_link_state).toEqual(['verified'])
+      expect(router.currentRoute.value.query.link_state).toBe('manual')
+      wrapper.unmount()
+    },
+  )
+
+  it('opens document browsing from the source breadcrumb without a Scans search screen', async () => {
+    const archive = '00000000-0000-4000-8000-00000000000d'
+    await router.push(`/libraries/library/documents/${archive}/pages/page`)
     const wrapper = mount(App, { global: { plugins: [router, VueQueryPlugin] } })
     await flushPromises()
-
     const crumbs = wrapper.get('[aria-label="Breadcrumb"]').findAll('a')
-    expect(crumbs.map((crumb) => crumb.text())).toEqual([
-      'PeopleGator',
-      'library',
-      'document',
-      'Page page',
-    ])
-    expect(crumbs[0]!.attributes('href')).toBe('/documents')
-    expect(crumbs[1]!.attributes('href')).toContain('library=library')
-    expect(crumbs[3]!.attributes('aria-current')).toBe('page')
+    expect(crumbs[1]!.attributes('href')).toBe('/documents?library=library')
     await crumbs[2]!.trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({
-      library: 'library',
-      document: 'document',
-    })
-    expect(wrapper.get('h1').text()).toBe('Document pages')
-    await wrapper
-      .get('input[placeholder="Search a person, page or document…"]')
-      .setValue('archives')
-    await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({
-      library: 'library',
-      document: 'document',
-      q: 'archives',
-    })
-    await wrapper.get('[aria-label="Breadcrumb"]').findAll('a')[1]!.trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({
-      library: 'library',
-      evidence_library: ['library'],
-      origin_text: 'archives',
-    })
-    expect(
-      wrapper.get('input[placeholder="Search a person, page or document…"]').element,
-    ).toHaveProperty('value', '')
+    expect(router.currentRoute.value.name).toBe('document-pages')
+    expect(router.currentRoute.value.params).toEqual({ libraryId: 'library', documentId: archive })
+    expect(router.currentRoute.value.query).toEqual({ pages_view: 'expanded' })
+    expect(wrapper.find('a[aria-label="Scans"]').exists()).toBe(false)
+    expect(wrapper.find('input[placeholder="Search a person, page or document…"]').exists()).toBe(
+      false,
+    )
     wrapper.unmount()
   })
 
@@ -387,10 +383,16 @@ describe('App', () => {
       },
     })
 
+    // The selected person's mentions use the scan overlay's orange highlight.
     const spans = wrapper.findAll('mark.transcription-entity')
-    expect(spans[0]?.attributes('style')).toContain('2px solid var(--accent)')
-    expect(spans[1]?.attributes('style')).not.toContain('2px solid var(--accent)')
-    expect(spans[2]?.attributes('style')).toContain('2px solid var(--accent)')
+    expect(spans.map((span) => span.attributes('data-selection'))).toEqual([
+      'mentioned',
+      'default',
+      'mentioned',
+    ])
+    expect(spans[0]!.classes()).toEqual(
+      expect.arrayContaining(['bg-orange-500/15', 'outline-orange-500']),
+    )
   })
 
   it('selects a person when its transcription span is clicked', async () => {
@@ -405,15 +407,6 @@ describe('App', () => {
         position: { left: 0, top: 0, width: 10, height: 10 },
         portrait: '',
         portraitLoading: false,
-      },
-    ]
-    documentWorkspaceMock.similarPeople = [
-      {
-        id: 'person-ada',
-        name: 'Ada Lovelace',
-        nerMentions: 1,
-        detections: 1,
-        source: 'page',
       },
     ]
     documentWorkspaceMock.transcription = [
@@ -437,9 +430,6 @@ describe('App', () => {
     const wrapper = mount(App, { global: { plugins: [router, VueQueryPlugin] } })
     await flushPromises()
 
-    if (wrapper.find('button[aria-label="Show filters"]').exists())
-      await wrapper.findAll('button[aria-label="Show filters"]').slice(-1)[0]!.trigger('click')
-    await wrapper.get('[aria-label="Show people with similar faces"]').trigger('click')
     await wrapper.get('[aria-label="Search people"]').setValue('Grace')
     await wrapper.vm.$nextTick()
     await wrapper.get('mark.transcription-entity').trigger('click')
@@ -447,32 +437,16 @@ describe('App', () => {
 
     expect(router.currentRoute.value.query.selectedPerson).toBe('person-ada')
     expect(router.currentRoute.value.query.line).toBe('line-ada')
-    expect(wrapper.get('[aria-label="Search people"]').element).toHaveProperty('value', '')
-    if (wrapper.find('button[aria-label="Show filters"]').exists())
-      await wrapper.findAll('button[aria-label="Show filters"]').slice(-1)[0]!.trigger('click')
-    expect(wrapper.get('[aria-label="Show people on this page"]').attributes('data-state')).toBe(
-      'on',
-    )
+    // Selecting evidence no longer resets People search.
+    expect(wrapper.get('[aria-label="Search people"]').element).toHaveProperty('value', 'Grace')
     documentWorkspaceMock.faces = []
-    documentWorkspaceMock.similarPeople = []
     documentWorkspaceMock.transcription = []
   })
 
-  it('removes page-number navigation from document search', async () => {
-    await router.push('/scans?q=history&page=2')
-    const wrapper = mount(App, { global: { plugins: [router, VueQueryPlugin] } })
-
-    expect(wrapper.find('[data-slot="pagination"]').exists()).toBe(false)
-    await wrapper
-      .get('input[placeholder="Search a person, page or document…"]')
-      .setValue('archives')
-    await flushPromises()
-
-    expect(router.currentRoute.value.query).toEqual({ q: 'archives' })
-  })
-
   it('defines all application pages', () => {
-    expect(router.resolve({ name: 'document-search' }).path).toBe('/scans')
+    expect(
+      router.resolve({ name: 'document-source', params: { documentSourceId: 'd' } }).path,
+    ).toBe('/documents/d')
     expect(router.resolve({ name: 'document-list' }).path).toBe('/documents')
     expect(router.resolve({ name: 'people-search' }).path).toBe('/people')
     expect(
@@ -487,129 +461,40 @@ describe('App', () => {
   })
 })
 
-describe('Scans and Documents navigation', () => {
-  it('activates independent tabs and keeps scan query filters', async () => {
-    await router.push('/scans?library=mzk&document=album&q=Ada&assignment=faces')
-    const wrapper = mount(TopBar, { global: { plugins: [router] } })
-    expect(wrapper.get('a[aria-label="Scans"]').attributes('aria-current')).toBe('page')
-    expect(wrapper.get('a[aria-label="Documents"]').attributes('aria-current')).toBeUndefined()
-    expect(wrapper.get('a[aria-label="Scans"]').attributes('href')).toContain('assignment=faces')
-    expect(wrapper.get('a[aria-label="Scans"]').attributes('href')).toContain('q=Ada')
-    await router.push('/documents?library=mzk')
-    expect(document.title).toBe('Documents | People Gator')
+describe('document-first navigation after Scans retirement (#141)', () => {
+  it('has Documents and People navigation and keeps Documents active for a page', async () => {
+    await router.push('/documents?library=a')
+    const wrapper = mount(TopBar, { global: { plugins: [router, VueQueryPlugin] } })
+    expect(wrapper.find('a[aria-label="Scans"]').exists()).toBe(false)
+    expect(wrapper.get('a[aria-label="Documents"]').attributes('href')).toBe('/documents')
+    await router.push('/libraries/library/documents/document/pages/page')
+    await flushPromises()
     expect(wrapper.get('a[aria-label="Documents"]').attributes('aria-current')).toBe('page')
-    expect(wrapper.get('a[aria-label="Scans"]').attributes('aria-current')).toBeUndefined()
-    expect(wrapper.get('a[aria-label="Scans"]').attributes('href')).toContain('library=mzk')
+    expect(wrapper.get('a[aria-label="People"]').attributes('href')).toBe('/people')
+    expect(wrapper.get('a[aria-label="People"]').attributes('aria-current')).toBeUndefined()
+    // Breadcrumbs, then the section selector, then the account control.
+    const selector = wrapper.get('[data-slot="section-selector"]').element
     expect(
-      wrapper
-        .get('[aria-label="Breadcrumb"]')
-        .findAll('a')
-        .map((node) => node.text()),
-    ).toEqual(['PeopleGator', 'Documents', 'mzk'])
-    await router.push('/libraries/mzk/documents/album/pages/scan')
-    expect(wrapper.get('a[aria-label="Scans"]').attributes('aria-current')).toBe('page')
-    expect(wrapper.get('a[aria-label="Scans"]').attributes('href')).toBe(
-      '/scans?library=mzk&document=album',
-    )
-    wrapper.unmount()
-  })
-
-  it('removes scoped scan badges and clears filters atomically while preserving text', async () => {
-    await router.push('/scans?q=Ada&library=a&document=shared&assignment=faces&link_state=verified')
-    const wrapper = mount(App, { global: { plugins: [router, VueQueryPlugin] } })
+      selector.previousElementSibling?.querySelector('[aria-label="Breadcrumb"]'),
+    ).not.toBeNull()
+    expect(selector.querySelectorAll('a')).toHaveLength(2)
+    await router.push('/people')
     await flushPromises()
-    await wrapper.get('button[aria-label="Remove Document: shared"]').trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.query.library).toBe('a')
-    expect(router.currentRoute.value.query.document).toBeUndefined()
-    expect(router.currentRoute.value.query.link_state).toBe('verified')
-    await wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Clear all filters')!
-      .trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ q: 'Ada' })
-    expect(wrapper.find('[aria-label="Active filters"]').exists()).toBe(false)
-    wrapper.unmount()
+    expect(wrapper.get('a[aria-label="People"]').attributes('aria-current')).toBe('page')
+    expect(wrapper.get('a[aria-label="Documents"]').attributes('aria-current')).toBeUndefined()
   })
-
-  it('preserves multiple libraries in Documents navigation without treating them as a scan scope', async () => {
-    await router.push('/documents?library=a&library=b')
-    const wrapper = mount(TopBar, { global: { plugins: [router] } })
-    expect(wrapper.get('a[aria-label="Documents"]').attributes('href')).toBe(
-      '/documents?evidence_library=a&evidence_library=b&library=a&library=b',
-    )
-    expect(wrapper.get('a[aria-label="Scans"]').attributes('href')).toContain(
-      'evidence_library=a&evidence_library=b',
-    )
-    expect(wrapper.findAll('[data-slot="breadcrumb-link"]').map((node) => node.text())).toEqual([
-      'PeopleGator',
-      'Documents',
-    ])
-    wrapper.unmount()
-  })
-
-  it.each(['/', '/unknown/nested/path'])(
-    'opens Documents from %s and preserves the incoming query and hash',
+  it.each(['/scans', '/scans?q=Ada&library=preview-mzk', '/scans?document=a&document=b'])(
+    'retires global/multiple-document scan search at %s',
     async (path) => {
-      await router.push(`${path}?library=preview-mzk&evidence_key=selected#results`)
-      const wrapper = mount(App, { global: { plugins: [router, VueQueryPlugin] } })
-      await flushPromises()
-      expect(router.currentRoute.value.name).toBe('document-list')
-      expect(router.currentRoute.value.path).toBe('/documents')
-      expect(router.currentRoute.value.query).toEqual({
-        library: 'preview-mzk',
-        evidence_key: 'selected',
-      })
-      expect(router.currentRoute.value.hash).toBe('#results')
-      expect(document.title).toBe('Documents | People Gator')
-      expect(wrapper.get('h1').text()).toBe('Browse documents')
-      expect(wrapper.get('a[aria-label="Documents"]').attributes('aria-current')).toBe('page')
-      expect(wrapper.get('a[aria-label="Scans"]').attributes('aria-current')).toBeUndefined()
-    },
-  )
-
-  it.each([
-    '/scans?q=Ada&library=preview-mzk',
-    '/libraries/preview-mzk/documents/album/pages/page',
-    '/people/ada?evidence_library=preview-mzk',
-  ])('opens Documents with either home control from %s', async (path) => {
-    for (const control of ['logo', 'breadcrumb']) {
       await router.push(path)
-      const wrapper = mount(TopBar, { global: { plugins: [router] } })
-      const home =
-        control === 'logo'
-          ? wrapper.get('a[aria-label="PeopleGator"]')
-          : wrapper.get('[aria-label="Breadcrumb"]').findAll('a')[0]!
-      expect(home.attributes('href')).toBe('/documents')
-      await home.trigger('click')
-      await flushPromises()
       expect(router.currentRoute.value.name).toBe('document-list')
       expect(router.currentRoute.value.query).toEqual({})
-      expect(wrapper.get('a[aria-label="Documents"]').attributes('aria-current')).toBe('page')
-      wrapper.unmount()
-    }
-  })
-
-  it.each([
-    ['/scans', 'document-search'],
-    ['/documents', 'document-list'],
-    ['/libraries/preview-mzk/documents/album/pages/page', 'document-page'],
-    ['/people', 'people-search'],
-    ['/people/ada', 'person-detail'],
-  ])('keeps explicit %s links and shared filters', async (path, name) => {
-    await router.push(`${path}?evidence_library=preview-mzk&link_state=verified`)
-    expect(router.currentRoute.value.name).toBe(name)
-    expect(router.currentRoute.value.path).toBe(path)
-    expect(router.currentRoute.value.query).toEqual({
-      evidence_library: 'preview-mzk',
-      link_state: 'verified',
-    })
-    const wrapper = mount(TopBar, { global: { plugins: [router] } })
-    await wrapper.get('a[aria-label="Scans"]').trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.name).toBe('document-search')
-    expect(readEvidenceFilters(router.currentRoute.value.query).libraries).toEqual(['preview-mzk'])
-    expect(readEvidenceFilters(router.currentRoute.value.query).states).toEqual(['verified'])
+      expect(document.title).toBe('Documents | People Gator')
+    },
+  )
+  it.each(['/', '/unknown/nested/path'])('keeps existing home navigation from %s', async (path) => {
+    await router.push(`${path}?library=preview-mzk`)
+    expect(router.currentRoute.value.name).toBe('document-list')
+    expect(router.currentRoute.value.query).toEqual({ library: 'preview-mzk' })
   })
 })

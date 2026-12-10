@@ -14,15 +14,52 @@ from pydantic import (
     StringConstraints,
     model_validator,
 )
-from people_gator_api.schemas.entity_links import EntityLinkFilter, EntityLinkStats
+from people_gator_api.schemas.annotation_counts import AnnotationCountFilter, DocumentCountRangeFilter
+from people_gator_api.schemas.entity_links import SharedFilter, EntityLinkStats
 from people_gator_api.settings import settings
 from people_gator_api.schemas.common import (
+    CreationMetadata,
+    TouchMetadata,
     GenericListRequest,
     GenericListResponse,
     ListFilterBase,
 )
-from people_gator_api.schemas.enums import SourceKind
+from people_gator_api.schemas.enums import SourceKind, VerificationState
+from people_gator_api.schemas.sorting import (
+    DocumentSortField,
+    PageSortField,
+    SortDirection,
+    SortableRequest,
+    default_direction,
+)
 from people_gator_api.schemas.missing import MISSING, MissingType, is_missing
+
+
+type PageNumber = Annotated[int, Field(strict=True, ge=1, le=2147483647)]
+
+
+class PagePatchRequest(BaseModel):
+    """Omission preserves numbering; null explicitly clears it."""
+
+    model_config = ConfigDict(extra="forbid")
+    page_number: PageNumber | None = None
+    verification_state: VerificationState | None = Field(
+        default=None,
+        description="Verify the page or remove its verification; omission preserves it. Repeating the current state changes nothing.",
+    )
+
+    @model_validator(mode="after")
+    def validate_verification_state(self) -> Self:
+        if "verification_state" in self.model_fields_set and self.verification_state is None:
+            raise ValueError("verification_state cannot be null")
+        return self
+
+
+VERIFIED_PAGE_COUNT_DESCRIPTION = "Registered pages in this library/document that are verified."
+DOCUMENT_VERIFICATION_DESCRIPTION = (
+    "Derived from registered pages: verified when the document has at least one "
+    "registered page and all of them are verified."
+)
 
 
 type DocumentName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -85,6 +122,7 @@ class GenericSourceCreateRequest(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid")
+    page_number: PageNumber | None = None
     name: DocumentName | None = None
     library: str | MissingType = Field(
         default=MISSING,
@@ -107,6 +145,8 @@ class GenericSourceCreateRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_type_specific_fields(self) -> Self:
+        if self.page_number is not None and self.source_type != SourceKind.page:
+            raise ValueError("page_number belongs only to page sources")
         if self.name is not None and self.source_type != SourceKind.document:
             raise ValueError("name belongs only to document sources")
         has_library = self.library is not MISSING
@@ -163,12 +203,14 @@ class PageCreateRequest(SourceCreateRequestBase):
     library: str = Field(min_length=1)
     document_id: uuid.UUID
     page_id: uuid.UUID
+    page_number: PageNumber | None = Field(default=None, description="1-based document position; null means unknown. Reimports preserve existing annotations.")
 
     def to_generic(self) -> GenericSourceCreateRequest:
         return GenericSourceCreateRequest(
             library=self.library,
             document_id=self.document_id,
             page_id=self.page_id,
+            page_number=self.page_number,
             source_type=SourceKind.page,
             url=AnyUrl(page_url(self.library, self.document_id, self.page_id)),
         )
@@ -353,16 +395,15 @@ class ImageLookupRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-class SourceResponseBase(BaseModel):
+class SourceResponseBase(CreationMetadata, TouchMetadata):
     """A linkable reference to a typed source."""
 
     model_config = ConfigDict(extra="forbid")
     source_id: uuid.UUID
     source_type: SourceKind
     url: AnyUrl
-    last_touched_at: AwareDatetime | None = None
-    last_touched_by_user_id: uuid.UUID | None = None
-    last_touched_by_api_key_id: uuid.UUID | None = None
+    created_by_user_name: str | None = None
+    created_by_api_key_name: str | None = None
 
     @classmethod
     def from_generic(cls, generic: GenericSourceResponse) -> Self:
@@ -370,6 +411,11 @@ class SourceResponseBase(BaseModel):
             source_id=generic.source_id,
             source_type=generic.source_type,
             url=generic.url,
+            created_at=generic.created_at,
+            created_by_user_id=generic.created_by_user_id,
+            created_by_api_key_id=generic.created_by_api_key_id,
+            created_by_user_name=generic.created_by_user_name,
+            created_by_api_key_name=generic.created_by_api_key_name,
             last_touched_at=generic.last_touched_at,
             last_touched_by_user_id=generic.last_touched_by_user_id,
             last_touched_by_api_key_id=generic.last_touched_by_api_key_id,
@@ -385,6 +431,18 @@ class GenericSourceResponse(SourceResponseBase):
 
     model_config = ConfigDict(extra="forbid")
     entity_link_stats: EntityLinkStats = Field(default_factory=EntityLinkStats)
+    first_page_number: PageNumber | None = None
+    first_page_source_id: uuid.UUID | None = Field(default=None, description="First registered page by page number, unknowns last and source UUID ascending; independent of evidence filters.")
+    registered_page_count: int | None = Field(default=None, ge=0, description="All registered pages in this library/document, independent of evidence filters.")
+    linked_entity_count: int | None = Field(default=None, ge=0, description="Distinct assigned entities across direct and page faces/mentions.")
+    last_touched_by_user_name: str | None = None
+    last_touched_by_api_key_name: str | None = None
+    page_number: PageNumber | None = None
+    verification_state: VerificationState | None = None
+    verified_at: AwareDatetime | None = None
+    verified_by_user_id: uuid.UUID | None = None
+    verified_by_api_key_id: uuid.UUID | None = None
+    verified_page_count: int | None = Field(default=None, ge=0, description=VERIFIED_PAGE_COUNT_DESCRIPTION)
     name: str | None = None
     library: str | None = Field(
         default=None,
@@ -440,6 +498,12 @@ class PageResponse(SourceResponseBase):
     library: str = Field(min_length=1)
     document_id: uuid.UUID
     page_id: uuid.UUID
+    page_number: PageNumber | None = None
+    registered_page_count: int | None = Field(default=None, ge=0, description="Registered pages in this library/document, not the original document length.")
+    verification_state: VerificationState = VerificationState.not_verified
+    verified_at: AwareDatetime | None = None
+    verified_by_user_id: uuid.UUID | None = None
+    verified_by_api_key_id: uuid.UUID | None = None
 
     @classmethod
     def from_generic(cls, generic: GenericSourceResponse) -> PageResponse:
@@ -455,12 +519,23 @@ class PageResponse(SourceResponseBase):
             source_id=generic.source_id,
             source_type=generic.source_type,
             url=generic.url,
+            created_at=generic.created_at,
+            created_by_user_id=generic.created_by_user_id,
+            created_by_api_key_id=generic.created_by_api_key_id,
+            created_by_user_name=generic.created_by_user_name,
+            created_by_api_key_name=generic.created_by_api_key_name,
             last_touched_at=generic.last_touched_at,
             last_touched_by_user_id=generic.last_touched_by_user_id,
             last_touched_by_api_key_id=generic.last_touched_by_api_key_id,
             library=generic.library,
             document_id=generic.document_id,
             page_id=generic.page_id,
+            page_number=generic.page_number,
+            registered_page_count=generic.registered_page_count,
+            verification_state=generic.verification_state or VerificationState.not_verified,
+            verified_at=generic.verified_at,
+            verified_by_user_id=generic.verified_by_user_id,
+            verified_by_api_key_id=generic.verified_by_api_key_id,
         )
 
 
@@ -470,7 +545,15 @@ class DocumentResponse(SourceResponseBase):
     entity_link_stats: EntityLinkStats = Field(default_factory=EntityLinkStats)
     library: str = Field(min_length=1)
     document_id: uuid.UUID
+    first_page_number: PageNumber | None = None
+    first_page_source_id: uuid.UUID | None = Field(default=None, description="First registered page by page number, unknowns last and source UUID ascending; independent of evidence filters.")
+    registered_page_count: int | None = Field(default=None, ge=0, description="All registered pages in this library/document, independent of evidence filters.")
+    linked_entity_count: int | None = Field(default=None, ge=0, description="Distinct assigned entities across direct and page faces/mentions.")
+    last_touched_by_user_name: str | None = None
+    last_touched_by_api_key_name: str | None = None
     name: str | None = None
+    verification_state: VerificationState = Field(default=VerificationState.not_verified, description=DOCUMENT_VERIFICATION_DESCRIPTION)
+    verified_page_count: int | None = Field(default=None, ge=0, description=VERIFIED_PAGE_COUNT_DESCRIPTION)
 
     @classmethod
     def from_generic(cls, generic: GenericSourceResponse) -> DocumentResponse:
@@ -485,12 +568,25 @@ class DocumentResponse(SourceResponseBase):
             source_id=generic.source_id,
             source_type=generic.source_type,
             url=generic.url,
+            created_at=generic.created_at,
+            created_by_user_id=generic.created_by_user_id,
+            created_by_api_key_id=generic.created_by_api_key_id,
+            created_by_user_name=generic.created_by_user_name,
+            created_by_api_key_name=generic.created_by_api_key_name,
             last_touched_at=generic.last_touched_at,
             last_touched_by_user_id=generic.last_touched_by_user_id,
             last_touched_by_api_key_id=generic.last_touched_by_api_key_id,
             library=generic.library,
             document_id=generic.document_id,
+            first_page_source_id=generic.first_page_source_id,
+            first_page_number=generic.first_page_number,
+            registered_page_count=generic.registered_page_count,
+            linked_entity_count=generic.linked_entity_count,
+            last_touched_by_user_name=generic.last_touched_by_user_name,
+            last_touched_by_api_key_name=generic.last_touched_by_api_key_name,
             name=generic.name,
+            verification_state=generic.verification_state or VerificationState.not_verified,
+            verified_page_count=generic.verified_page_count,
         )
 
 
@@ -505,6 +601,11 @@ class ImageResponse(SourceResponseBase):
             source_id=generic.source_id,
             source_type=generic.source_type,
             url=generic.url,
+            created_at=generic.created_at,
+            created_by_user_id=generic.created_by_user_id,
+            created_by_api_key_id=generic.created_by_api_key_id,
+            created_by_user_name=generic.created_by_user_name,
+            created_by_api_key_name=generic.created_by_api_key_name,
             last_touched_at=generic.last_touched_at,
             last_touched_by_user_id=generic.last_touched_by_user_id,
             last_touched_by_api_key_id=generic.last_touched_by_api_key_id,
@@ -556,47 +657,21 @@ def to_image_list_response(generic_list: GenericSourceListResponse) -> ImageList
 # ---------------------------------------------------------------------------
 
 
-class SourceProcessingFilter(BaseModel):
-    """Last actual annotation change on this source, independent of entities."""
-
-    last_touched_from: AwareDatetime | MissingType = Field(default=MISSING, description="Inclusive lower bound of the last annotation change.")
-    last_touched_to: AwareDatetime | MissingType = Field(default=MISSING, description="Inclusive upper bound of the last annotation change.")
-    last_touched_by_user_id: list[uuid.UUID] | MissingType = Field(default=MISSING, description="Users responsible for the last annotation change.")
-    last_touched_by_api_key_id: list[uuid.UUID] | MissingType = Field(default=MISSING, description="Registered API keys used for the last annotation change.")
-
-    @model_validator(mode="after")
-    def validate_processing(self) -> Self:
-        for name in ("last_touched_from", "last_touched_to"):
-            value = getattr(self, name)
-            if not is_missing(value):
-                setattr(self, name, value.astimezone(timezone.utc))
-        for name in type(self).model_fields:
-            value = getattr(self, name)
-            if isinstance(value, list):
-                setattr(self, name, list(dict.fromkeys(value)))
-        if not is_missing(self.last_touched_from) and not is_missing(self.last_touched_to) and self.last_touched_from > self.last_touched_to:
-            raise ValueError("last_touched_from must be before or equal to last_touched_to")
-        return self
-
-    def processing_values(self) -> dict:
-        return {name: getattr(self, name) for name in SourceProcessingFilter.model_fields}
-
-
-class GenericSourceListFilter(ListFilterBase, EntityLinkFilter, SourceProcessingFilter):
+class GenericSourceListFilter(ListFilterBase, SharedFilter, AnnotationCountFilter, DocumentCountRangeFilter):
     """Filter for listing generic sources."""
 
     source_type: list[SourceKind] | MissingType = Field(
         default=MISSING,
         description="Filter by source type."
     )
+    verification_state: list[VerificationState] | MissingType = Field(
+        default=MISSING,
+        description="Filter by verification: stored for pages, derived from registered pages for documents.",
+    )
     has_unassigned_faces: bool | MissingType = Field(default=MISSING, description="Whether any face in the document scope is unassigned; false includes documents without faces.")
     url: list[AnyUrl] | MissingType = Field(
         default=MISSING,
         description="Filter by URL."
-    )
-    library: list[str] | MissingType = Field(
-        default=MISSING,
-        description="Filter by library."
     )
     document_id: list[uuid.UUID] | MissingType = Field(
         default=MISSING,
@@ -639,7 +714,7 @@ class GenericSourceListFilter(ListFilterBase, EntityLinkFilter, SourceProcessing
     )
 
 
-class SourceListFilter(ListFilterBase, EntityLinkFilter, SourceProcessingFilter):
+class SourceListFilter(ListFilterBase, SharedFilter):
     """Filter for listing all sources."""
 
     source_type: list[SourceKind] | MissingType = Field(
@@ -669,31 +744,28 @@ class SourceListFilter(ListFilterBase, EntityLinkFilter, SourceProcessingFilter)
 
     def to_generic(self) -> GenericSourceListFilter:
         return GenericSourceListFilter(
-            **self.processing_values(),
-            **self.evidence_values(),
+            **self.shared_values(),
             source_type=self.source_type,
             url=self.url,
             source_id=self.source_id,
-            entity_link_state=self.entity_link_state,
             entity_id=self.entity_id,
             detection_id=self.detection_id,
             mention_id=self.mention_id,
-            library=MISSING,
             page_id=MISSING,
             document_id=MISSING,
         )
 
 
-class PageListFilter(ListFilterBase, EntityLinkFilter, SourceProcessingFilter):
+class PageListFilter(ListFilterBase, SharedFilter, AnnotationCountFilter):
     """Filter for listing pages."""
 
+    verification_state: list[VerificationState] | MissingType = Field(
+        default=MISSING,
+        description="Filter by page verification state.",
+    )
     url: list[AnyUrl] | MissingType = Field(
         default=MISSING,
         description="Filter by URL."
-    )
-    library: list[str] | MissingType = Field(
-        default=MISSING,
-        description="Filter by library."
     )
     document_id: list[uuid.UUID] | MissingType = Field(
         default=MISSING,
@@ -737,35 +809,34 @@ class PageListFilter(ListFilterBase, EntityLinkFilter, SourceProcessingFilter):
 
     def to_generic(self) -> GenericSourceListFilter:
         return GenericSourceListFilter(
-            **self.processing_values(),
-            **self.evidence_values(),
+            **self.shared_values(),
+            **self.count_values(),
             source_type=[SourceKind.page],
             url=self.url,
-            library=self.library,
             document_id=self.document_id,
             page_id=self.page_id,
             source_id=self.source_id,
-            entity_link_state=self.entity_link_state,
             entity_id=self.entity_id,
             detection_id=self.detection_id,
             mention_id=self.mention_id,
             has_mentions=self.has_mentions,
             has_faces=self.has_faces,
             has_entities=self.has_entities,
+            verification_state=self.verification_state,
         )
 
 
-class DocumentListFilter(ListFilterBase, EntityLinkFilter, SourceProcessingFilter):
+class DocumentListFilter(ListFilterBase, SharedFilter, AnnotationCountFilter, DocumentCountRangeFilter):
     """Filter for listing documents."""
 
+    verification_state: list[VerificationState] | MissingType = Field(
+        default=MISSING,
+        description="Filter by derived document verification state. " + DOCUMENT_VERIFICATION_DESCRIPTION,
+    )
     has_unassigned_faces: bool | MissingType = Field(default=MISSING, description="Whether any face in the document scope is unassigned; false includes documents without faces.")
     url: list[AnyUrl] | MissingType = Field(
         default=MISSING,
         description="Filter by URL."
-    )
-    library: list[str] | MissingType = Field(
-        default=MISSING,
-        description="Filter by library."
     )
     document_id: list[uuid.UUID] | MissingType = Field(
         default=MISSING,
@@ -790,22 +861,22 @@ class DocumentListFilter(ListFilterBase, EntityLinkFilter, SourceProcessingFilte
 
     def to_generic(self) -> GenericSourceListFilter:
         return GenericSourceListFilter(
-            **self.processing_values(),
-            **self.evidence_values(),
+            **self.shared_values(),
+            **self.count_values(),
+            **self.range_values(),
             has_unassigned_faces=self.has_unassigned_faces,
+            verification_state=self.verification_state,
             source_type=[SourceKind.document],
             url=self.url,
-            library=self.library,
             document_id=self.document_id,
             source_id=self.source_id,
-            entity_link_state=self.entity_link_state,
             entity_id=self.entity_id,
             detection_id=self.detection_id,
             mention_id=self.mention_id,
         )
 
 
-class ImageListFilter(ListFilterBase, EntityLinkFilter, SourceProcessingFilter):
+class ImageListFilter(ListFilterBase, SharedFilter):
     """Filter for listing images."""
 
     url: list[AnyUrl] | MissingType = Field(
@@ -831,12 +902,10 @@ class ImageListFilter(ListFilterBase, EntityLinkFilter, SourceProcessingFilter):
 
     def to_generic(self) -> GenericSourceListFilter:
         return GenericSourceListFilter(
-            **self.processing_values(),
-            **self.evidence_values(),
+            **self.shared_values(),
             source_type=[SourceKind.image],
             url=self.url,
             source_id=self.source_id,
-            entity_link_state=self.entity_link_state,
             entity_id=self.entity_id,
             detection_id=self.detection_id,
             mention_id=self.mention_id,
@@ -882,14 +951,14 @@ class SourceListRequest(GenericListRequest):
     )
 
 
-class PageListRequest(GenericListRequest):
+class PageListRequest(GenericListRequest, SortableRequest[PageSortField]):
     filter_: PageListFilter | MissingType = Field(
         default=MISSING,
         description="Filter for listing pages."
     )
 
 
-class DocumentListRequest(GenericListRequest):
+class DocumentListRequest(GenericListRequest, SortableRequest[DocumentSortField]):
     filter_: DocumentListFilter | MissingType = Field(
         default=MISSING,
         description="Filter for listing documents."
@@ -908,6 +977,16 @@ class GenericSourceListRequest(GenericListRequest):
         default=MISSING,
         description="Filter for listing generic sources."
     )
+    sort: DocumentSortField | PageSortField | None = Field(
+        default=None,
+        description="Validated resource-specific sort carried from a page or document list request.",
+    )
+    sort_direction: SortDirection | None = None
+
+    def effective_sort(self) -> tuple[str | None, SortDirection]:
+        if self.sort is None:
+            return None, SortDirection.ASC
+        return str(self.sort), self.sort_direction or default_direction(str(self.sort))
 
 
 def to_generic_list_request(
@@ -925,11 +1004,14 @@ def to_generic_list_request(
     else:
         source_type = None
 
+    sort = getattr(request, "sort", None)
     return GenericSourceListRequest(
         filter_=to_generic_list_filter(request.filter_, source_type),
         limit=request.limit,
         return_total_count=request.return_total_count,
         cursor=request.cursor,
+        sort=sort,
+        sort_direction=getattr(request, "sort_direction", None),
     )
 
 
@@ -939,6 +1021,8 @@ __all__ = [
 
     "GenericSourceCreateRequest",
     "PageCreateRequest",
+    "PagePatchRequest",
+    "PageNumber",
     "DocumentCreateRequest",
     "ImageCreateRequest",
 

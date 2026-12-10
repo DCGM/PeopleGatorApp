@@ -5,11 +5,13 @@ The adapter binds every repository in :class:`Database` to one request-scoped
 SQLAlchemy source hierarchy and the entity, face, mention, alias, embedding,
 and user tables; no ORM type crosses the persistence boundary.
 
-Ordinary lists use deterministic UUID keyset pagination. Their opaque cursor is
-a URL-safe base64 JSON token containing the last UUID and a fingerprint of the
-request without its cursor, which rejects malformed tokens and reuse with
-different filters or options. Search cursors use the same envelope and point to
-an item in the deterministic score/UUID ranking.
+Ordinary lists use deterministic keyset pagination over the requested
+allowlisted sort keys and the UUID tie-breaker (see ``sorting.py``). Their
+opaque cursor is a URL-safe base64 JSON token containing the last row's key
+values and a fingerprint of the request without its cursor, which rejects
+malformed tokens and reuse with different filters, sort or options. Search
+cursors use a similar envelope and point to an item in the deterministic
+ranking of the complete, sorted candidate set.
 
 Text search uses PostgreSQL ``pg_trgm`` similarity. Face search reduces large
 reference sets to a fixed number of weighted k-means representatives,
@@ -32,6 +34,7 @@ import base64
 import binascii
 import hashlib
 import json
+import math
 import uuid
 from asyncio import to_thread
 from collections.abc import Iterable, Sequence
@@ -67,6 +70,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 from people_gator_api.schemas.entities import (
     EntityListFilter,
     EntityResponse,
+    GenericEntityResponse,
 )
 from people_gator_api.schemas.enums import EntityType, FaceKeypointType, ScoreAggregation, SourceKind
 from people_gator_api.schemas.face_models import (
@@ -84,7 +88,9 @@ from people_gator_api.schemas.mentions import (
     TextMentionResponse,
 )
 from people_gator_api.schemas.missing import (
+    MISSING,
     MissingType,
+    is_missing,
     missing_to_none,
 )
 from people_gator_api.schemas.search import (
@@ -108,6 +114,8 @@ from people_gator_api.persistence.postgres.models import (
     FaceModel,
     ImageOccurrence,
     Page,
+    PERSON_FIELDS,
+    Person,
     Source,
     TextMention,
     User,
@@ -136,6 +144,11 @@ def cosine_distance(embedding: object, query_vector: object) -> ColumnElement[fl
     return type_cast(Any, embedding).cosine_distance(query_vector)
 
 
+def usable_cosine_vector(vector: Sequence[float]) -> bool:
+    """A finite, nonzero vector is required for defined cosine similarity."""
+    return bool(vector) and all(math.isfinite(value) for value in vector) and math.hypot(*vector) > 0
+
+
 @dataclass(frozen=True)
 class FaceQueryRepresentative:
     query_id: uuid.UUID
@@ -156,11 +169,15 @@ async def representative_face_vectors(
     distribution for average aggregation.
     """
     items = list(vectors.items())
+    if any(not usable_cosine_vector(vector) for _, vector in items):
+        raise ValueError("reference face has an unusable cosine embedding")
     if len(items) <= FACE_SEARCH_REPRESENTATIVE_LIMIT:
         return [
             FaceQueryRepresentative(query_id, vector, 1) for query_id, vector in items
         ]
 
+    # Sort by face ID so k-means sees the same input order across query plans.
+    items.sort(key=lambda item: item[0].int)
     points = type_cast(
         FloatArray,
         normalize(
@@ -272,6 +289,37 @@ def entity_text_candidates(
     return select(candidates.c.candidate_id).distinct()
 
 
+def face_text_candidates(term: str, filters: Sequence[ColumnElement[bool]]):
+    """Bound each indexed text branch before joining aliases for final scoring.
+
+    Apply face filters inside each branch so unrelated evidence cannot consume
+    the candidate budget. Keep the original similarity scoring after retrieval.
+    """
+    normalized_term = func.lower(func.unaccent(term))
+    identifiers = (
+        select(Face.id.label("candidate_id"))
+        .where(*filters, Face.identifier.op("%")(term))
+        .order_by(func.similarity(Face.identifier, term).desc(), Face.id)
+        .limit(TEXT_SEARCH_CANDIDATE_LIMIT)
+    )
+    names = (
+        select(Face.id.label("candidate_id"))
+        .join(Entity, Entity.id == Face.entity_id)
+        .where(*filters, Entity.name_normalized.op("%")(normalized_term))
+        .order_by(func.similarity(Entity.name_normalized, normalized_term).desc(), Face.id)
+        .limit(TEXT_SEARCH_CANDIDATE_LIMIT)
+    )
+    aliases = (
+        select(Face.id.label("candidate_id"))
+        .join(Alias, Alias.entity_id == Face.entity_id)
+        .where(*filters, Alias.name_normalized.op("%")(normalized_term))
+        .order_by(func.similarity(Alias.name_normalized, normalized_term).desc(), Face.id)
+        .limit(TEXT_SEARCH_CANDIDATE_LIMIT)
+    )
+    candidates = union_all(identifiers, names, aliases).subquery("face_text_candidates")
+    return select(candidates.c.candidate_id).distinct()
+
+
 @trace("postgres.hnsw.configure")
 async def configure_hnsw_search(session: AsyncSession) -> None:
     await session.execute(text(f"SET LOCAL hnsw.ef_search = {HNSW_EF_SEARCH}"))
@@ -323,7 +371,7 @@ def face_score_query(
     nearest = face_target_select(
         target,
         target_id.label("candidate_id"),
-    ).where(*filters, model_filter)
+    ).where(*filters, model_filter, candidate_distance.between(0.0, 2.0))
     if excluded_face_ids:
         nearest = nearest.where(Face.id.not_in(excluded_face_ids))
     nearest = (
@@ -349,6 +397,10 @@ def face_score_query(
     per_representative = per_representative.where(
         *filters,
         model_filter,
+        # PostgreSQL orders NaN above finite values; max(1 - NaN) otherwise
+        # poisons an entity even when another linked face has a useful match.
+        # Exclude undefined distances rather than inventing a similarity score.
+        distance.between(0.0, 2.0),
         target_id.in_(select(candidates.c.candidate_id)),
     )
     if excluded_face_ids:
@@ -587,7 +639,11 @@ def search_page(
     )
 
 
-from .entity_link_queries import evidence_predicate, load_link_stats, annotation_conditions, EVIDENCE_FIELDS
+from .entity_link_queries import (
+    evidence_predicate, load_link_stats, annotation_conditions, touch_conditions, creation_conditions,
+    LINK_FIELDS, document_sources, library_sources, page_sources, scope_conditions,
+    verification_predicate,
+)
 
 def creation_metadata(record) -> dict:
     return {"created_at": record.created_at,
@@ -600,12 +656,12 @@ def annotation_values(record) -> dict:
             "last_touched_by_api_key_id": record.last_touched_by_api_key_id}
 
 
-def entity_response(entity: Entity) -> EntityResponse:
+def entity_response(entity: Entity) -> GenericEntityResponse:
     if entity.kind is None or entity.name is None:
         raise ValueError(
             f"entity {entity.id} does not satisfy the persistence contract"
         )
-    return EntityResponse(
+    return GenericEntityResponse(
         **creation_metadata(entity),
         entity_id=entity.id,
         thumbnail_face_id=entity.thumbnail_face_id,
@@ -622,12 +678,16 @@ def entity_response(entity: Entity) -> EntityResponse:
         aliases=[alias.name for alias in entity.aliases],
         wikidata_id=entity.wikidata_id,
         nlcr_authority_id=entity.nlcr_authority_id,
+        **{name: getattr(entity, name) for name in PERSON_FIELDS if isinstance(entity, Person)},
     )
 
 
 def source_response(source: Source) -> GenericSourceResponse:
     common: dict[str, Any] = {
         "entity_link_stats": getattr(source, "_entity_link_stats", None) or {},
+        **creation_metadata(source),
+        "created_by_user_name": getattr(source, "_created_by_user_name", None),
+        "created_by_api_key_name": getattr(source, "_created_by_api_key_name", None),
         "source_id": source.id,
         "last_touched_at": source.last_touched_at,
         "last_touched_by_user_id": source.last_touched_by_user_id,
@@ -640,9 +700,16 @@ def source_response(source: Source) -> GenericSourceResponse:
             library=source.library,
             document_id=source.document_id,
             page_id=source.page_id,
+            page_number=source.page_number,
+            registered_page_count=getattr(source, "_registered_page_count", None),
+            verification_state=source.verification_state,
+            verified_at=source.verified_at,
+            verified_by_user_id=source.verified_by_user_id,
+            verified_by_api_key_id=source.verified_by_api_key_id,
         )
     elif isinstance(source, Document):
-        common.update(library=source.library, document_id=source.document_id, name=source.name)
+        common.update(library=source.library, document_id=source.document_id, name=source.name,
+                      **getattr(source, "_document_summary", {}))
     return GenericSourceResponse(**common)
 
 
@@ -704,17 +771,11 @@ def entity_filters(
     filter_values = missing_to_none(filter_)
     if filter_values is None:
         return []
-    filters: list[ColumnElement[bool]] = []
-    touched_from = missing_to_none(filter_values.last_touched_from)
-    touched_to = missing_to_none(filter_values.last_touched_to)
-    if touched_from is not None:
-        filters.append(Entity.last_touched_at >= touched_from)
-    if touched_to is not None:
-        filters.append(Entity.last_touched_at <= touched_to)
-    for name in ("last_touched_by_user_id", "last_touched_by_api_key_id"):
-        ids = missing_to_none(getattr(filter_values, name))
-        if ids is not None:
-            filters.append(getattr(Entity, name).in_(ids))
+    filters: list[ColumnElement[bool]] = [*touch_conditions(Entity, filter_values), *creation_conditions(Entity, filter_values)]
+    from .entity_counts import entity_count_predicate
+    count_predicate = entity_count_predicate(filter_values)
+    if count_predicate is not None:
+        filters.append(count_predicate)
     entity_ids = missing_to_none(filter_values.entity_id)
     if entity_ids is not None:
         filters.append(Entity.id.in_(entity_ids))
@@ -728,7 +789,7 @@ def entity_filters(
     if authority_ids is not None:
         filters.append(Entity.nlcr_authority_id.in_(authority_ids))
     if any(missing_to_none(getattr(filter_values, field)) is not None for field in
-           (*EVIDENCE_FIELDS, "source_id", "detection_id", "mention_id")):
+           (*LINK_FIELDS, "source_id", "detection_id", "mention_id")):
         filters.append(evidence_predicate(filter_values, entity=True))
     has_mentions = missing_to_none(filter_values.has_mentions)
     if has_mentions is not None:
@@ -738,6 +799,22 @@ def entity_filters(
     if has_detections is not None:
         predicate = exists().where(ImageOccurrence.entity_id == Entity.id)
         filters.append(predicate if has_detections else ~predicate)
+    # Correlated so callers selecting only entity columns never gain a cross join.
+    # Unknown (NULL) dates fail every bound, so a range excludes them.
+    life_dates: list[ColumnElement[bool]] = []
+    for column, lower, upper in (
+        (Person.birth_date, "birth_date_from", "birth_date_to"),
+        (Person.death_date, "death_date_from", "death_date_to"),
+    ):
+        # Only generic (typed person) filters carry the life-date ranges.
+        lower = getattr(filter_values, lower, MISSING)
+        upper = getattr(filter_values, upper, MISSING)
+        if not is_missing(lower):
+            life_dates.append(column >= lower)
+        if not is_missing(upper):
+            life_dates.append(column <= upper)
+    if life_dates:
+        filters.append(exists().where(Person.entity_id == Entity.id, *life_dates))
     return filters
 
 
@@ -749,6 +826,11 @@ def face_filters(
         return []
     filters: list[ColumnElement[bool]] = []
     filters.extend(annotation_conditions(Face, filter_values))
+    filters.extend(touch_conditions(Face, filter_values))
+    filters.extend(creation_conditions(Face, filter_values))
+    assigned = missing_to_none(filter_values.is_assigned)
+    if assigned is not None:
+        filters.append(Face.entity_id.is_not(None) if assigned else Face.entity_id.is_(None))
     entity_ids = missing_to_none(filter_values.entity_id)
     if entity_ids is not None:
         filters.append(Face.entity_id.in_(entity_ids))
@@ -769,12 +851,17 @@ def mention_filters(
         return []
     filters: list[ColumnElement[bool]] = []
     filters.extend(annotation_conditions(TextMention, filter_values))
+    filters.extend(touch_conditions(TextMention, filter_values))
+    filters.extend(creation_conditions(TextMention, filter_values))
     entity_ids = missing_to_none(filter_values.entity_id)
     if entity_ids is not None:
         filters.append(TextMention.entity_id.in_(entity_ids))
     source_ids = missing_to_none(filter_values.source_id)
     if source_ids is not None:
         filters.append(TextMention.source_id.in_(source_ids))
+    names = missing_to_none(filter_values.name)
+    if names is not None:
+        filters.append(TextMention.mention.in_(names))
     return filters
 
 
@@ -809,25 +896,42 @@ def user_filters(filter_: UserListFilter | MissingType) -> list[ColumnElement[bo
 
 def source_filters(
     filter_: GenericSourceListFilter | MissingType,
+    *, counts=None,
 ) -> list[ColumnElement[bool]]:
     filter_values = missing_to_none(filter_)
     if filter_values is None:
         return []
-    filters: list[ColumnElement[bool]] = []
-    for name, operator in (("last_touched_from", Source.last_touched_at.__ge__), ("last_touched_to", Source.last_touched_at.__le__)):
-        value = missing_to_none(getattr(filter_values, name))
-        if value is not None:
-            filters.append(operator(value))
-    for name in ("last_touched_by_user_id", "last_touched_by_api_key_id"):
-        value = missing_to_none(getattr(filter_values, name))
-        if value is not None:
-            filters.append(getattr(Source, name).in_(value))
+    filters: list[ColumnElement[bool]] = [*touch_conditions(Source, filter_values), *creation_conditions(Source, filter_values)]
+    from .annotation_counts import (
+        count_column, count_maxima, count_minima, linked_entity_predicates,
+        maximum_count_predicate, minimum_count_predicate,
+    )
+    if counts is not None:
+        filters.extend(count_column(counts, field) >= value for field, value in count_minima(filter_values).items())
+        filters.extend(count_column(counts, field) <= value for field, value in count_maxima(filter_values).items())
+    else:
+        for predicate in (minimum_count_predicate(filter_values), maximum_count_predicate(filter_values)):
+            if predicate is not None:
+                filters.append(predicate)
+    filters.extend(linked_entity_predicates(filter_values))
+    # A document scope includes its registered pages. A page scope matches
+    # only those pages, without expanding to their containing documents.
+    documents = missing_to_none(filter_values.document_source_id)
+    if documents is not None:
+        filters.append(Source.id.in_(document_sources(documents)))
+    pages = missing_to_none(filter_values.page_source_id)
+    if pages is not None:
+        filters.append(Source.id.in_(page_sources(pages)))
+    verification = missing_to_none(filter_values.verification_state)
+    if verification is not None:
+        filters.append(verification_predicate(verification))
     unassigned = missing_to_none(filter_values.has_unassigned_faces)
     if unassigned is not None:
         from .entity_link_queries import source_scope
         scope = source_scope()
         predicate = exists(select(1).select_from(ImageOccurrence).join(scope, scope.c.source_id == ImageOccurrence.source_id).where(
             scope.c.owner_id == Source.id, ImageOccurrence.occurrence_type == "face", ImageOccurrence.entity_id.is_(None),
+            *scope_conditions(ImageOccurrence.source_id, filter_values),
         ).correlate(Source))
         filters.append(predicate if unassigned else ~predicate)
     source_types = missing_to_none(filter_values.source_type)
@@ -841,9 +945,7 @@ def source_filters(
         filters.append(Source.id.in_(source_ids))
     libraries = missing_to_none(filter_values.library)
     if libraries is not None:
-        filters.append(
-            or_(Page.library.in_(libraries), Document.library.in_(libraries))
-        )
+        filters.append(Source.id.in_(library_sources(libraries)))
     document_ids = missing_to_none(filter_values.document_id)
     if document_ids is not None:
         filters.append(
@@ -856,7 +958,7 @@ def source_filters(
     if page_ids is not None:
         filters.append(Page.page_id.in_(page_ids))
     if any(missing_to_none(getattr(filter_values, field)) is not None for field in
-           (*EVIDENCE_FIELDS, "entity_id", "detection_id", "mention_id")):
+           ("entity_link_state", "entity_id", "detection_id", "mention_id")):
         filters.append(evidence_predicate(filter_values))
     has_mentions = missing_to_none(filter_values.has_mentions)
     if has_mentions is not None:
@@ -938,6 +1040,9 @@ async def reference_vectors(
         message = f"reference face does not exist or lacks embedding '{model_stub}': "
         message += str(missing[0])
         raise ValueError(message)
+    for face_id, vector in vectors.items():
+        if not usable_cosine_vector(vector):
+            raise ValueError(f"reference face has an unusable cosine embedding '{model_stub}': {face_id}")
     return vectors, model.embedding_dim
 
 

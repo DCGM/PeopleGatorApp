@@ -1,20 +1,31 @@
 """Multimodal search endpoints backed only by persistence contracts."""
 
 from fastapi import APIRouter
+from pydantic import ValidationError
 
 from people_gator_api.routes.v1.query_dependencies import (
+    DEFAULT_SORT,
+    DocumentSearchSortDependency,
+    EntitySearchSortDependency,
+    FaceSearchSortDependency,
+    PageSearchSortDependency,
     DocumentListFilterDependency,
     EntityListFilterDependency,
+    PersonListFilterDependency,
+    PersonSearchSortDependency,
     FaceListFilterDependency,
     PageListFilterDependency,
     SearchListRequestDependency,
     SearchQueryDependency,
+    EntitySearchQueryDependency,
 )
 from people_gator_api.schemas.search import (
     SearchDocumentsRequest,
     SearchDocumentsResultListResponse,
     SearchEntitiesRequest,
     SearchEntitiesResultListResponse,
+    SearchPeopleRequest,
+    SearchPeopleResultListResponse,
     SearchFacesRequest,
     SearchFacesResultListResponse,
     SearchPagesRequest,
@@ -32,9 +43,10 @@ router = APIRouter(tags=["search"])
 async def search_entities_get(
     database: DatabaseDependency,
     user: BrowseActorDependency,
-    query: SearchQueryDependency,
+    query: EntitySearchQueryDependency,
     filter: EntityListFilterDependency,
     list_request: SearchListRequestDependency,
+    sort: EntitySearchSortDependency = DEFAULT_SORT,
 ) -> SearchEntitiesResultListResponse:
     del user
     try:
@@ -44,8 +56,45 @@ async def search_entities_get(
             limit=list_request.limit,
             return_total_count=list_request.return_total_count,
             cursor=list_request.cursor,
+            sort=sort.sort,
+            sort_direction=sort.sort_direction,
         )
         return await database.entities.search(request)
+    except NotImplementedError as exc:
+        raise_api_error(501, "unsupported_operation", str(exc))
+    except ValidationError:
+        # A repository constructing an invalid result is an internal failure.
+        raise
+    except ValueError as exc:
+        raise_api_error(422, "invalid_search", str(exc))
+
+
+@router.get("/search-people", response_model=SearchPeopleResultListResponse)
+async def search_people_get(
+    database: DatabaseDependency,
+    user: BrowseActorDependency,
+    query: EntitySearchQueryDependency,
+    filter: PersonListFilterDependency,
+    list_request: SearchListRequestDependency,
+    sort: PersonSearchSortDependency = DEFAULT_SORT,
+) -> SearchPeopleResultListResponse:
+    """Search people with person filters (life-date ranges) and sorts (surname, life dates)."""
+    del user
+    try:
+        request = SearchPeopleRequest(
+            query=query,
+            filter_=filter,
+            limit=list_request.limit,
+            return_total_count=list_request.return_total_count,
+            cursor=list_request.cursor,
+            sort=sort.sort,
+            sort_direction=sort.sort_direction,
+        )
+        return await database.entities.search_people(request)
+    except NotImplementedError as exc:
+        raise_api_error(501, "unsupported_operation", str(exc))
+    except ValidationError:
+        raise
     except ValueError as exc:
         raise_api_error(422, "invalid_search", str(exc))
 
@@ -54,9 +103,10 @@ async def search_entities_get(
 async def search_faces_get(
     database: DatabaseDependency,
     user: BrowseActorDependency,
-    query: SearchQueryDependency,
+    query: EntitySearchQueryDependency,
     filter: FaceListFilterDependency,
     list_request: SearchListRequestDependency,
+    sort: FaceSearchSortDependency = DEFAULT_SORT,
 ) -> SearchFacesResultListResponse:
     del user
     try:
@@ -66,8 +116,15 @@ async def search_faces_get(
             limit=list_request.limit,
             return_total_count=list_request.return_total_count,
             cursor=list_request.cursor,
+            sort=sort.sort,
+            sort_direction=sort.sort_direction,
         )
         return await database.faces.search(request)
+    except NotImplementedError as exc:
+        raise_api_error(501, "unsupported_operation", str(exc))
+    except ValidationError:
+        # A repository constructing an invalid result is an internal failure.
+        raise
     except ValueError as exc:
         raise_api_error(422, "invalid_search", str(exc))
 
@@ -79,6 +136,7 @@ async def search_pages_get(
     query: SearchQueryDependency,
     filter: PageListFilterDependency,
     list_request: SearchListRequestDependency,
+    sort: PageSearchSortDependency = DEFAULT_SORT,
 ) -> SearchPagesResultListResponse:
     del user
     try:
@@ -88,6 +146,8 @@ async def search_pages_get(
             limit=list_request.limit,
             return_total_count=list_request.return_total_count,
             cursor=list_request.cursor,
+            sort=sort.sort,
+            sort_direction=sort.sort_direction,
         )
         return await database.sources.search_pages(request)
     except NotImplementedError as exc:
@@ -103,6 +163,7 @@ async def search_documents_get(
     query: SearchQueryDependency,
     filter: DocumentListFilterDependency,
     list_request: SearchListRequestDependency,
+    sort: DocumentSearchSortDependency = DEFAULT_SORT,
 ) -> SearchDocumentsResultListResponse:
     del user
     try:
@@ -112,6 +173,8 @@ async def search_documents_get(
             limit=list_request.limit,
             return_total_count=list_request.return_total_count,
             cursor=list_request.cursor,
+            sort=sort.sort,
+            sort_direction=sort.sort_direction,
         )
         return await database.sources.search_documents(request)
     except NotImplementedError as exc:

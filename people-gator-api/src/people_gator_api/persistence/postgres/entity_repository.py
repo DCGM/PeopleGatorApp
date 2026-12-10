@@ -12,32 +12,44 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
 from people_gator_api.persistence.contracts import (
+    EntityPutResult,
     EntityRepository,
+    EntityTypeConflictError,
+    InvalidPersonFieldsError,
 )
 from people_gator_api.schemas.common import GenericActor
+from people_gator_api.schemas.life_dates import death_precedes_birth
 from people_gator_api.schemas.entities import (
     EntityCreateRequest,
     EntityDeleteManyRequest,
     EntityDeleteManyResponse,
     EntityListRequest,
     EntityListResponse,
+    GenericEntityListRequest,
     EntityMergeBatchResponse,
     EntityMergeTargetPatch,
     EntityPatchBatchItem,
     EntityPatchRequest,
     EntityResponse,
+    GenericEntityPatchBatchItem,
+    PERSON_DATES_MESSAGE,
+    PersonFields,
+    entity_replacement,
+    person_values_of,
 )
 from people_gator_api.schemas.missing import (
     is_missing,
     missing_to_none,
 )
 from people_gator_api.schemas.search import (
-    FoundEntity,
+    GenericFoundEntity,
+    GenericSearchEntitiesRequest,
     SearchEntitiesRequest,
     SearchEntitiesResultListResponse,
 )
@@ -46,15 +58,14 @@ from people_gator_api.persistence.postgres.models import (
     Face,
     Entity,
     ImageOccurrence,
+    PERSON_FIELDS,
+    Person,
     TextMention,
     User,
 )
 from people_gator_api.persistence.postgres.utils import (
     cursor_fingerprint,
-    decode_cursor,
     search_page,
-    validate_cursor,
-    next_cursor,
     entity_text_candidates,
     entity_filters,
     entity_response,
@@ -68,7 +79,43 @@ from people_gator_api.persistence.postgres.utils import (
 
 from people_gator_api.schemas.faces import FaceListFilter
 from .utils import face_filters
+from people_gator_api.schemas.sorting import RELEVANCE, SortDirection
+from people_gator_api.schemas.entity_counts import ENTITY_COUNT_FIELDS
+from .sorting import (
+    Builders,
+    SortKey,
+    SortSpec,
+    after_predicate,
+    build_spec,
+    decode_keyset,
+    keyset_page,
+    normalized_text,
+    order_by,
+    sort_columns,
+    sort_ranked,
+    text_keys,
+    with_sort_joins,
+)
 from .touch import creation_values, touch_values, touch_sources, lock_annotation_graph
+from .search_resolution import resolve_entity_search
+
+
+def person_sort_keys(descending: bool, *fields: str) -> list[SortKey]:
+    """Person columns through one primary-key join; unknown values sort last.
+
+    Dates compare chronologically. Name parts compare case/accent-insensitively
+    in field order, then by their exact recorded text in the same order.
+    """
+    persons = Person.__table__.alias("sort_persons")
+    joins = ((persons, persons.c.entity_id == Entity.id),)
+    columns = [persons.c[field] for field in fields]
+    if all(field.endswith("_date") for field in fields):
+        return [SortKey(column, "date", descending, joins) for column in columns]
+    return [
+        *(SortKey(normalized_text(column).collate("C"), "text", descending, joins) for column in columns),
+        *(SortKey(column.collate("C"), "text", descending, joins) for column in columns),
+    ]
+
 
 class PostgresEntityRepository(EntityRepository):
     def __init__(self, session: AsyncSession) -> None:
@@ -86,15 +133,43 @@ class PostgresEntityRepository(EntityRepository):
         await load_link_stats(self._session, result.values(), entities=True)
         return result
 
+    async def entity_kinds(self, entity_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
+        if not entity_ids:
+            return {}
+        rows = await self._session.execute(
+            select(Entity.id, Entity.kind).where(Entity.id.in_(entity_ids))
+        )
+        return {item_id: kind or "" for item_id, kind in rows.all()}
+
     async def get(self, entity_id: uuid.UUID) -> EntityResponse | None:
         entity = (await self._load_many([entity_id])).get(entity_id)
         return entity_response(entity) if entity is not None else None
 
-    async def list(self, query: EntityListRequest) -> EntityListResponse:
+    @staticmethod
+    def _sort_spec(field: str | None, direction: SortDirection) -> SortSpec:
+        builders: Builders = {
+            "name": lambda desc: text_keys(Entity.name_normalized, Entity.name, desc),
+            "last_touched_at": lambda desc: [SortKey(Entity.last_touched_at, "datetime", desc)],
+            "created_at": lambda desc: [SortKey(Entity.created_at, "datetime", desc)],
+            "surname": lambda desc: person_sort_keys(desc, "surname", "first_name", "middle_names"),
+            "birth_date": lambda desc: person_sort_keys(desc, "birth_date"),
+            "death_date": lambda desc: person_sort_keys(desc, "death_date"),
+        }
+        if field in ENTITY_COUNT_FIELDS:
+            from .entity_counts import entity_counts
+            from .annotation_counts import count_column
+            counts = entity_counts()
+            builders[field] = lambda desc: [SortKey(
+                count_column(counts, field), "number", desc,
+                ((counts, counts.c.owner_id == Entity.id),),
+            )]
+        return build_spec(field, direction, Entity.id, builders, "entity_id")
+
+    async def list(self, query: EntityListRequest | GenericEntityListRequest) -> EntityListResponse:
         filters = entity_filters(query.filter_)
         fingerprint = cursor_fingerprint(query)
-        cursor_id = decode_cursor(query.cursor, fingerprint)
-        await validate_cursor(self._session, Entity, cursor_id, filters)
+        spec = self._sort_spec(*query.effective_sort())
+        after = decode_keyset(query.cursor, spec, fingerprint)
         total = None
         if query.return_total_count:
             total = (
@@ -106,23 +181,18 @@ class PostgresEntityRepository(EntityRepository):
         if query.limit == 0:
             return EntityListResponse(items=[], limit=0, total_count=total)
         page_filters = [*filters]
-        if cursor_id is not None:
-            page_filters.append(Entity.id > cursor_id)
-        rows = list(
-            (
-                await self._session.scalars(
-                    select(Entity)
-                    .where(*page_filters)
-                    .options(selectinload(Entity.aliases))
-                    .order_by(Entity.id)
-                    .limit(query.limit + 1)
-                    .execution_options(populate_existing=True)
-                )
-            )
-            .unique()
-            .all()
+        if after is not None:
+            page_filters.append(after_predicate(spec, after))
+        result = await self._session.execute(
+            with_sort_joins(select(Entity, *sort_columns(spec)), spec)
+            .where(*page_filters)
+            .options(selectinload(Entity.aliases))
+            .order_by(*order_by(spec))
+            .limit(query.limit + 1)
+            .execution_options(populate_existing=True)
         )
-        page, cursor = next_cursor(rows, query.limit, Entity.id, fingerprint)
+        rows = [(row[0], tuple(row[1:])) for row in result.all()]
+        page, cursor = keyset_page(rows, query.limit, spec, fingerprint)
         await load_link_stats(self._session, page, entities=True)
         return EntityListResponse(
             items=[entity_response(row) for row in page],
@@ -133,7 +203,10 @@ class PostgresEntityRepository(EntityRepository):
 
     @staticmethod
     def _new(payload: EntityCreateRequest, context: GenericActor) -> Entity:
-        entity = Entity(
+        if payload.entity_type.value != "person":
+            raise ValueError(f"unsupported entity_type {payload.entity_type.value}")
+        entity = Person(
+            **{name: missing_to_none(value) for name, value in person_values_of(payload).items()},
             user_id=context.user_id,
             **touch_values(context),
             **creation_values(context),
@@ -166,8 +239,24 @@ class PostgresEntityRepository(EntityRepository):
         return [entity_response(entity) for entity in entities]
 
     @staticmethod
-    def _apply(entity: Entity, payload: EntityPatchRequest) -> bool:
+    def _apply_person(entity: Entity, values: dict[str, object]) -> bool:
+        """Apply present person fields, then validate the combined stored state."""
+        if not isinstance(entity, Person):
+            if any(value is not None for value in values.values()):
+                raise InvalidPersonFieldsError("person fields require entity_type person")
+            return False
         changed = False
+        for name, value in values.items():
+            if getattr(entity, name) != value:
+                setattr(entity, name, value)
+                changed = True
+        if death_precedes_birth(entity.birth_date, entity.death_date, entity.death_date_precision):
+            raise InvalidPersonFieldsError(PERSON_DATES_MESSAGE)
+        return changed
+
+    @classmethod
+    def _apply(cls, entity: Entity, payload: EntityPatchRequest) -> bool:
+        changed = cls._apply_person(entity, person_values_of(payload))
         for name in ("name", "description", "short_description", "wikidata_id", "nlcr_authority_id"):
             value = getattr(payload, name)
             if not is_missing(value) and getattr(entity, name) != value:
@@ -186,7 +275,8 @@ class PostgresEntityRepository(EntityRepository):
         payload: EntityPatchRequest,
         context: GenericActor,
     ) -> EntityResponse | None:
-        command = EntityPatchBatchItem(entity_id=entity_id, **payload.model_dump())
+        item = GenericEntityPatchBatchItem if isinstance(payload, PersonFields) else EntityPatchBatchItem
+        command = item(entity_id=entity_id, **payload.model_dump())
         return (await self.patch_batch([command], context))[0]
 
     async def patch_batch(
@@ -259,6 +349,39 @@ class PostgresEntityRepository(EntityRepository):
             for item_id in ids
         ]
 
+    async def put(
+        self, entity_id: uuid.UUID, payload: EntityCreateRequest, context: GenericActor
+    ) -> EntityPutResult:
+        try:
+            await ensure_ids(self._session, User, [context.user_id], "actor user")
+            entity = (await self._load_many([entity_id], lock=True)).get(entity_id)
+            if entity is None:
+                new = self._new(payload, context)
+                new.id = entity_id
+                try:
+                    async with self._session.begin_nested():
+                        self._session.add(new)
+                except IntegrityError as exc:
+                    # A concurrent PUT created this ID first: replace its row.
+                    entity = (await self._load_many([entity_id], lock=True)).get(entity_id)
+                    if entity is None:
+                        raise ValueError("entity create violates a persistence constraint") from exc
+                else:
+                    await commit(self._session, "entity create violates a persistence constraint")
+                    return EntityPutResult(entity_response(new), created=True)
+            if entity.kind != payload.entity_type.value:
+                raise EntityTypeConflictError(
+                    f"entity_type cannot change from {entity.kind} to {payload.entity_type.value}"
+                )
+            if self._apply(entity, entity_replacement(payload)):
+                for name, value in touch_values(context).items():
+                    setattr(entity, name, value)
+            await commit(self._session, "entity replace violates a persistence constraint")
+        except Exception:
+            await self._session.rollback()
+            raise
+        return EntityPutResult(entity_response(entity), created=False)
+
     async def delete(self, entity_id: uuid.UUID, *, context: GenericActor) -> bool:
         result = await self.delete_batch([entity_id], context=context)
         return result.deleted_count == 1
@@ -309,6 +432,7 @@ class PostgresEntityRepository(EntityRepository):
                     target.description = target_patch.description
                 if not is_missing(target_patch.short_description):
                     target.short_description = target_patch.short_description
+                self._apply_person(target, person_values_of(target_patch))
             target_alias_names = {alias.name for alias in target.aliases}
             for source_id in source_entity_ids:
                 for alias in entities[source_id].aliases:
@@ -470,18 +594,31 @@ class PostgresEntityRepository(EntityRepository):
         )
 
     async def search(
-        self, query: SearchEntitiesRequest
+        self, query: SearchEntitiesRequest | GenericSearchEntitiesRequest
     ) -> SearchEntitiesResultListResponse:
+        fingerprint = cursor_fingerprint(query)
+        query = await resolve_entity_search(self._session, query)
         filters = entity_filters(query.filter_)
+        if query.query.entity_id is not None and query.query.exclude_reference_face_id:
+            filters.append(Entity.id != query.query.entity_id)
         ranked = fuse_scores(
             await self._text_scores(query, filters),
             await self._face_scores(query, filters),
         )
+        field, direction = query.effective_sort()
+        spec = None if field == RELEVANCE else self._sort_spec(field, direction)
+        values: dict[uuid.UUID, tuple[object, ...]] = {}
+        if spec is not None and ranked:
+            rows = await self._session.execute(
+                with_sort_joins(select(Entity.id, *sort_columns(spec)), spec).where(Entity.id.in_([item[0] for item in ranked]))
+            )
+            values = {row[0]: tuple(row[1:]) for row in rows.all()}
+        ranked = sort_ranked(ranked, spec, direction, values)
         page, cursor = search_page(
             ranked,
             query.cursor,
             query.limit,
-            cursor_fingerprint(query),
+            fingerprint,
         )
         entities = await self._load_many([item[0] for item in page])
         witnesses: dict[uuid.UUID, list[uuid.UUID]] = {}
@@ -497,7 +634,7 @@ class PostgresEntityRepository(EntityRepository):
             for detection_id in sorted(scores, key=lambda key: (-scores[key], key.int)):
                 witnesses.setdefault(owners[detection_id], []).append(detection_id)
         items = [
-            FoundEntity(
+            GenericFoundEntity(
                 **entity_response(entities[item_id]).model_dump(),
                 score=score,
                 text_score=text_score,

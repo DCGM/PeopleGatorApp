@@ -2,9 +2,15 @@
 import { Plus, Trash2 } from '@lucide/vue'
 import { reactive, ref, watch } from 'vue'
 
+import { useCanAnnotate } from '@/composables/can-annotate'
 import ContentEditable from '@/components/custom/ContentEditable.vue'
 import EditableActions from '@/components/custom/EditableActions.vue'
-import type { PersonIdentifiers, PersonProfile } from '@/viewmodels/person-detail.types'
+import type {
+  PersonIdentifiers,
+  PersonNameDates as PersonNameDatesValue,
+  PersonProfile,
+} from '@/viewmodels/person-detail.types'
+import PersonNameDates from './PersonNameDates.vue'
 import PersonPortrait from './PersonPortrait.vue'
 import { Button } from '@/components/ui/button'
 
@@ -12,6 +18,7 @@ type EditableField = keyof PersonProfile | keyof PersonIdentifiers
 type ProfileTextField = Exclude<keyof PersonProfile, 'aliases'>
 
 const props = defineProps<{
+  hideStatistics?: boolean
   modelValue: PersonProfile
   personId: string
   thumbnailFaceId?: string | null
@@ -20,11 +27,13 @@ const props = defineProps<{
   libraryCount: number
   wikidataId: string
   nationalLibraryAuthorityId: string
+  nameDates?: PersonNameDatesValue
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [profile: PersonProfile]
   'update:identifiers': [identifiers: PersonIdentifiers]
+  'update:nameDates': [value: PersonNameDatesValue]
 }>()
 
 const draft = reactive<PersonProfile>({
@@ -35,6 +44,7 @@ const identifierDraft = reactive<PersonIdentifiers>({
   wikidataId: props.wikidataId,
   nationalLibraryAuthorityId: props.nationalLibraryAuthorityId,
 })
+const canEdit = useCanAnnotate()
 const editingField = ref<EditableField | null>(null)
 let savedFieldValue: string | string[] | null = null
 
@@ -147,6 +157,7 @@ watch(
             :class="editingField === 'name' && 'bg-accent/10 outline-1 outline-ring'"
           />
           <EditableActions
+            v-if="canEdit"
             :editing="editingField === 'name'"
             label="name"
             @edit="beginEditing('name')"
@@ -178,6 +189,7 @@ watch(
             </a>
             <span v-else class="font-mono text-muted-foreground">—</span>
             <EditableActions
+              v-if="canEdit"
               :editing="editingField === 'wikidataId'"
               label="Wikidata ID"
               @edit="beginEditing('wikidataId')"
@@ -206,6 +218,7 @@ watch(
             />
             <span v-else class="font-mono text-muted-foreground">—</span>
             <EditableActions
+              v-if="canEdit"
               :editing="editingField === 'nationalLibraryAuthorityId'"
               label="NLCR ID"
               @edit="beginEditing('nationalLibraryAuthorityId')"
@@ -225,6 +238,7 @@ watch(
             :class="editingField === 'shortDescription' && 'bg-accent/10 outline-1 outline-ring'"
           />
           <EditableActions
+            v-if="canEdit"
             :editing="editingField === 'shortDescription'"
             label="description"
             @edit="beginEditing('shortDescription')"
@@ -232,6 +246,12 @@ watch(
             @cancel="cancelEditing('shortDescription')"
           />
         </div>
+
+        <PersonNameDates
+          v-if="props.nameDates"
+          :model-value="props.nameDates"
+          @update:model-value="emit('update:nameDates', $event)"
+        />
 
         <div class="mt-5 flex flex-wrap items-center gap-2">
           <small class="mr-2 font-semibold uppercase text-muted-foreground">Aliases</small>
@@ -269,6 +289,7 @@ watch(
             <Plus aria-hidden="true" /> Add alias
           </Button>
           <EditableActions
+            v-if="canEdit"
             :editing="editingField === 'aliases'"
             label="aliases"
             @edit="beginEditing('aliases')"
@@ -280,11 +301,12 @@ watch(
     </div>
   </header>
 
-  <section class="grid gap-5 border-b py-8 md:grid-cols-[minmax(0,1fr)_12rem]">
+  <section class="grid gap-5 border-b py-8">
     <div class="min-w-0">
       <div class="flex items-center justify-between gap-3">
         <h2>Detailed description</h2>
         <EditableActions
+          v-if="canEdit"
           :editing="editingField === 'article'"
           label="detailed description"
           @edit="beginEditing('article')"
@@ -300,7 +322,11 @@ watch(
         :class="editingField === 'article' && 'bg-accent/10 outline-1 outline-ring'"
       />
     </div>
-    <aside aria-label="Person statistics" class="min-w-0 border-l-0 text-sm md:border-l md:pl-5">
+    <aside
+      v-if="!hideStatistics"
+      aria-label="Person statistics"
+      class="min-w-0 border-l-0 text-sm md:border-l md:pl-5"
+    >
       <dl class="grid content-start gap-3">
         <div>
           <dt class="text-muted-foreground">Face detections</dt>

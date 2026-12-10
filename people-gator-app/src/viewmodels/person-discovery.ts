@@ -1,8 +1,9 @@
-import type { EvidenceQuery } from './evidence-filters'
 import { useQueries } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
-import type { PageResponse } from '@/client'
+import type { EntityAnnotation, EntitySortField, FaceSortField, PageResponse } from '@/client'
+import { sortParams, type SortState } from '@/lib/sorting'
+import { RELEVANCE } from '@/viewmodels/sort-options'
 import type {
   PersonDiscoveryCandidate,
   PersonDiscoveryFace,
@@ -15,52 +16,86 @@ import { useObjectUrlMap } from '@/composables/object-url'
 import { useEntitySearchQuery, useFaceSearchQuery } from '@/query/search'
 
 const DISCOVERY_LIMIT = 40
+const FACE_DISCOVERY_BATCH = 14
 const DISCOVERY_GC_TIME = 60 * 60_000
 
 function percentage(value: number) {
   return Math.round(value <= 1 ? value * 100 : value)
 }
 
+export const DISCOVERY_ANNOTATIONS: EntityAnnotation[] = ['faces', 'aliases', 'name']
+
 export function personDiscoverySignals(
-  faceIds: string[],
+  entityId: string,
   faceEmbeddingModel: string | null,
-  nameQuery: string,
+  extraText: string,
+  annotations: EntityAnnotation[] = DISCOVERY_ANNOTATIONS,
 ) {
-  const name = nameQuery.trim()
+  const text = extraText.trim()
   return {
-    ...(name && { 'query.text': [name] }),
-    ...(faceIds.length &&
-      faceEmbeddingModel && {
-        'query.face_id': faceIds,
-        'query.face_embedding_model': faceEmbeddingModel,
-      }),
-    'filter.entity_type': ['person'] as Array<'person'>,
+    ...(annotations.length && {
+      'query.entity_id': entityId,
+      'query.entity_annotations': DISCOVERY_ANNOTATIONS.filter((item) =>
+        annotations.includes(item),
+      ),
+    }),
+    ...(text && { 'query.text': [text] }),
+    ...(faceEmbeddingModel && { 'query.face_embedding_model': faceEmbeddingModel }),
     limit: DISCOVERY_LIMIT,
   }
 }
 
+type DiscoveryReference = { model: string | null; text: string; annotations: EntityAnnotation[] }
+
 export function usePersonDiscovery(
   personId: MaybeRefOrGetter<string>,
-  referenceFaceIds: MaybeRefOrGetter<string[]>,
   referenceFaceModel: MaybeRefOrGetter<string | null>,
-  nameQuery: MaybeRefOrGetter<string>,
+  extraText: MaybeRefOrGetter<string>,
   enabled: MaybeRefOrGetter<boolean>,
-  evidence: MaybeRefOrGetter<EvidenceQuery> = {},
+  faceSort: MaybeRefOrGetter<SortState<FaceSortField>> = RELEVANCE,
+  peopleSort: MaybeRefOrGetter<SortState<EntitySortField>> = RELEVANCE,
+  annotations: MaybeRefOrGetter<EntityAnnotation[]> = DISCOVERY_ANNOTATIONS,
+  peopleReference?: MaybeRefOrGetter<DiscoveryReference>,
+  faceAssignment: MaybeRefOrGetter<'all' | 'assigned' | 'unassigned'> = 'all',
 ) {
-  const faceIds = computed(() => [...new Set(toValue(referenceFaceIds))])
-  const hasFaceSignal = computed(
-    () => faceIds.value.length > 0 && Boolean(toValue(referenceFaceModel)),
+  const signals = computed(() =>
+    personDiscoverySignals(toValue(personId), toValue(referenceFaceModel), '', ['faces']),
   )
-  const canSearchFaces = computed(() => toValue(enabled) && hasFaceSignal.value)
-
+  const canSearch = computed(() => toValue(enabled) && Boolean(toValue(personId)))
+  const peopleSignals = computed(() => {
+    const reference = peopleReference && toValue(peopleReference)
+    return reference
+      ? personDiscoverySignals(
+          toValue(personId),
+          reference.model,
+          reference.text,
+          reference.annotations,
+        )
+      : personDiscoverySignals(
+          toValue(personId),
+          toValue(referenceFaceModel),
+          toValue(extraText),
+          toValue(annotations),
+        )
+  })
+  const canSearchPeople = computed(() => {
+    const reference = peopleReference && toValue(peopleReference)
+    return reference
+      ? toValue(enabled) && (reference.annotations.length > 0 || Boolean(reference.text.trim()))
+      : toValue(enabled) && (toValue(annotations).length > 0 || Boolean(toValue(extraText).trim()))
+  })
+  // Discovery searches all accessible data; shared browsing filters stay in the URL.
   const faceSearchQuery = useFaceSearchQuery(
     computed(() => ({
-      ...toValue(evidence),
-      'query.face_id': faceIds.value,
-      'query.face_embedding_model': toValue(referenceFaceModel) ?? undefined,
-      limit: DISCOVERY_LIMIT,
+      ...signals.value,
+      ...sortParams(toValue(faceSort)),
+      limit: FACE_DISCOVERY_BATCH,
+      return_total_count: true,
+      ...(toValue(faceAssignment) !== 'all' && {
+        'filter.is_assigned': toValue(faceAssignment) === 'assigned',
+      }),
     })),
-    canSearchFaces,
+    canSearch,
   )
 
   const faceMatches = computed(() =>
@@ -146,13 +181,14 @@ export function usePersonDiscovery(
         portraitLoading:
           !matchedCropUrls.value.has(face.detection_id) &&
           (matchedCropQueries.value[index]?.isPending ?? false),
-        score: percentage(face.face_score ?? face.score),
+        score: face.face_score == null ? null : percentage(face.face_score),
         assignedEntityId: face.entity_id ?? null,
         assignedEntityName: face.entity_id
           ? (assignedEntityNames.value.get(face.entity_id) ?? face.entity_id)
           : undefined,
         library: page?.library,
         documentId: page?.document_id,
+        pageUrl: page?.url,
         pageId: page?.page_id,
         pageLabel: page?.page_id,
       }
@@ -160,12 +196,10 @@ export function usePersonDiscovery(
   )
 
   const entitySearchParams = computed(() => ({
-    ...personDiscoverySignals(faceIds.value, toValue(referenceFaceModel), toValue(nameQuery)),
-    ...toValue(evidence),
+    ...peopleSignals.value,
+    'filter.entity_type': ['person'] as Array<'person'>,
+    ...sortParams(toValue(peopleSort)),
   }))
-  const canSearchPeople = computed(
-    () => toValue(enabled) && (hasFaceSignal.value || Boolean(toValue(nameQuery).trim())),
-  )
   const entitySearchQuery = useEntitySearchQuery(entitySearchParams, canSearchPeople)
   const entityMatches = computed(() =>
     (entitySearchQuery.data.value?.pages ?? [])
@@ -180,6 +214,7 @@ export function usePersonDiscovery(
       return {
         id: entity.entity_id,
         matchedFaceIds: entity.matched_detection_ids ?? [],
+        textMatch: entity.text_score != null,
         name: entity.name || 'Unnamed person',
         shortDescription: entity.short_description || '',
         aliases: entity.aliases ?? [],
@@ -210,24 +245,32 @@ export function usePersonDiscovery(
       })
     },
     mergeStatus: mergeEntitiesMutation.status,
-    error: computed(
+    searchError: computed(
       () =>
-        faceSearchQuery.error.value ??
-        entitySearchQuery.error.value ??
-        assignFacesMutation.error.value ??
-        mergeEntitiesMutation.error.value,
+        (faceSearchQuery.isFetchNextPageError?.value ? null : faceSearchQuery.error.value) ??
+        entitySearchQuery.error.value,
     ),
     isLoadingFaces: computed(
       () =>
-        canSearchFaces.value &&
-        (faceSearchQuery.isPending.value || faceSearchQuery.isFetching.value),
+        canSearch.value && (faceSearchQuery.isPending.value || faceSearchQuery.isFetching.value),
     ),
     isLoadingPeople: computed(
       () =>
         canSearchPeople.value &&
         (entitySearchQuery.isPending.value || entitySearchQuery.isFetching.value),
     ),
+    retry: () => {
+      void faceSearchQuery.refetch()
+      void entitySearchQuery.refetch()
+    },
     similarFaces,
+    hasMoreFaces: faceSearchQuery.hasNextPage,
+    loadingMoreFaces: faceSearchQuery.isFetchingNextPage,
+    moreFacesFailed: faceSearchQuery.isFetchNextPageError,
+    foundFaceCount: computed(
+      () => faceSearchQuery.data.value?.pages[0]?.totalCount ?? similarFaces.value.length,
+    ),
+    loadMoreFaces: () => faceSearchQuery.fetchNextPage(),
     similarPeople,
   }
 }

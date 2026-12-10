@@ -1,137 +1,108 @@
-import type { EvidenceQuery } from './evidence-filters'
-import type { EntityLinkState } from '@/client'
 import {
-  emptyPeopleFilters,
-  peopleFiltersQuery,
-  processingFilterError,
-  type PeopleProcessingFilters,
-} from '@/viewmodels/people-filters'
-import { useQueries } from '@tanstack/vue-query'
+  PEOPLE_COUNT_OPTIONS,
+  type PeopleCountQuery,
+  type PeopleCountField,
+  type PeopleCountState,
+} from './people-counts'
+import type { SharedQuery } from './shared-filters'
+import type { LifeDateQuery } from './people-life-dates'
+import { lifeSpan } from '@/lib/life-dates'
+import type { PersonSortField } from '@/client'
+import type { SortState } from '@/lib/sorting'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { assignmentEntityFilter, type AssignmentFilter } from '@/viewmodels/assignment'
-import { fetchFaces } from '@/query/faces'
-import { queryKeys } from '@/query/keys'
-import { useEntityResultsQuery, type EntitySearchRecord } from '@/query/search'
-import { fetchTextMentions } from '@/query/text-mentions'
+import { usePeopleResultsQuery, type PersonSearchRecord } from '@/query/search'
 
 export type PeopleSearchItem = {
   thumbnailFaceId?: string | null
   id: string
   name: string
   aliases: string[]
-  faces: number
-  names: number
+  /** `1890–1962`, `b. 1948`, `d. 1931` or empty. */
+  lifeSpan: string
+  faces: number | null
+  names: number | null
+  countDetails: { field: string; label: string; value: number | null }[]
 }
-
-const PEOPLE_CACHE_TIME = 10 * 60_000
-const PEOPLE_GC_TIME = 60 * 60_000
 
 export function usePeopleSearch(
   searchTerm: MaybeRefOrGetter<string>,
   filter: MaybeRefOrGetter<AssignmentFilter>,
   pageSize = 12,
-  processingFilters: MaybeRefOrGetter<PeopleProcessingFilters> = emptyPeopleFilters(),
-  linkStates: MaybeRefOrGetter<EntityLinkState[]> = [],
-  evidence: MaybeRefOrGetter<EvidenceQuery> = {},
-  evidenceValid: MaybeRefOrGetter<boolean> = true,
+  shared: MaybeRefOrGetter<SharedQuery & PeopleCountQuery & LifeDateQuery> = {},
+  enabled: MaybeRefOrGetter<boolean> = true,
+  sort?: MaybeRefOrGetter<SortState<PersonSortField>>,
 ) {
   const normalizedSearch = computed(() => toValue(searchTerm).trim())
   const assignment = computed(() => assignmentEntityFilter(toValue(filter)))
-  const filterError = computed(() => processingFilterError(toValue(processingFilters)))
-  const peopleQuery = useEntityResultsQuery(
+  const peopleQuery = usePeopleResultsQuery(
     computed(() => ({
       query: normalizedSearch.value,
       ...assignment.value,
-      processingFilters: {
-        ...toValue(evidence),
-        ...peopleFiltersQuery(toValue(processingFilters)),
-        ...(toValue(linkStates).length && { 'filter.entity_link_state': toValue(linkStates) }),
-      },
+      processingFilters: toValue(shared),
       limit: pageSize,
+      sort: sort && toValue(sort),
     })),
-    computed(() => !filterError.value && toValue(evidenceValid)),
+    enabled,
   )
 
-  const pageRecords = computed<EntitySearchRecord[]>(() => {
-    const uniquePeople = new Map<string, EntitySearchRecord>()
+  const pageRecords = computed<PersonSearchRecord[]>(() => {
+    const uniquePeople = new Map<string, PersonSearchRecord>()
     for (const page of peopleQuery.data.value?.pages ?? []) {
       for (const person of page.items) uniquePeople.set(person.entity_id, person)
     }
     return [...uniquePeople.values()]
   })
 
-  const faceCountQueries = useQueries({
-    queries: computed(() =>
-      pageRecords.value.map((person) => ({
-        queryKey: queryKeys.faces.list({
-          'filter.entity_id': [person.entity_id],
-          limit: 1,
-          return_total_count: true,
-        }),
-        queryFn: ({ signal }: { signal: AbortSignal }) =>
-          fetchFaces(
-            {
-              'filter.entity_id': [person.entity_id],
-              limit: 1,
-              return_total_count: true,
-            },
-            signal,
-          ),
-        enabled: !person.entity_link_stats,
-        staleTime: PEOPLE_CACHE_TIME,
-        gcTime: PEOPLE_GC_TIME,
-      })),
+  // Totals are always displayed; expose any state counts used by filters or sorting.
+  const countOptions = computed(() =>
+    PEOPLE_COUNT_OPTIONS.filter(
+      ({ value }) =>
+        !value.endsWith('_total_count') &&
+        (toValue(shared)[`filter.min_${value}`] !== undefined ||
+          toValue(shared)[`filter.max_${value}`] !== undefined ||
+          (sort && toValue(sort).field === value)),
     ),
-  })
-  const mentionCountQueries = useQueries({
-    queries: computed(() =>
-      pageRecords.value.map((person) => ({
-        queryKey: queryKeys.textMentions.list({
-          'filter.entity_id': [person.entity_id],
-          limit: 1,
-          return_total_count: true,
-        }),
-        queryFn: ({ signal }: { signal: AbortSignal }) =>
-          fetchTextMentions(
-            {
-              'filter.entity_id': [person.entity_id],
-              limit: 1,
-              return_total_count: true,
-            },
-            signal,
-          ),
-        enabled: !person.entity_link_stats,
-        staleTime: PEOPLE_CACHE_TIME,
-        gcTime: PEOPLE_GC_TIME,
-      })),
-    ),
-  })
+  )
+  function stateCount(person: PersonSearchRecord, field: PeopleCountField): number | null {
+    const [category, state] = field.split('_') as [string, PeopleCountState]
+    const stats = person.entity_link_stats
+    const faces = stats?.faces?.[state],
+      mentions = stats?.mentions?.[state]
+    if (category === 'annotations')
+      return faces != null && mentions != null ? faces + mentions : null
+    return (category === 'faces' ? faces : mentions) ?? null
+  }
 
   const people = computed<PeopleSearchItem[]>(() =>
-    pageRecords.value.map((person, index) => ({
+    pageRecords.value.map((person) => ({
       id: person.entity_id,
       thumbnailFaceId: person.thumbnail_face_id,
       name: person.name || 'Unnamed person',
       aliases: person.aliases ?? [],
-      faces:
-        person.entity_link_stats?.faces?.total ??
-        faceCountQueries.value[index]?.data?.total_count ??
-        0,
-      names:
-        person.entity_link_stats?.mentions?.total ??
-        mentionCountQueries.value[index]?.data?.total_count ??
-        0,
+      lifeSpan: lifeSpan(person.birth_date, person.death_date),
+      faces: person.entity_link_stats?.faces?.total ?? null,
+      names: person.entity_link_stats?.mentions?.total ?? null,
+      countDetails: countOptions.value.map(({ value: field, label }) => ({
+        field,
+        label,
+        value: stateCount(person, field),
+      })),
     })),
   )
 
   return {
     error: peopleQuery.error,
-    filterError,
     hasNextPage: peopleQuery.hasNextPage,
+    isFetching: peopleQuery.isFetching,
     isFetchingNextPage: peopleQuery.isFetchingNextPage,
-    isLoading: computed(() => peopleQuery.isPending.value && !filterError.value),
-    loadMore: peopleQuery.fetchNextPage,
+    isLoading: computed(() => peopleQuery.isPending.value && toValue(enabled)),
+    loadMore: () => {
+      if (!toValue(enabled) || peopleQuery.isFetching.value || !peopleQuery.hasNextPage.value)
+        return Promise.resolve()
+      return peopleQuery.fetchNextPage({ cancelRefetch: false })
+    },
     people,
     resultCount: computed(() => {
       return peopleQuery.data.value?.pages[0]?.totalCount ?? 0

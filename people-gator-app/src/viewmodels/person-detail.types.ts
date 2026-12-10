@@ -9,6 +9,17 @@ export type PersonProfile = {
   aliases: string[]
 }
 
+/** Structured person fields (#123); an empty string means unknown. */
+export type PersonNameDates = {
+  firstName: string
+  middleNames: string
+  surname: string
+  /** `YYYY-MM-DD` */
+  birthDate: string
+  /** `YYYY-MM-DD` */
+  deathDate: string
+}
+
 export type PersonProcessingInfo = {
   touchedAt: string | null
   userId: string | null
@@ -23,9 +34,12 @@ export type PersonIdentifiers = {
 }
 
 export type PersonFace = LinkMetadata & {
+  /** A witness from the originating search, pinned first and labelled. */
+  matched?: boolean
   metadata?: FaceResponse
   sourceId?: string
   sourceLoading?: boolean
+  pageUrl?: string
   id: string
   portrait: string
   portraitLoading: boolean
@@ -41,6 +55,7 @@ export type PersonMention = LinkMetadata & {
   metadata?: TextMentionResponse
   sourceId?: string
   sourceLoading?: boolean
+  pageUrl?: string
   id: string
   excerpt: string
   matchedText: string
@@ -55,16 +70,18 @@ export type PersonDiscoveryFace = {
   id: string
   portrait: string
   portraitLoading: boolean
-  score: number
+  score: number | null
   assignedEntityId: string | null
   assignedEntityName?: string
   library?: string
   documentId?: string
   pageId?: string
+  pageUrl?: string
   pageLabel?: string
 }
 
 export type PersonDiscoveryCandidate = {
+  textMatch?: boolean
   matchedFaceIds?: string[]
   id: string
   name: string

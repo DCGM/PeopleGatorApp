@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
 import { ChevronRight } from '@lucide/vue'
 import { linkStateVisuals, linkTooltip } from '@/lib/entity-links'
 import AnnotationLastChange from './AnnotationLastChange.vue'
 import FaceSelectionControl from './FaceSelectionControl.vue'
 import LoadableImage from './LoadableImage.vue'
 import type { PersonFace } from '@/viewmodels/person-detail.types'
-import { relatedEvidenceQuery } from '@/viewmodels/evidence-filters'
 import { AspectRatio } from '@/components/ui/aspect-ratio'
 import { Item } from '@/components/ui/item'
-import { Badge } from '@/components/ui/badge'
+import ArchiveLink from './ArchiveLink.vue'
 
 const props = defineProps<{
   face: PersonFace
@@ -22,7 +20,6 @@ const props = defineProps<{
   portrait?: boolean
 }>()
 defineEmits<{ toggle: [event: MouseEvent]; add: [event: MouseEvent] }>()
-const route = useRoute()
 const assignment = computed(() => linkStateVisuals[props.face.linkState ?? 'unassigned'])
 const assignmentTextClasses = computed(() =>
   assignment.value.classes.split(' ').filter((name) => name.split(':').pop()?.startsWith('text-')),
@@ -36,7 +33,7 @@ const sourceTarget = computed(() =>
           documentId: props.face.documentId,
           pageId: props.face.pageId,
         },
-        query: relatedEvidenceQuery(route, { person: props.face.id }),
+        query: { person: props.face.id },
       }
     : undefined,
 )
@@ -44,17 +41,10 @@ const sourceTarget = computed(() =>
 
 <template>
   <Item
-    class="group/face relative h-full min-w-0 flex-col flex-nowrap items-stretch gap-2 overflow-hidden rounded-none border bg-card p-2 text-muted-foreground shadow-none transition-colors hover:border-accent hover:text-primary"
+    class="group/face relative h-full min-h-[var(--face-card-height)] min-w-0 flex-col flex-nowrap items-stretch gap-2 overflow-hidden rounded-none border bg-card p-2 text-muted-foreground shadow-none transition-colors hover:border-accent hover:text-primary"
     :class="selected && 'border-secondary bg-secondary/20 text-primary hover:bg-secondary/20'"
     data-person-face-card
   >
-    <Badge
-      v-if="portrait"
-      variant="outline"
-      class="pointer-events-none absolute left-2 top-2 z-20"
-      data-person-portrait
-      >Portrait</Badge
-    >
     <button
       v-if="selectionEnabled"
       type="button"
@@ -115,6 +105,11 @@ const sourceTarget = computed(() =>
         />
       </div>
     </component>
+    <p v-if="portrait || face.matched" class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+      <span v-if="portrait" data-person-portrait>Profile photo</span>
+      <span v-if="face.matched" data-person-match>Search hit</span>
+    </p>
+    <ArchiveLink :url="face.pageUrl" class="absolute left-3 top-3" />
     <AnnotationLastChange
       :touched-at="face.metadata?.last_touched_at"
       :user-id="face.metadata?.last_touched_by_user_id"

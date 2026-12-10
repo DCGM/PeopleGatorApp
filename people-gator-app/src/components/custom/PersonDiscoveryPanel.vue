@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
-import { relatedEvidenceQuery } from '@/viewmodels/evidence-filters'
+import { addSelectionRange } from '@/lib/range-selection'
+import ArchiveLink from './ArchiveLink.vue'
 import FaceSelectionControl from './FaceSelectionControl.vue'
+import PersonSelectionControl from './PersonSelectionControl.vue'
 import SelectedFaceActions from './SelectedFaceActions.vue'
-import SearchFilterPanel from './SearchFilterPanel.vue'
+import PersonDiscoverySettings from './PersonDiscoverySettings.vue'
 import {
-  Check,
   ChevronRight,
   CircleUserRound,
   Images,
@@ -14,6 +15,9 @@ import {
   UserRoundSearch,
 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
+import { useCanAnnotate, useHasScope } from '@/composables/can-annotate'
+import { FACE_GRID_CLASSES, useFaceGrid } from '@/composables/face-grid'
+import FaceGridAction from './FaceGridAction.vue'
 
 import PersonPortrait from './PersonPortrait.vue'
 import LoadableImage from '@/components/custom/LoadableImage.vue'
@@ -26,26 +30,56 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Item, ItemContent, ItemMedia } from '@/components/ui/item'
 import FilterSingleSelect from './FilterSingleSelect.vue'
+import SortControl from './SortControl.vue'
+import type { EntityAnnotation, EntitySortField, FaceSortField } from '@/client'
+import type { SortOption, SortState } from '@/lib/sorting'
 
 const route = useRoute()
 const router = useRouter()
+// Assignment needs the annotate scope; merging deletes records and needs admin.
+const canAssign = useCanAnnotate()
+const canMerge = useHasScope('people-gator:admin')
 const props = defineProps<{
   faces: PersonDiscoveryFace[]
+  faceCount?: number
+  hasMoreFaces?: boolean
+  loadingMoreFaces?: boolean
+  moreFacesFailed?: boolean
   people: PersonDiscoveryCandidate[]
   currentName: string
   referenceFaceCount: number
+  modelOptions?: { value: string; label: string }[]
+  defaultFaceModel?: string
   assigningFaces?: boolean
+  assignmentFailed?: boolean
   mergingPeople?: boolean
   mergeSucceeded?: boolean
   mergeFailed?: boolean
   loadingFaces?: boolean
   loadingPeople?: boolean
-  error?: unknown
+  searchError?: unknown
+  faceSortOptions?: SortOption<FaceSortField>[]
+  peopleSortOptions?: SortOption<EntitySortField>[]
 }>()
 
 const searchTerm = defineModel<string>('searchTerm', { default: '' })
+const faceSearchTerm = defineModel<string>('faceSearchTerm', { default: '' })
+const annotations = defineModel<EntityAnnotation[]>('annotations', {
+  default: () => ['faces', 'aliases', 'name'],
+})
+const faceModel = defineModel<string>('faceModel', { default: '' })
+const peopleAnnotations = defineModel<EntityAnnotation[]>('peopleAnnotations', {
+  default: () => ['faces', 'aliases', 'name'],
+})
+const peopleFaceModel = defineModel<string>('peopleFaceModel', { default: '' })
+const faceSort = defineModel<SortState<FaceSortField>>('faceSort')
+const peopleSort = defineModel<SortState<EntitySortField>>('peopleSort')
 
 const emit = defineEmits<{
+  loadMoreFaces: []
+  retry: []
+  clearFilters: []
+  clearPeopleFilters: []
   assignFaces: [faceIds: string[]]
   mergePeople: [entityIds: string[]]
 }>()
@@ -78,12 +112,43 @@ const faceFilterOptions: Array<{ value: FaceFilter; label: string }> = [
   { value: 'unassigned', label: 'Unassigned' },
   { value: 'assigned', label: 'Assigned elsewhere' },
 ]
-const visibleFaces = computed(() =>
+const filteredFaces = computed(() =>
   props.faces.filter((face) => {
     if (faceFilter.value === 'unassigned') return !face.assignedEntityId
     if (faceFilter.value === 'assigned') return Boolean(face.assignedEntityId)
     return true
   }),
+)
+const { grid: foundGrid, columns: faceColumns, style: faceGridStyle } = useFaceGrid()
+const faceRows = ref(2)
+const faceSlots = computed(() => faceColumns.value * faceRows.value)
+const canShowMoreFaces = computed(
+  () => Boolean(props.hasMoreFaces) || filteredFaces.value.length > faceSlots.value,
+)
+const visibleFaces = computed(() =>
+  filteredFaces.value.slice(0, faceSlots.value - (canShowMoreFaces.value ? 1 : 0)),
+)
+function showMoreFaces() {
+  if (props.loadingMoreFaces || props.assigningFaces) return
+  if (!props.moreFacesFailed) faceRows.value += 2
+  if (props.hasMoreFaces && (props.moreFacesFailed || faceSlots.value > filteredFaces.value.length))
+    emit('loadMoreFaces')
+}
+watch(
+  () =>
+    JSON.stringify([
+      faceColumns.value,
+      route?.params.personId,
+      faceFilter.value,
+      faceModel.value,
+      faceSort.value?.field,
+      faceSort.value?.direction,
+    ]),
+  () => {
+    faceRows.value = 2
+    clearFaceSelection()
+  },
+  { deep: true },
 )
 const selectedFaces = computed(() =>
   props.faces.filter((face) => selectedFaceIds.value.has(face.id)),
@@ -107,8 +172,8 @@ function toggleFaceSelection(faceId: string, event: MouseEvent) {
 }
 
 function addFaceRangeToSelection(faceId: string) {
-  const faceIndex = props.faces.findIndex((face) => face.id === faceId)
-  const anchorIndex = props.faces.findIndex((face) => face.id === selectionAnchorId.value)
+  const faceIndex = visibleFaces.value.findIndex((face) => face.id === faceId)
+  const anchorIndex = visibleFaces.value.findIndex((face) => face.id === selectionAnchorId.value)
 
   if (anchorIndex < 0 || faceIndex < 0) return false
 
@@ -116,7 +181,7 @@ function addFaceRangeToSelection(faceId: string) {
   const rangeEnd = Math.max(anchorIndex, faceIndex)
   selectedFaceIds.value = new Set([
     ...selectedFaceIds.value,
-    ...props.faces.slice(rangeStart, rangeEnd + 1).map((face) => face.id),
+    ...visibleFaces.value.slice(rangeStart, rangeEnd + 1).map((face) => face.id),
   ])
   return true
 }
@@ -143,17 +208,14 @@ function clearFaceSelection() {
 }
 
 function addPersonRangeToSelection(personId: string) {
-  const personIndex = props.people.findIndex((person) => person.id === personId)
-  const anchorIndex = props.people.findIndex(
-    (person) => person.id === personSelectionAnchorId.value,
+  const next = addSelectionRange(
+    selectedPersonIds.value,
+    props.people.map((person) => person.id),
+    personSelectionAnchorId.value,
+    personId,
   )
-  if (personIndex < 0 || anchorIndex < 0) return false
-  const start = Math.min(personIndex, anchorIndex)
-  const end = Math.max(personIndex, anchorIndex)
-  selectedPersonIds.value = new Set([
-    ...selectedPersonIds.value,
-    ...props.people.slice(start, end + 1).map((person) => person.id),
-  ])
+  if (!next) return false
+  selectedPersonIds.value = next
   return true
 }
 
@@ -195,7 +257,7 @@ function assignSelectedFaces() {
 }
 
 watch(
-  () => props.faces.map((face) => face.id),
+  () => visibleFaces.value.map((face) => face.id),
   (availableFaceIds) => {
     const available = new Set(availableFaceIds)
     selectedFaceIds.value = new Set(
@@ -230,28 +292,43 @@ watch(
 
 <template>
   <div class="space-y-10 pt-6">
+    <div v-if="props.searchError" role="alert" class="flex flex-wrap items-center gap-2">
+      <p>Search failed. Check the modalities and model.</p>
+      <Button type="button" variant="outline" size="sm" @click="emit('retry')">Retry</Button>
+    </div>
     <section aria-labelledby="similar-faces-heading">
       <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
         <div>
-          <small class="font-semibold uppercase text-secondary">Face similarity</small>
-          <h3 id="similar-faces-heading">Similar faces to review</h3>
-          <p class="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Compared against {{ props.referenceFaceCount }} linked
-            {{ props.referenceFaceCount === 1 ? 'face' : 'faces' }} from {{ props.currentName }}.
-            Open a face to inspect it in its source document, or use the checkbox to assign it.
-          </p>
+          <h3 id="similar-faces-heading">Found faces</h3>
         </div>
-        <Badge variant="outline" class="font-mono">{{ props.faces.length }} matches</Badge>
+        <Badge variant="outline" class="font-mono"
+          >{{ faceCount ?? filteredFaces.length }} matches</Badge
+        >
       </div>
 
-      <SearchFilterPanel label="Discovery faces" filters-only class="mt-4">
-        <FilterSingleSelect
-          v-model="faceFilter"
-          label="Discovery assignment"
-          :options="faceFilterOptions"
+      <PersonDiscoverySettings
+        v-model:search-term="faceSearchTerm"
+        v-model:annotations="annotations"
+        v-model:face-model="faceModel"
+        face-only
+        label="Discovery faces"
+        :model-options="modelOptions"
+        :default-face-model="defaultFaceModel"
+        class="mt-4"
+        @clear-filters="emit('clearFilters')"
+      >
+        <FilterSingleSelect v-model="faceFilter" label="Assignment" :options="faceFilterOptions" />
+        <SortControl
+          v-if="faceSort && props.faceSortOptions"
+          v-model="faceSort"
+          :options="props.faceSortOptions"
+          label="Sort similar faces"
         />
-      </SearchFilterPanel>
+      </PersonDiscoverySettings>
 
+      <p v-if="props.assignmentFailed" role="alert" class="mt-3">
+        Assignment failed. Select faces and try Assign again.
+      </p>
       <SelectedFaceActions
         v-if="selectedFaces.length"
         :count="selectedFaces.length"
@@ -279,14 +356,18 @@ watch(
       </SelectedFaceActions>
 
       <div
-        v-if="visibleFaces.length"
-        class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
+        v-if="visibleFaces.length || canShowMoreFaces"
+        ref="foundGrid"
+        class="mt-4"
+        :class="FACE_GRID_CLASSES"
+        :style="faceGridStyle"
         aria-live="polite"
       >
         <Item
           v-for="face in visibleFaces"
           :key="face.id"
-          class="group/face relative h-full min-w-0 flex-col flex-nowrap items-stretch gap-2 overflow-hidden rounded-none border bg-card p-2 text-muted-foreground shadow-none transition-colors hover:border-accent hover:text-primary"
+          data-found-face-card
+          class="group/face relative h-full min-h-[var(--face-card-height)] min-w-0 flex-col flex-nowrap items-stretch gap-2 overflow-hidden rounded-none border bg-card p-2 text-muted-foreground shadow-none transition-colors hover:border-accent hover:text-primary"
           :class="
             selectedFaceIds.has(face.id) &&
             'border-secondary bg-secondary/20 text-primary hover:bg-secondary/20'
@@ -302,7 +383,7 @@ watch(
                 documentId: face.documentId,
                 pageId: face.pageId,
               },
-              query: relatedEvidenceQuery(route, { person: face.id, origin_matched_face: face.id }),
+              query: { person: face.id, origin_matched_face: face.id },
             }"
             class="absolute inset-0 z-10 rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             :aria-label="`Open face ${face.id} on its source document`"
@@ -337,7 +418,9 @@ watch(
               </template>
             </LoadableImage>
           </ItemMedia>
+          <ArchiveLink :url="face.pageUrl" class="absolute left-3 top-3" />
           <FaceSelectionControl
+            v-if="canAssign"
             :face-id="face.id"
             :selected="selectedFaceIds.has(face.id)"
             :disabled="props.assigningFaces"
@@ -355,25 +438,33 @@ watch(
             >
               <LinkIcon v-if="face.assignedEntityId" class="size-4 shrink-0" aria-hidden="true" />
               <UserRoundX v-else class="size-4 shrink-0" aria-hidden="true" />
-              <b
-                class="min-w-0 flex-1 truncate"
-                :title="face.assignedEntityName || face.assignedEntityId || 'Unassigned'"
+              <component
+                :is="face.assignedEntityId ? 'RouterLink' : 'span'"
+                :to="
+                  face.assignedEntityId
+                    ? {
+                        name: 'person-detail',
+                        params: { personId: face.assignedEntityId },
+                        query: { origin_matched_face: face.id },
+                      }
+                    : undefined
+                "
+                class="relative z-20 min-w-0 flex-1 truncate"
+                :aria-label="
+                  face.assignedEntityId
+                    ? `Open matching person ${face.assignedEntityName || face.assignedEntityId}`
+                    : undefined
+                "
               >
-                {{ face.assignedEntityName || face.assignedEntityId || 'Unassigned' }}
-              </b>
-              <RouterLink
-                v-if="face.assignedEntityId"
-                :to="{
-                  name: 'person-detail',
-                  params: { personId: face.assignedEntityId },
-                  query: relatedEvidenceQuery(route, { origin_matched_face: face.id }),
-                }"
-                class="relative z-20"
-                :aria-label="`Open matching person ${face.assignedEntityName || face.assignedEntityId}`"
-                >Profile</RouterLink
-              >
+                <b
+                  class="block min-w-0 truncate"
+                  :title="face.assignedEntityName || face.assignedEntityId || 'Unassigned'"
+                  >{{ face.assignedEntityName || face.assignedEntityId || 'Unassigned' }}</b
+                >
+              </component>
               <code class="ml-auto shrink-0 text-sm text-muted-foreground">
-                sim {{ face.score }}%
+                <template v-if="face.score != null">sim {{ face.score }}%</template>
+                <template v-else>Text match</template>
               </code>
             </p>
           </ItemContent>
@@ -394,6 +485,19 @@ watch(
             Archive location unavailable
           </div>
         </Item>
+        <FaceGridAction
+          v-if="canShowMoreFaces"
+          data-found-faces-more
+          :label="moreFacesFailed ? 'Retry' : loadingMoreFaces ? 'Loading…' : 'Show more'"
+          :description="
+            moreFacesFailed
+              ? 'Could not load more faces'
+              : `${visibleFaces.length} of ${faceCount ?? filteredFaces.length} faces`
+          "
+          :loading="loadingMoreFaces"
+          :disabled="assigningFaces"
+          @activate="showMoreFaces"
+        />
       </div>
 
       <div
@@ -403,9 +507,6 @@ watch(
       >
         <Images class="mb-2 size-7" aria-hidden="true" />
         <p v-if="props.loadingFaces">Searching the archive for similar faces…</p>
-        <p v-else-if="props.referenceFaceCount === 0">
-          Link at least one face to this person before searching by appearance.
-        </p>
         <p v-else-if="props.faces.length">No faces match this assignment filter.</p>
         <p v-else>No similar face matches were found.</p>
       </div>
@@ -414,20 +515,31 @@ watch(
     <section class="border-t pt-8" aria-labelledby="similar-people-heading">
       <div class="flex w-full flex-row flex-wrap gap-4">
         <div>
-          <small class="font-semibold uppercase text-secondary">Identity similarity</small>
-          <h3 id="similar-people-heading">Other similar people</h3>
-          <p class="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Face matches and the name query are combined to rank likely duplicate or related person
-            records.
-          </p>
+          <h3 id="similar-people-heading">Similar people</h3>
         </div>
-        <SearchFilterPanel
-          v-model="searchTerm"
-          label="Name or alias signal"
-          placeholder="Search by name or alias"
-        />
+        <PersonDiscoverySettings
+          v-model:search-term="searchTerm"
+          v-model:annotations="peopleAnnotations"
+          v-model:face-model="peopleFaceModel"
+          label="Discovery people"
+          searchable
+          :result-count="people.length"
+          :model-options="modelOptions"
+          :default-face-model="defaultFaceModel"
+          @clear-filters="emit('clearPeopleFilters')"
+        >
+          <SortControl
+            v-if="peopleSort && props.peopleSortOptions"
+            v-model="peopleSort"
+            :options="props.peopleSortOptions"
+            label="Sort similar people"
+          />
+        </PersonDiscoverySettings>
       </div>
 
+      <p v-if="props.mergeFailed" role="alert" class="mt-3">
+        Merge failed. Select people and try Merge again.
+      </p>
       <div
         v-if="selectedPeople.length"
         class="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-4xl flex-col gap-3 border border-accent bg-card p-3 shadow-lg sm:flex-row sm:items-center sm:justify-between"
@@ -442,9 +554,6 @@ watch(
           <p class="text-xs text-muted-foreground">
             Their faces and mentions will move to {{ props.currentName }}. The selected records will
             be deleted.
-          </p>
-          <p v-if="props.mergeFailed" class="text-xs text-destructive">
-            Merge failed. Check the selected records and try again.
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -479,11 +588,11 @@ watch(
             :to="{
               name: 'person-detail',
               params: { personId: person.id },
-              query: relatedEvidenceQuery(route, {
+              query: {
                 origin_matched_face: person.matchedFaceIds?.length
                   ? person.matchedFaceIds
                   : undefined,
-              }),
+              },
             }"
             class="absolute inset-0 z-10 outline-none focus-visible:ring-2 focus-visible:ring-ring"
             :aria-label="`Open ${person.name}`"
@@ -504,26 +613,13 @@ watch(
             class="h-full flex-row items-center gap-4 rounded-none p-4 shadow-none transition-colors group-hover:border-accent group-focus-visible:border-ring group-focus-visible:ring-2 group-focus-visible:ring-ring/50"
             :class="selectedPersonIds.has(person.id) && 'border-secondary bg-secondary/20'"
           >
-            <button
-              type="button"
+            <PersonSelectionControl
+              v-if="canMerge"
+              :name="person.name"
+              :selected="selectedPersonIds.has(person.id)"
               :disabled="props.mergingPeople"
-              class="absolute right-2 top-2 z-20 flex size-7 items-center justify-center rounded-sm border-2 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              :class="
-                selectedPersonIds.has(person.id)
-                  ? 'border-accent bg-accent text-accent-foreground'
-                  : 'border-border bg-card text-muted-foreground hover:border-accent hover:text-primary'
-              "
-              :aria-label="`${selectedPersonIds.has(person.id) ? 'Remove' : 'Select'} ${person.name} ${selectedPersonIds.has(person.id) ? 'from merge' : 'for merge'}`"
-              :aria-pressed="selectedPersonIds.has(person.id)"
-              @click="togglePersonSelection(person.id, $event)"
-            >
-              <Check v-if="selectedPersonIds.has(person.id)" class="size-4" aria-hidden="true" />
-              <span
-                v-else
-                class="size-2 rounded-full border border-current"
-                aria-hidden="true"
-              ></span>
-            </button>
+              @toggle="togglePersonSelection(person.id, $event)"
+            />
             <PersonPortrait
               :name="person.name"
               :face-id="person.thumbnailFaceId"
@@ -538,8 +634,8 @@ watch(
                 {{ person.aliases.join(' · ') }}
               </p>
               <div class="mt-2 flex flex-wrap gap-1">
-                <Badge v-if="props.referenceFaceCount" variant="outline">Face</Badge>
-                <Badge v-if="searchTerm.trim()" variant="outline">Name</Badge>
+                <Badge v-if="person.matchedFaceIds?.length" variant="outline">Face</Badge>
+                <Badge v-if="person.textMatch" variant="outline">Text</Badge>
               </div>
             </div>
             <ChevronRight
@@ -557,13 +653,8 @@ watch(
       >
         <UserRoundSearch class="mb-2 size-7" aria-hidden="true" />
         <p v-if="props.loadingPeople">Searching for similar people…</p>
-        <p v-else>No other person records match these face and name signals.</p>
+        <p v-else>No other people match the selected inputs.</p>
       </div>
-
-      <p v-if="props.error" class="mt-4 text-sm text-destructive">
-        The discovery request, face assignment, or person merge could not be completed. Try again
-        shortly.
-      </p>
     </section>
   </div>
 </template>

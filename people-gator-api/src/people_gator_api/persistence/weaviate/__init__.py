@@ -31,7 +31,10 @@ from weaviate.collections.collection.async_ import CollectionAsync
 from people_gator_api.persistence.contracts import (
     CreateResult,
     Database,
+    EntityPutResult,
     EntityRepository,
+    EntityTypeConflictError,
+    InvalidPersonFieldsError,
     FaceModelRepository,
     FaceRepository,
     SourceRepository,
@@ -52,8 +55,11 @@ from people_gator_api.schemas.common import (
     GenericListRequest,
     GenericListResponse,
 )
+from people_gator_api.schemas.entity_counts import ENTITY_COUNT_FIELDS
+from people_gator_api.schemas.annotation_counts import DOCUMENT_RANGE_FIELDS
 from people_gator_api.schemas.entities import (
     EntityCreateRequest,
+    EntityListFilter,
     EntityDeleteManyRequest,
     EntityDeleteManyResponse,
     EntityListRequest,
@@ -63,6 +69,13 @@ from people_gator_api.schemas.entities import (
     EntityPatchBatchItem,
     EntityPatchRequest,
     EntityResponse,
+    entity_replacement,
+    validate_life_dates,
+    PERSON_FIELDS,
+    GenericEntityListRequest,
+    GenericEntityPatchRequest,
+    GenericEntityResponse,
+    person_values_of,
 )
 from people_gator_api.schemas.enums import SourceKind, EntityLinkState
 from people_gator_api.schemas.entity_links import EntityLinkStats
@@ -98,7 +111,8 @@ from people_gator_api.schemas.missing import (
 from people_gator_api.schemas.search import (
     RRF_K,
     FoundDocument,
-    FoundEntity,
+    GenericFoundEntity,
+    GenericSearchEntitiesRequest,
     FoundFace,
     FoundItemBase,
     FoundPage,
@@ -179,13 +193,33 @@ def _ref(obj: _StoredObject, name: str, required: bool = False) -> uuid.UUID | N
     return result
 
 
-def _require_postgres_for_evidence(f, *, allow_document_scope=False):
+_CREATION_ONLY_POSTGRES = ("created_from", "created_to", "created_by_user_id", "created_by_api_key_id")
+
+
+_ANNOTATION_ONLY_POSTGRES = (
+    *_CREATION_ONLY_POSTGRES,
+    "library", "document_source_id", "page_source_id", "last_touched_from",
+    "last_touched_to", "last_touched_by_user_id", "last_touched_by_api_key_id",
+)
+
+
+_LIFE_DATE_FILTERS = ("birth_date_from", "birth_date_to", "death_date_from", "death_date_to")
+
+
+def _check_person_dates(entity: EntityResponse, changes: dict[str, object]) -> None:
+    """Validate life dates after combining a partial change with stored values."""
+    try:
+        validate_life_dates({**entity.model_dump(include=set(PERSON_FIELDS)), **changes})
+    except ValueError as exc:
+        raise InvalidPersonFieldsError(str(exc)) from exc
+
+
+def _require_postgres_for(f, fields):
+    """Reject shared scope/modification criteria this adapter cannot evaluate."""
     if f is not None and not is_missing(f) and any(
-        not is_missing(getattr(f, field)) for field in (
-            "evidence_library", "evidence_source_id", "evidence_touched_from", "evidence_touched_to",
-            "evidence_touched_by_user_id", "evidence_touched_by_api_key_id",
-            *(() if allow_document_scope else ("document_source_id",)))):
-        raise NotImplementedError("Annotation edit filters require PostgreSQL")
+        not is_missing(getattr(f, field)) for field in fields
+    ):
+        raise NotImplementedError("Creation, source scope and modification filters require PostgreSQL")
 
 
 def _props(
@@ -206,7 +240,7 @@ def _parse_user(o: _StoredObject) -> UserResponse:
 def _parse_entity(o: _StoredObject) -> EntityResponse:
     p = dict(o.properties)
     p["aliases"] = p.get("aliases") or None
-    return EntityResponse.model_validate(
+    return GenericEntityResponse.model_validate(
         {**p, "entity_id": o.uuid, "user_id": _ref(o, "user", True)}
     )
 
@@ -306,6 +340,33 @@ def _encode(i: uuid.UUID, f: str) -> str:
         .decode()
         .rstrip("=")
     )
+
+
+# Fields naming the Weaviate object UUID, which ``after`` cursors already follow.
+_IDENTITY_SORT_FIELDS = frozenset({"entity_id", "detection_id", "mention_id"})
+
+
+def _require_default_sort(query: object) -> None:
+    """Weaviate keeps only the default orders; other explicit sorts are rejected.
+
+    Lists follow canonical identity ascending and searches relevance descending,
+    so explicitly requesting either is the same order and is accepted.
+    """
+    values = missing_to_none(getattr(query, "filter_", None))
+    if isinstance(values, EntityListFilter) and any(
+        not is_missing(getattr(values, f"{bound}_{field}"))
+        for field in ENTITY_COUNT_FIELDS for bound in ("min", "max")
+    ):
+        raise NotImplementedError("entity count filters require the PostgreSQL backend")
+    if getattr(query, "sort", None) is None:
+        return
+    field, direction = getattr(query, "effective_sort")()
+    if getattr(type(query), "is_search", lambda: False)():
+        if (field, direction) == ("relevance", "desc"):
+            return
+    elif field in _IDENTITY_SORT_FIELDS and direction == "asc":
+        return
+    raise NotImplementedError("sorting is not supported by the Weaviate backend")
 
 
 def _decode(c: str | None, f: str) -> uuid.UUID | None:
@@ -458,7 +519,7 @@ def _link_properties(values):
     }
 
 
-async def _replace_link(client, name, stored, values, vectors=None):
+async def _replace_link(client, name, stored, values, vectors=None, properties=None):
     # Weaviate PATCH adds references; replacing the complete object is required
     # to atomically replace/remove a link with its verification metadata.
     refs = {
@@ -471,7 +532,7 @@ async def _replace_link(client, name, stored, values, vectors=None):
     named_vectors = {**stored.vector, **(vectors or {})}
     await client.collections.get(name).data.replace(
         uuid=stored.uuid,
-        properties={**stored.properties, **_link_properties(values)},
+        properties={**stored.properties, **(properties or {}), **_link_properties(values)},
         references=refs,
         vector=named_vectors or None,
     )
@@ -499,9 +560,20 @@ async def _patch_annotation(
             old.entity_link_verified_at,
         )
         changed = values != old_values
+        # Mention text changes keep the link; they travel in the same object update.
+        text = (
+            {
+                field: value
+                for field in ("name", "context")
+                if not is_missing(value := getattr(payload, field, MISSING))
+                and stored.properties.get(field) != value
+            }
+            if name == TEXT_MENTION_COLLECTION
+            else {}
+        )
         # References and link metadata are sent in a single object update.
-        if changed or vectors:
-            await _replace_link(client, name, stored, values, vectors)
+        if changed or vectors or text:
+            await _replace_link(client, name, stored, values, vectors, text)
             await _touch(client, [old.entity_id, values[0]], context)
         fields = dict(
             zip(
@@ -514,6 +586,7 @@ async def _patch_annotation(
                 values,
             )
         )
+        fields.update(text)
         if models is not None and not is_missing(payload.embeddings):
             fields["embeddings"] = sorted(
                 set(old.embeddings)
@@ -786,6 +859,14 @@ class WeaviateEntityRepository(EntityRepository):
         super().__init__()
         self._client = client
 
+    async def entity_kinds(self, entity_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
+        kinds: dict[uuid.UUID, str] = {}
+        for entity_id in entity_ids:
+            o = await _get(self._client, ENTITY_COLLECTION, entity_id)
+            if o is not None:
+                kinds[entity_id] = str(o.properties.get("entity_type") or "")
+        return kinds
+
     async def get(self, entity_id: uuid.UUID) -> EntityResponse | None:
         o = await _get(self._client, ENTITY_COLLECTION, entity_id)
         if o is None:
@@ -794,7 +875,8 @@ class WeaviateEntityRepository(EntityRepository):
         await _attach_stats(self._client, [result], entities=True)
         return result
 
-    async def list(self, query: EntityListRequest) -> EntityListResponse:
+    async def list(self, query: EntityListRequest | GenericEntityListRequest) -> EntityListResponse:
+        _require_default_sort(query)
         fs = _direct(
             query.filter_,
             {
@@ -805,7 +887,9 @@ class WeaviateEntityRepository(EntityRepository):
         )
         if not is_missing(query.filter_) and (not is_missing(query.filter_.entity_id)):
             fs.append(Filter.by_id().contains_any(query.filter_.entity_id))
-        _require_postgres_for_evidence(query.filter_, allow_document_scope=True)
+        _require_postgres_for(query.filter_, ("library", "page_source_id", *_CREATION_ONLY_POSTGRES))
+        if not is_missing(query.filter_) and any(not is_missing(getattr(query.filter_, name, MISSING)) for name in _LIFE_DATE_FILTERS):
+            raise NotImplementedError("Birth and death date filters require PostgreSQL")
         f = missing_to_none(query.filter_)
         if f is not None and any(
             not is_missing(getattr(f, field))
@@ -832,15 +916,19 @@ class WeaviateEntityRepository(EntityRepository):
     async def create(
         self, payload: EntityCreateRequest, context: GenericActor
     ) -> EntityResponse:
+        return await self._insert(new_uuid6(), payload, context)
+
+    async def _insert(
+        self, i: uuid.UUID, payload: EntityCreateRequest, context: GenericActor
+    ) -> EntityResponse:
         await _require(self._client, USER_COLLECTION, context.user_id, "user")
-        i = new_uuid6()
         p = _props(payload)
         p["aliases"] = p.get("aliases") or []
         await self._client.collections.get(ENTITY_COLLECTION).data.insert(
             uuid=i, properties=p, references={"user": context.user_id}
         )
         p["aliases"] = p["aliases"] or None
-        return EntityResponse.model_validate(
+        return GenericEntityResponse.model_validate(
             {**p, "entity_id": i, "user_id": context.user_id}
         )
 
@@ -858,6 +946,7 @@ class WeaviateEntityRepository(EntityRepository):
         old = await self.get(entity_id)
         if old is None:
             return None
+        _check_person_dates(old, person_values_of(payload))
         p = _props(payload)
         if p.get("aliases") is None and "aliases" in p:
             p["aliases"] = []
@@ -866,7 +955,24 @@ class WeaviateEntityRepository(EntityRepository):
         )
         if p.get("aliases") == []:
             p["aliases"] = None
-        return old.model_copy(update=p)
+        return GenericEntityResponse.model_validate({**old.model_dump(), **p})
+
+    async def put(
+        self, entity_id: uuid.UUID, payload: EntityCreateRequest, context: GenericActor
+    ) -> EntityPutResult:
+        # Weaviate has no transactions: unlike PostgreSQL, two simultaneous
+        # PUTs for a new ID may both try to insert, and one then fails.
+        old = await self.get(entity_id)
+        if old is None:
+            return EntityPutResult(await self._insert(entity_id, payload, context), created=True)
+        if old.entity_type != payload.entity_type:
+            raise EntityTypeConflictError(
+                f"entity_type cannot change from {old.entity_type.value} to {payload.entity_type.value}"
+            )
+        entity = await self.patch(entity_id, entity_replacement(payload), context)
+        if entity is None:
+            raise ValueError("entity was deleted during replacement")
+        return EntityPutResult(entity, created=False)
 
     async def patch_batch(
         self, commands: Sequence[EntityPatchBatchItem], context: GenericActor
@@ -877,7 +983,7 @@ class WeaviateEntityRepository(EntityRepository):
         return [
             await self.patch(
                 x.entity_id,
-                EntityPatchRequest.model_validate(_props(x, {"entity_id"})),
+                GenericEntityPatchRequest.model_validate(_props(x, {"entity_id"})),
                 context,
             )
             for x in commands
@@ -917,6 +1023,9 @@ class WeaviateEntityRepository(EntityRepository):
         sources = [await self.get(item_id) for item_id in source_entity_ids]
         if target is None or any(item is None for item in sources):
             return None
+        if target_patch is not None:
+            # No transactions: reject invalid life dates before moving evidence.
+            _check_person_dates(target, person_values_of(target_patch))
         counts = []
         for name in (FACE_COLLECTION, TEXT_MENTION_COLLECTION):
             count = 0
@@ -950,7 +1059,7 @@ class WeaviateEntityRepository(EntityRepository):
         )
         fields = target_patch.model_dump() if target_patch else {}
         await self.patch(
-            target_entity_id, EntityPatchRequest(aliases=aliases, **fields), context
+            target_entity_id, GenericEntityPatchRequest(aliases=aliases, **fields), context
         )
         for item_id in source_entity_ids:
             await self.delete(item_id, context=context)
@@ -992,14 +1101,15 @@ class WeaviateEntityRepository(EntityRepository):
         return await self.delete_batch([x.entity_id for x in r.items], context=context)
 
     async def search(
-        self, query: SearchEntitiesRequest
+        self, query: SearchEntitiesRequest | GenericSearchEntitiesRequest
     ) -> SearchEntitiesResultListResponse:
+        _require_default_sort(query)
         return await _basic_search(
             self._client,
             ENTITY_COLLECTION,
             query,
             _parse_entity,
-            FoundEntity,
+            GenericFoundEntity,
             "entity_id",
             ("name", "aliases", "description"),
             SearchEntitiesResultListResponse,
@@ -1072,9 +1182,11 @@ class WeaviateSourceRepository(SourceRepository):
         return result
 
     async def list(self, query: GenericSourceListRequest) -> GenericSourceListResponse:
+        _require_default_sort(query)
         if not is_missing(query.filter_) and any(not is_missing(getattr(query.filter_, name)) for name in (
-            "last_touched_from", "last_touched_to", "last_touched_by_user_id", "last_touched_by_api_key_id", "has_unassigned_faces",
-        )):
+            *_CREATION_ONLY_POSTGRES, "last_touched_from", "last_touched_to", "last_touched_by_user_id", "last_touched_by_api_key_id", "has_unassigned_faces",
+            *(f"max_{field}" for field in DOCUMENT_RANGE_FIELDS), "min_linked_entity_count",
+        ) if hasattr(query.filter_, name)):
             raise NotImplementedError("Source processing filters require PostgreSQL")
         fs = _direct(
             query.filter_,
@@ -1088,7 +1200,7 @@ class WeaviateSourceRepository(SourceRepository):
         )
         if not is_missing(query.filter_) and (not is_missing(query.filter_.source_id)):
             fs.append(Filter.by_id().contains_any(query.filter_.source_id))
-        _require_postgres_for_evidence(query.filter_)
+        _require_postgres_for(query.filter_, ("document_source_id", "page_source_id"))
         f = missing_to_none(query.filter_)
         if f is not None and any(
             not is_missing(getattr(f, field))
@@ -1112,8 +1224,9 @@ class WeaviateSourceRepository(SourceRepository):
         )
 
     async def get_or_create(
-        self, spec: GenericSourceCreateRequest
+        self, spec: GenericSourceCreateRequest, *, context: GenericActor
     ) -> tuple[GenericSourceResponse, CreateResult]:
+        # Legacy adapter omits creation attribution, as with modification metadata.
         i, p = _source_data(spec)
         o = await _get(self._client, SOURCE_COLLECTION, i)
         if o:
@@ -1139,9 +1252,9 @@ class WeaviateSourceRepository(SourceRepository):
         )
 
     async def get_or_create_batch(
-        self, specs: Sequence[GenericSourceCreateRequest]
+        self, specs: Sequence[GenericSourceCreateRequest], *, context: GenericActor
     ) -> list[tuple[GenericSourceResponse, CreateResult]]:
-        return [await self.get_or_create(x) for x in specs]
+        return [await self.get_or_create(x, context=context) for x in specs]
 
     async def delete(self, source_id: uuid.UUID, *, context: GenericActor) -> bool:
         if not await _exists(self._client, SOURCE_COLLECTION, source_id):
@@ -1166,6 +1279,7 @@ class WeaviateSourceRepository(SourceRepository):
     async def search_documents(
         self, query: SearchDocumentsRequest
     ) -> SearchDocumentsResultListResponse:
+        _require_default_sort(query)
         return await self._search_sources(
             query, SourceKind.document, FoundDocument, SearchDocumentsResultListResponse
         )
@@ -1173,6 +1287,7 @@ class WeaviateSourceRepository(SourceRepository):
     async def search_pages(
         self, query: SearchPagesRequest
     ) -> SearchPagesResultListResponse:
+        _require_default_sort(query)
         return await self._search_sources(
             query, SourceKind.page, FoundPage, SearchPagesResultListResponse
         )
@@ -1296,10 +1411,13 @@ class WeaviateFaceRepository(FaceRepository):
         return None if o is None else _parse_face(o)
 
     def filters(self, f: FaceListFilter | MissingType | None) -> list[FilterReturn]:
-        _require_postgres_for_evidence(f)
+        _require_postgres_for(f, _ANNOTATION_ONLY_POSTGRES)
         if f is None or is_missing(f):
             return []
         r: list[FilterReturn] = []
+        if not is_missing(f.is_assigned):
+            count = Filter.by_ref_count("entity")
+            r.append(count.not_equal(0) if f.is_assigned else count.equal(0))
         if not is_missing(f.entity_link_state):
             r.append(
                 _property(
@@ -1315,6 +1433,7 @@ class WeaviateFaceRepository(FaceRepository):
         return r
 
     async def list(self, query: FaceListRequest) -> FaceListResponse:
+        _require_default_sort(query)
         return await _page(
             self._client,
             FACE_COLLECTION,
@@ -1400,6 +1519,7 @@ class WeaviateFaceRepository(FaceRepository):
         )
 
     async def search(self, query: SearchFacesRequest) -> SearchFacesResultListResponse:
+        _require_default_sort(query)
         return await _basic_search(
             self._client,
             FACE_COLLECTION,
@@ -1422,7 +1542,12 @@ class WeaviateTextMentionRepository(TextMentionRepository):
         return None if o is None else _parse_mention(o)
 
     async def list(self, query: TextMentionListRequest) -> TextMentionListResponse:
-        _require_postgres_for_evidence(query.filter_)
+        _require_default_sort(query)
+        _require_postgres_for(query.filter_, _ANNOTATION_ONLY_POSTGRES)
+        if not is_missing(query.filter_) and not is_missing(query.filter_.name):
+            raise NotImplementedError(
+                "exact text-mention name filtering is not supported by the Weaviate backend"
+            )
         fs = (
             []
             if is_missing(query.filter_)
@@ -1459,24 +1584,28 @@ class WeaviateTextMentionRepository(TextMentionRepository):
         self, payload: TextMentionCreateRequest, context: GenericActor
     ) -> TextMentionResponse:
         await _require(self._client, SOURCE_COLLECTION, payload.source_id, "source")
-        await _require(self._client, ENTITY_COLLECTION, payload.entity_id, "entity")
+        entity = missing_to_none(payload.entity_id)
+        if entity:
+            await _require(self._client, ENTITY_COLLECTION, entity, "entity")
         i = new_uuid6()
+        references = {"source": payload.source_id}
+        if entity:
+            references["entity"] = entity
         await self._client.collections.get(TEXT_MENTION_COLLECTION).data.insert(
             uuid=i,
             properties={
                 "context": payload.context,
-                **_link_properties(
-                    (payload.entity_id, create_link_state(payload), None, None)
-                ),
-                "annotation_source_id": str(payload.source_id),
                 **_props(payload, {"source_id", "entity_id"}),
+                **_link_properties((entity, create_link_state(payload), None, None)),
+                "annotation_source_id": str(payload.source_id),
             },
-            references={"source": payload.source_id, "entity": payload.entity_id},
+            references=references,
         )
-        await _touch(self._client, [payload.entity_id], context)
+        await _touch(self._client, [entity], context)
         return TextMentionResponse.model_validate(
             {
                 **payload.model_dump(),
+                "entity_id": entity,
                 "entity_link_state": create_link_state(payload),
                 "mention_id": i,
             }
@@ -1615,12 +1744,16 @@ async def _basic_search[F: FoundItemBase](
     properties: Sequence[str],
     response: type[GenericListResponse[F]],
 ) -> GenericListResponse[F]:
+    if q.query.entity_id is not None:
+        raise NotImplementedError("entity-reference search requires PostgreSQL")
     filters = []
     if n == FACE_COLLECTION:
         filters = WeaviateFaceRepository(client).filters(q.filter_)
     elif n == ENTITY_COLLECTION and q.filter_ is not None:
         f = q.filter_
-        _require_postgres_for_evidence(f, allow_document_scope=True)
+        _require_postgres_for(f, ("library", "page_source_id", *_CREATION_ONLY_POSTGRES))
+        if any(not is_missing(getattr(f, name, MISSING)) for name in _LIFE_DATE_FILTERS):
+            raise NotImplementedError("Birth and death date filters require PostgreSQL")
         filters = _direct(
             f,
             {

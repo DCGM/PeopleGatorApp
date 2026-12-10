@@ -1,4 +1,5 @@
 """Release tag provenance, idempotent/stale delivery, migration gates, activation and recovery."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from actions_isolation import isolate
 from people_gator_deploy import release
 from people_gator_deploy.core import DeployError
 
@@ -26,21 +28,24 @@ class FakeRelease(release.Release):
             path = private / name
             path.write_text("".join(f"PEOPLE_GATOR_API__{key}\n" for key in keys))
             path.chmod(0o600)
+        postgres = {"host": "db.internal", "port": 5432, "user": "runtime", "password": "pw", "database": "people"}
         super().__init__({"repository": "DCGM/PeopleGatorApp", "state_dir": str(root / "state"),
                           "docker_context": "rootless", "host": "people.example.invalid", "web_network": "web",
-                          "database_network": "production-db", "runtime_file": str(private / "runtime.env"),
-                          "migration_file": str(private / "migration.env")})
-        self.install()
+                          "database_network": "production-db", "postgres": postgres, "migration": {**postgres, "user": "migrator"},
+                          "runtime_file": str(private / "runtime.env"), "migration_file": str(private / "migration.env")})
+        self.root.mkdir(parents=True)
         self.tags = {"v1.0.0": {"type": "commit", "sha": FIRST},
                      "v1.1.0": {"type": "tag", "sha": "a" * 40},
                      "v0.9.0": {"type": "commit", "sha": OLD}}
         self.annotated = {"a" * 40: {"type": "commit", "sha": SECOND}}
         self.on_main = {FIRST, SECOND, OLD}
         self.history = {(FIRST, SECOND), (OLD, FIRST), (OLD, SECOND)}  # (ancestor, descendant)
-        self.runs = {FIRST: 200, SECOND: 300, OLD: 100}
         self.schema = {"current": True}
         self.events = []
         self.fail = None
+        self.clients = []
+        self.archive = b"PGDMP synthetic archive"
+        self.docker.run = self.docker_run
 
     def check_access(self):
         pass
@@ -55,16 +60,6 @@ class FakeRelease(release.Release):
             if head == "main":
                 return {"status": "ahead" if base in self.on_main else "diverged"}
             return {"status": "identical" if base == head else "ahead" if (base, head) in self.history else "behind"}
-        if endpoint.startswith("actions/workflows/pr-ci.yml/runs?head_sha="):
-            sha = endpoint.split("head_sha=")[1].split("&")[0]
-            return {"workflow_runs": [{"id": self.runs[sha]}] if sha in self.runs else []}
-        if endpoint.startswith("actions/runs/"):
-            run_id = int(endpoint.rsplit("/", 1)[1])
-            sha = next(sha for sha, value in self.runs.items() if value == run_id)
-            return {"id": run_id, "run_attempt": 1, "workflow_id": 9, "conclusion": "success", "event": "push",
-                    "head_branch": "main", "head_sha": sha, "head_repository": {"full_name": self.repository}}
-        if endpoint.startswith("actions/workflows/"):
-            return {"path": ".github/workflows/pr-ci.yml"}
         raise AssertionError(endpoint)
 
     def image(self, component, run):
@@ -82,6 +77,19 @@ class FakeRelease(release.Release):
             raise DeployError("Injected failure")
         return ""
 
+    def docker_run(self, args, *, stdout=None, stdin=None, extra_env=None, **options):
+        """pg_dump / pg_restore --list in the throwaway PostgreSQL client container."""
+        tool = next(value for value in args if value.startswith("pg_"))
+        self.events.append(tool)
+        self.clients.append({"args": list(args), "env": extra_env or {}})
+        if self.fail == tool:
+            raise DeployError(f"{tool} failed")
+        if tool == "pg_dump":
+            stdout.write(self.archive)
+        else:
+            assert stdin.read() == self.archive
+        return ""
+
     def readiness(self, attempts=30):
         self.events.append("routed-readiness")
         if self.fail == "readiness":
@@ -90,6 +98,7 @@ class FakeRelease(release.Release):
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
+        isolate(self)
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
@@ -108,21 +117,18 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(tag=tag), self.assertRaisesRegex(DeployError, "pattern"):
                 self.release.tag_commit(tag)
         with self.assertRaisesRegex(DeployError, "moved"):
-            self.release.eligible("v1.0.0", commit=SECOND)
+            self.release.eligible("v1.0.0", sha=SECOND)
         self.release.on_main.discard(FIRST)
         with self.assertRaisesRegex(DeployError, "not on main"):
             self.release.eligible("v1.0.0")
         self.release.on_main.add(FIRST)
-        del self.release.runs[FIRST]
-        with self.assertRaisesRegex(DeployError, "No successful main-push"):
-            self.release.eligible("v1.0.0")
-        self.release.runs[FIRST] = 200
-        with self.assertRaisesRegex(DeployError, "not tagged commit"):
-            self.release.eligible("v1.0.0", run_id=300)
+        with patch.dict(os.environ, {"GITHUB_RUN_ID": "200", "GITHUB_RUN_ATTEMPT": "2"}):
+            resolved, build = self.release.eligible("v1.0.0", sha=FIRST)
+        self.assertEqual((resolved, build), (FIRST, {"head_sha": FIRST, "id": 200, "run_attempt": 2}))
         self.assertEqual(self.release.events, [])
 
     def test_first_release_gates_order_and_repeated_delivery_is_idempotent(self):
-        result = self.release.deploy("v1.0.0", commit=FIRST)
+        result = self.release.deploy("v1.0.0", sha=FIRST)
         self.assertTrue(result["changed"])
         gates = ["config --quiet", "run --rm --no-deps check",
                  "up -d --wait --wait-timeout 300 backend", "up -d --wait --wait-timeout 180 frontend", "routed-readiness"]
@@ -142,18 +148,60 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(DeployError, "moved tags are rejected"):
             self.release.deploy("v1.0.0")
 
-    def test_migration_requires_backup_record_and_older_retries_cannot_replace_newer(self):
+    def test_migration_backs_up_first_and_a_failed_backup_never_migrates(self):
+        self.release.deploy("v1.0.0")
+        self.assertEqual(self.release.clients, [])  # no migration, no backup
+        before = self.state()
+        backups = self.release.root / "backups"
+        self.release.schema["current"] = False  # v1.1.0 needs a migration
+        for failure, archive in (("pg_dump", None), ("pg_restore", None), (None, b"")):
+            with self.subTest(failure=failure, archive=archive):
+                self.release.events.clear()
+                self.release.fail, self.release.archive = failure, self.release.archive if archive is None else archive
+                with self.assertRaisesRegex(DeployError, "backup before v1.1.0 failed.*nothing was migrated"):
+                    self.release.deploy("v1.1.0")
+                self.assertNotIn("run --rm --no-deps migrate", self.release.events)
+                self.assertFalse(any(event.startswith("up ") for event in self.release.events))
+                self.assertEqual(self.state(), before)
+                self.assertEqual(list(backups.iterdir()), [])  # no partial or unverified archive
+        self.release.fail, self.release.archive = None, b"PGDMP synthetic archive"
+        self.release.events.clear()
+        self.release.deploy("v1.1.0")
+        order = [self.release.events.index(event) for event in
+                 ("pg_dump", "pg_restore", "run --rm --no-deps migrate", "up -d --wait --wait-timeout 300 backend")]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual(self.release.events[order[2] + 1], "run --rm --no-deps check")  # runtime role accepts the schema
+        dump, record = sorted(backups.iterdir())
+        self.assertRegex(dump.name, r"^\d{8}T\d{6}Z-before-v1\.1\.0\.dump$")
+        self.assertEqual(dump.read_bytes(), self.release.archive)
+        for path in (backups, dump, record):
+            self.assertEqual(path.stat().st_mode & 0o077, 0, path)
+        recorded = json.loads(record.read_text())
+        self.assertEqual((recorded["file"], recorded["bytes"], recorded["before"], recorded["deployed"]),
+                         (str(dump), len(self.release.archive), "v1.1.0", "v1.0.0"))
+        self.assertEqual(recorded["sha256"], hashlib.sha256(self.release.archive).hexdigest())
+        self.assertEqual(self.state()["backup_record"], str(record))
+        # The dump reads as the migration role on the database network; its password stays out of argv.
+        client = self.release.clients[-2]
+        self.assertEqual(client["env"], {"PGPASSWORD": "pw"})
+        self.assertNotIn("pw", client["args"])
+        self.assertIn("production-db", client["args"])
+        self.assertEqual(client["args"][client["args"].index("-U") + 1], "migrator")
+
+    def test_supplied_backup_record_replaces_the_automatic_backup_and_older_retries_cannot_replace_newer(self):
         self.release.deploy("v1.0.0")
         before = self.state()
         self.release.schema["current"] = False  # v1.1.0 needs a migration
         self.release.events.clear()
-        with self.assertRaisesRegex(DeployError, "backup-record"):
-            self.release.deploy("v1.1.0")
+        self.record.chmod(0o644)
+        with self.assertRaisesRegex(DeployError, "private mode-600"):
+            self.release.deploy("v1.1.0", backup_record=self.record)
         self.assertNotIn("run --rm --no-deps migrate", self.release.events)
-        self.assertFalse(any(event.startswith("up ") for event in self.release.events))
         self.assertEqual(self.state(), before)
-        self.release.events.clear()
+        self.record.chmod(0o600)
         self.release.deploy("v1.1.0", backup_record=self.record)
+        self.assertEqual(self.release.clients, [])
+        self.assertEqual(self.state()["backup_record"], str(self.record))
         order = [self.release.events.index(event) for event in
                  ("run --rm --no-deps migrate", "up -d --wait --wait-timeout 300 backend")]
         self.assertEqual(order, sorted(order))
@@ -275,25 +323,6 @@ class ReleaseTests(unittest.TestCase):
                     self.assertFalse((controller.root / "activation.json").exists())
                     if not committed:
                         self.assertEqual(controller.recover()["tag"], "v0.9.0")
-
-    def test_private_inputs_keep_roles_separate_and_cannot_override_production_settings(self):
-        runtime = Path(self.release.config["runtime_file"])
-        original = runtime.read_text()
-        for content, mode, message in (
-                (original, 0o644, "mode-600"),
-                (original + "PEOPLE_GATOR_API__DEBUG=true\n", 0o600, "DEBUG"),
-                (original + "PEOPLE_GATOR_API__RELOAD=true\n", 0o600, "RELOAD"),
-                ("PEOPLE_GATOR_API__PERSISTENCE__POSTGRES__USER=runtime\n", 0o600, "STORAGE"),
-                ("export AWS_SECRET_ACCESS_KEY=ambient\n", 0o600, "only PEOPLE_GATOR_API")):
-            runtime.write_text(content)
-            runtime.chmod(mode)
-            with self.subTest(message=message), self.assertRaisesRegex(DeployError, message):
-                self.release.validate_inputs()
-        runtime.write_text(original)
-        runtime.chmod(0o600)
-        self.release.config["migration_file"] = str(runtime)
-        with self.assertRaisesRegex(DeployError, "separate"):
-            self.release.validate_inputs()
 
     @unittest.skipUnless(shutil.which("docker"), "Docker Compose not installed")
     def test_production_stack_has_no_development_mounts_and_separates_roles(self):

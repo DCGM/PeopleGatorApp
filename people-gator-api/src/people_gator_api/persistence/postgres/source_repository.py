@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from datetime import datetime, timezone
 from typing import Any, cast as type_cast
 
 from sqlalchemy import (
     ColumnElement,
     Float,
+    cast,
+    inspect,
     column,
     delete,
     exists,
@@ -25,7 +28,7 @@ from people_gator_api.persistence.contracts import (
     CreateResult,
     SourceRepository,
 )
-from people_gator_api.schemas.enums import SourceKind
+from people_gator_api.schemas.enums import SourceKind, VerificationState
 from people_gator_api.schemas.missing import (
     MISSING,
     MissingType,
@@ -48,6 +51,7 @@ from people_gator_api.schemas.sources import (
     GenericSourceLookupRequest,
     GenericSourceResponse,
     PageResponse,
+    PagePatchRequest,
     DocumentLibraryOptionsRequest, DocumentLibraryOptionsResponse, DocumentLibraryOption,
 )
 from people_gator_api.persistence.postgres.models import (
@@ -65,10 +69,7 @@ from people_gator_api.persistence.postgres.utils import (
     aggregate_scores,
     search_face_scores,
     commit,
-    validate_cursor,
     cursor_fingerprint,
-    decode_cursor,
-    next_cursor,
     fuse_scores,
     entity_text_candidates,
     search_page,
@@ -76,11 +77,42 @@ from people_gator_api.persistence.postgres.utils import (
     load_link_stats,
     source_filters,
 )
+from people_gator_api.persistence.postgres.entity_link_queries import document_verified_page_count
 
 SOURCE_TEXT_CANDIDATE_LIMIT = 200
 
 
-from .touch import touch_entities, touch_sources, source_touch_ids, lock_annotation_graph
+def document_page_count() -> ColumnElement[int]:
+    """Registered pages sharing the document's library/archive identity."""
+    pages = Page.__table__.alias("counted_pages")
+    documents = Document.__table__.c
+    return (
+        select(func.count())
+        .select_from(pages)
+        .where(pages.c.library == documents.library, pages.c.document_id == documents.document_id)
+        .scalar_subquery()
+    )
+
+
+from people_gator_api.schemas.sorting import RELEVANCE, SortDirection
+from .annotation_counts import annotation_counts, count_column, count_minima
+from people_gator_api.schemas.annotation_counts import ANNOTATION_COUNT_FIELDS
+from sqlalchemy.sql.selectable import CTE
+from .sorting import (
+    Builders,
+    SortKey,
+    SortSpec,
+    after_predicate,
+    build_spec,
+    decode_keyset,
+    keyset_page,
+    normalized_text,
+    order_by,
+    sort_columns,
+    sort_ranked,
+    text_keys,
+)
+from .touch import creation_values, touch_entities, touch_sources, source_touch_ids, lock_annotation_graph
 from people_gator_api.schemas.common import GenericActor
 
 class PostgresSourceRepository(SourceRepository):
@@ -148,22 +180,101 @@ class PostgresSourceRepository(SourceRepository):
         await load_link_stats(self._session, [source] if source is not None else [])
         return source_response(source) if source is not None else None
 
+    @staticmethod
+    def _sort_spec(
+        model: type[Page] | type[Document] | None,
+        field: str | None,
+        direction: SortDirection,
+        counts: CTE | None = None,
+    ) -> SortSpec:
+        # Table columns keep the polymorphic source query to a single FROM.
+        page, document = Page.__table__.c, Document.__table__.c
+        builders: Builders = {}
+        if model is Page:
+            builders = {
+                "library": lambda desc: [
+                    *text_keys(normalized_text(page.library), page.library, desc),
+                    SortKey(page.document_id, "uuid", desc),
+                    SortKey(page.page_id, "uuid", desc),
+                ],
+                "document_id": lambda desc: [
+                    SortKey(page.document_id, "uuid", desc),
+                    SortKey(page.page_id, "uuid", desc),
+                ],
+                "page_number": lambda desc: [SortKey(page.page_number, "number", desc)],
+                "page_id": lambda desc: [SortKey(page.page_id, "uuid", desc)],
+                "last_touched_at": lambda desc: [SortKey(Source.last_touched_at, "datetime", desc)],
+                "created_at": lambda desc: [SortKey(Source.created_at, "datetime", desc)],
+            }
+        elif model is Document:
+            # Unknown names compare as empty strings: first ascending, last
+            # descending, with the canonical source UUID breaking ties. The UI's
+            # Document <UUID> label is display-only, not a stored name.
+            builders = {
+                "name": lambda desc: text_keys(
+                    func.coalesce(document.name_normalized, ""),
+                    func.coalesce(document.name, ""),
+                    desc,
+                ),
+                "library": lambda desc: [
+                    *text_keys(normalized_text(document.library), document.library, desc),
+                    SortKey(document.document_id, "uuid", desc),
+                ],
+                "document_id": lambda desc: [SortKey(document.document_id, "uuid", desc)],
+                "page_count": lambda desc: [SortKey(document_page_count(), "number", desc)],
+                "verified_page_count": lambda desc: [SortKey(document_verified_page_count(), "number", desc)],
+                # Share of registered pages, so 2/2 precedes 3/4; more verified pages break
+                # ties and documents without registered pages sort last.
+                "verified_page_percentage": lambda desc: [
+                    SortKey(
+                        # Double precision, so the value round-trips exactly through keyset cursors.
+                        cast(document_verified_page_count(), Float) * 100 / func.nullif(document_page_count(), 0),
+                        "number", desc,
+                    ),
+                    SortKey(document_verified_page_count(), "number", desc),
+                ],
+                "last_touched_at": lambda desc: [SortKey(Source.last_touched_at, "datetime", desc)],
+                "created_at": lambda desc: [SortKey(Source.created_at, "datetime", desc)],
+            }
+        if counts is not None:
+            builders.update({
+                key: (lambda desc, key=key: [SortKey(count_column(counts, key), "number", desc)])
+                for key in ANNOTATION_COUNT_FIELDS
+            })
+        return build_spec(field, direction, Source.id, builders, "source_id")
+
+    @staticmethod
+    def _sorted_model(query: GenericSourceListRequest) -> type[Page] | type[Document] | None:
+        if query.sort is None:
+            return None
+        values = missing_to_none(query.filter_)
+        kinds = missing_to_none(values.source_type) if values is not None else None
+        if kinds == [SourceKind.page]:
+            return Page
+        if kinds == [SourceKind.document]:
+            return Document
+        raise ValueError("sorting requires a page or document list")
+
     async def list(self, query: GenericSourceListRequest) -> GenericSourceListResponse:
-        filters = source_filters(query.filter_)
+        counts = (
+            annotation_counts()
+            if query.sort in ANNOTATION_COUNT_FIELDS or count_minima(missing_to_none(query.filter_))
+            else None
+        )
+        filters = source_filters(query.filter_, counts=counts)
         fingerprint = cursor_fingerprint(query)
-        cursor_id = decode_cursor(query.cursor, fingerprint)
-        if cursor_id is not None:
-            valid = await self._session.scalar(select(exists().select_from(self._source).where(
-                Source.id == cursor_id, *filters,
-            )))
-            if not valid:
-                raise ValueError("cursor is not valid for this query")
+        source = (
+            self._source if counts is None
+            else inspect(self._source).selectable.outerjoin(counts, counts.c.owner_id == Source.id)
+        )
+        spec = self._sort_spec(self._sorted_model(query), *query.effective_sort(), counts)
+        after = decode_keyset(query.cursor, spec, fingerprint)
         total = None
         if query.return_total_count:
             total = (
                 await self._session.scalar(
                     select(func.count(Source.id))
-                    .select_from(self._source)
+                    .select_from(source)
                     .where(*filters)
                 )
                 or 0
@@ -171,17 +282,17 @@ class PostgresSourceRepository(SourceRepository):
         if query.limit == 0:
             return GenericSourceListResponse(items=[], limit=0, total_count=total)
         page_filters = [*filters]
-        if cursor_id is not None:
-            page_filters.append(Source.id > cursor_id)
-        rows = list(
-            await self._session.scalars(
-                select(self._source)
-                .where(*page_filters)
-                .order_by(Source.id)
-                .limit(query.limit + 1)
-            )
+        if after is not None:
+            page_filters.append(after_predicate(spec, after))
+        result = await self._session.execute(
+            select(self._source, *sort_columns(spec))
+            .select_from(source)
+            .where(*page_filters)
+            .order_by(*order_by(spec))
+            .limit(query.limit + 1)
         )
-        page, cursor = next_cursor(rows, query.limit, Source.id, fingerprint)
+        rows = [(row[0], tuple(row[1:])) for row in result.all()]
+        page, cursor = keyset_page(rows, query.limit, spec, fingerprint)
         await load_link_stats(self._session, page)
         return GenericSourceListResponse(
             items=[source_response(row) for row in page],
@@ -191,8 +302,8 @@ class PostgresSourceRepository(SourceRepository):
         )
 
     @staticmethod
-    def _new(spec: GenericSourceCreateRequest) -> Source:
-        common = {"url": str(spec.url)}
+    def _new(spec: GenericSourceCreateRequest, context: GenericActor) -> Source:
+        common = {"url": str(spec.url), **creation_values(context)}
         if spec.source_type == SourceKind.page:
             assert isinstance(spec.library, str)
             assert isinstance(spec.document_id, uuid.UUID)
@@ -202,6 +313,7 @@ class PostgresSourceRepository(SourceRepository):
                 library=spec.library,
                 document_id=spec.document_id,
                 page_id=spec.page_id,
+                page_number=spec.page_number,
             )
         if spec.source_type == SourceKind.document:
             assert isinstance(spec.library, str)
@@ -220,8 +332,15 @@ class PostgresSourceRepository(SourceRepository):
         )
 
     async def get_or_create(
-        self, spec: GenericSourceCreateRequest
+        self, spec: GenericSourceCreateRequest, *, context: GenericActor
     ) -> tuple[GenericSourceResponse, CreateResult]:
+        [result] = await self.get_or_create_batch([spec], context=context)
+        return result
+
+    async def _existing_or_created(
+        self, spec: GenericSourceCreateRequest, *, context: GenericActor, legacy: bool = False
+    ) -> tuple[Source, CreateResult]:
+        """Retain rows until the complete batch is ready for projection."""
         key = str(spec.url)
         await self._session.execute(
             select(func.pg_advisory_xact_lock(func.hashtextextended(key, 0)))
@@ -243,21 +362,84 @@ class PostgresSourceRepository(SourceRepository):
                 )
             if by_url is not None and by_url.id != by_identity.source_id:
                 raise ValueError("source URL conflicts with another source identity")
-            return by_identity, CreateResult.EXISTING
+            assert by_url is not None
+            return by_url, CreateResult.EXISTING
         if by_url is not None:
             raise ValueError("source URL is already registered with another identity")
-        source = self._new(spec)
+        source = self._new(spec, context)
+        if legacy:
+            source.created_at = None
+            source.created_by_user_id = None
+            source.created_by_api_key_id = None
         self._session.add(source)
         await commit(self._session, "source create violates a persistence constraint")
-        return source_response(source), CreateResult.CREATED
+        return source, CreateResult.CREATED
+
+    async def restore_legacy_source(
+        self, spec: GenericSourceCreateRequest, *, context: GenericActor,
+    ) -> tuple[GenericSourceResponse, CreateResult]:
+        source, result = await self._existing_or_created(spec, context=context, legacy=True)
+        await load_link_stats(self._session, [source])
+        return source_response(source), result
 
     async def get_or_create_batch(
-        self, specs: Sequence[GenericSourceCreateRequest]
+        self, specs: Sequence[GenericSourceCreateRequest], *, context: GenericActor
     ) -> list[tuple[GenericSourceResponse, CreateResult]]:
-        results: list[tuple[GenericSourceResponse, CreateResult]] = []
-        for spec in specs:
-            results.append(await self.get_or_create(spec))
-        return results
+        outcomes = [await self._existing_or_created(spec, context=context) for spec in specs]
+        # Project every result after all inserts, including existing sources:
+        # their document totals may have changed during this batch too.
+        await load_link_stats(self._session, [item for item, _ in outcomes])
+        return [
+            (source_response(item), result)
+            for item, result in outcomes
+        ]
+
+    @staticmethod
+    def _page_changes(payload: PagePatchRequest, page_number: int | None, state: VerificationState) -> dict[str, Any]:
+        """Requested fields that differ from the stored page; repeats change nothing."""
+        changes: dict[str, Any] = {}
+        if "page_number" in payload.model_fields_set and page_number != payload.page_number:
+            changes["page_number"] = payload.page_number
+        if "verification_state" in payload.model_fields_set and state != payload.verification_state:
+            changes["verification_state"] = payload.verification_state
+        return changes
+
+    async def patch_page(
+        self, source_id: uuid.UUID, payload: PagePatchRequest, *, context: GenericActor, touch: bool = True,
+    ) -> PageResponse | None:
+        row = (await self._session.execute(
+            select(Page.page_number, Page.verification_state).where(Page.id == source_id)
+        )).first()
+        if row is None:
+            return None
+        if self._page_changes(payload, row[0], row[1]):
+            # Touching the parent document locks further sources, so touching
+            # edits keep the graph lock order shared with merges and deletes.
+            if touch:
+                await lock_annotation_graph(self._session)
+            page = await self._session.scalar(
+                select(Page).where(Page.id == source_id).with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if page is None:
+                await self._session.rollback()
+                return None
+            changes = self._page_changes(payload, page.page_number, page.verification_state)
+            if changes:
+                if "page_number" in changes:
+                    page.page_number = changes["page_number"]
+                if "verification_state" in changes:
+                    verified = changes["verification_state"] == VerificationState.verified
+                    page.verification_state = changes["verification_state"]
+                    page.verified_at = datetime.now(timezone.utc) if verified else None
+                    page.verified_by_user_id = context.user_id if verified else None
+                    page.verified_by_api_key_id = getattr(context, "api_key_id", None) if verified else None
+                if touch:
+                    await touch_sources(self._session, [source_id], context)
+                await commit(self._session, "page update failed")
+            else:
+                await self._session.rollback()
+        return await self.get_page(source_id)
 
     async def delete(self, source_id: uuid.UUID, *, context: GenericActor) -> bool:
         return bool(await self.delete_batch([source_id], context=context))
@@ -455,6 +637,22 @@ class PostgresSourceRepository(SourceRepository):
             await self._source_text_scores(model, query, filters),
             await self._source_face_scores(model, query, filters),
         )
+        field, direction = query.effective_sort()
+        counts = (
+            annotation_counts([item[0] for item in ranked])
+            if field in ANNOTATION_COUNT_FIELDS else None
+        )
+        spec = None if field == RELEVANCE else self._sort_spec(model, field, direction, counts)
+        values: dict[uuid.UUID, tuple[object, ...]] = {}
+        if spec is not None and ranked:
+            statement = select(model.id, *sort_columns(spec))
+            if counts is not None:
+                statement = statement.outerjoin(counts, counts.c.owner_id == Source.id)
+            rows = await self._session.execute(
+                statement.where(model.id.in_([item[0] for item in ranked]))
+            )
+            values = {row[0]: tuple(row[1:]) for row in rows.all()}
+        ranked = sort_ranked(ranked, spec, direction, values)
         page, cursor = search_page(
             ranked,
             query.cursor,

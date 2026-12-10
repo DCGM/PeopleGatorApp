@@ -1,38 +1,28 @@
 """Tagged application releases: exact tested commit and digests on a production stack.
 
 A release tag selects its commit through the GitHub API (annotated or
-lightweight). The commit must be on main and have a successful main-push CI
-run; that run's images are promoted by digest. Routine updates never seed,
-restore or replace data. Migrations require a recorded backup, then a full
-runtime-role check, backend startup and routed readiness gate activation.
+lightweight). The commit must be on main and must be the one this workflow run
+tested and published as ``sha-<commit>`` images, which are pinned by digest.
+Routine updates never seed, restore or replace data. A pending migration first
+dumps the database into the private ``backups`` directory and verifies the
+archive; then migration, a full runtime-role check, backend startup and routed
+readiness gate activation.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import secrets
+import time
 
 from .core import DeployError
-from .host import INSTALL_DIR, Host, IneligibleRun, positive_int, routed_readiness, summary, write_private
-from . import config as descriptors
+from .host import INSTALL_DIR, Host, routed_readiness, summary, write_private
+from . import config
 
 TAG = re.compile(r"v[0-9]+(?:\.[0-9]+){0,3}(?:[-+][0-9A-Za-z.-]{1,64})?")
-FIXED = {"PEOPLE_GATOR_API__HOST", "PEOPLE_GATOR_API__PORT", "PEOPLE_GATOR_API__DEBUG", "PEOPLE_GATOR_API__RELOAD",
-         "PEOPLE_GATOR_API__PERSISTENCE__POSTGRES__SCHEMA_MODE", "PEOPLE_GATOR_API__CORS__ALLOW_ORIGIN_REGEX"}
-
-
-def env_keys(path: Path) -> set[str]:
-    keys = set()
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        key, separator, _ = line.partition("=")
-        if not separator or not re.fullmatch(r"PEOPLE_GATOR_API__[A-Z0-9_]+", key):
-            raise DeployError(f"{path}: only PEOPLE_GATOR_API__* KEY=value lines are supported")
-        keys.add(key)
-    return keys
 
 
 class Release(Host):
@@ -49,30 +39,6 @@ class Release(Host):
     def compose_release(self, env_file: Path, *args: str) -> list[str]:
         return ["docker", "compose", "--project-name", self.project, "--env-file", str(env_file),
                 "-f", str(INSTALL_DIR / "compose.release.yaml"), *args]
-
-    # Installation -------------------------------------------------------
-
-    def validate_inputs(self):
-        runtime, migration = Path(self.config["runtime_file"]), Path(self.config["migration_file"])
-        if runtime.resolve() == migration.resolve():
-            raise DeployError("runtime_file and migration_file must be separate private files")
-        for path in (runtime, migration):
-            if not descriptors.private_file(path):
-                raise DeployError(f"{path}: needs an owned mode-600 API environment file")
-            overridden = env_keys(path) & FIXED
-            if overridden:
-                raise DeployError(f"{path}: remove deployment-fixed settings {', '.join(sorted(overridden))}")
-        if not any(key.startswith("PEOPLE_GATOR_API__PERSISTENCE") for key in env_keys(migration)):
-            raise DeployError(f"{migration}: define the migration role's PostgreSQL connection")
-        keys = env_keys(runtime)
-        for prefix in ("PEOPLE_GATOR_API__PERSISTENCE", "PEOPLE_GATOR_API__STORAGE"):
-            if not any(key.startswith(prefix) for key in keys):
-                raise DeployError(f"{runtime}: define {prefix}* for the runtime role and private storage")
-
-    def install(self):
-        """External PostgreSQL/storage/proxy are checked, never created or deleted."""
-        self.validate_inputs()
-        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
 
     # Provenance ---------------------------------------------------------
 
@@ -92,24 +58,14 @@ class Release(Host):
         """True when ``head`` includes ``base`` (equal or descendant)."""
         return self.api(f"compare/{base}...{head}")["status"] in {"identical", "ahead"}
 
-    def eligible(self, tag: str, *, commit: str | None = None, run_id: int | None = None) -> tuple[str, dict]:
+    def eligible(self, tag: str, *, sha: str | None = None) -> tuple[str, dict]:
         self.check_access()
         resolved = self.tag_commit(tag)
-        if commit and commit != resolved:
-            raise DeployError(f"Release tag {tag} moved from {commit} to {resolved}; refusing a moved tag")
+        if sha and sha != resolved:
+            raise DeployError(f"Release tag {tag} moved from {sha} to {resolved}; refusing a moved tag")
         if not self.contains(resolved, "main"):
             raise DeployError(f"Release tag {tag} ({resolved}) is not on main; only reviewed main commits are released")
-        if run_id is None:
-            runs = self.api(f"actions/workflows/pr-ci.yml/runs?head_sha={resolved}&event=push&branch=main"
-                            "&status=success&per_page=20")["workflow_runs"]
-            if not runs:
-                raise IneligibleRun(f"No successful main-push PR CI run built {resolved}; push it to main and "
-                                    "wait for CI, or pass --run-id")
-            run_id = max(run["id"] for run in runs)
-        run = self.ci_run(run_id, event="push", branch="main")
-        if run["head_sha"] != resolved:
-            raise IneligibleRun(f"Run {run_id} built {run['head_sha']}, not tagged commit {resolved}")
-        return resolved, run
+        return resolved, self.build(resolved)
 
     # Deployment ---------------------------------------------------------
 
@@ -117,10 +73,12 @@ class Release(Host):
         return {"RELEASE_TAG": tag, "COMMIT_SHA": commit, "RELEASE_HOST": self.host,
                 "BACKEND_IMAGE": images["backend"], "FRONTEND_IMAGE": images["frontend"],
                 "RUNTIME_FILE": self.config["runtime_file"], "MIGRATION_FILE": self.config["migration_file"],
-                "DATABASE_NETWORK": self.config["database_network"], "WEB_NETWORK": self.config["web_network"],
-                "CERTIFICATE_RESOLVER": self.config.get("certificate_resolver", "tlschallenge"),
+                "DATABASE_NETWORK": self.config.get("database_network", "db"),
+                "WEB_NETWORK": self.config.get("web_network", "web"),
                 "CORS_ORIGIN_REGEX": f"^https://{re.escape(self.host)}$",
-                "BACKEND_MEMORY": self.config.get("backend_memory", "4g")}
+                "BACKEND_MEMORY": self.config.get("backend_memory", "4g"),
+                "TELEMETRY_FILE": self.config.get("telemetry_file", "/dev/null"),
+                "APPLICATION_OTEL_NETWORK": self.config["otel_network"] if "otel" in self.config else self.config.get("web_network", "web")}
 
     def state(self, name="state.json"):
         path = self.root / name
@@ -136,6 +94,53 @@ class Release(Host):
             return True
         except DeployError:
             return False
+
+    def backup(self, label: str) -> Path:
+        """Dump the database before a migration; return the private record of the verified archive.
+
+        The custom-format ``pg_dump`` archive lands in ``<state_dir>/backups`` and
+        must pass ``pg_restore --list``. Any failure leaves no archive and raises,
+        so the caller never migrates without a restorable backup.
+        """
+        directory = self.root / "backups"
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        directory.chmod(0o700)
+        connection = self.config["migration"]
+        created = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        dump = directory / f"{created}-before-{label}.dump"
+        partial = directory / f".{dump.name}.partial"
+        try:
+            with open(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb") as stream:
+                self.docker.run(self.postgres("pg_dump", "--format=custom", "--no-password", "-d", connection["database"],
+                                              role="migration"),
+                                stdout=stream, extra_env=self.postgres_env("migration"), timeout=3600,
+                                diagnostic=self.diagnostic_path())
+                stream.flush()
+                os.fsync(stream.fileno())
+            digest, size = hashlib.sha256(), 0
+            with open(partial, "rb") as stream:
+                while chunk := stream.read(1 << 20):
+                    digest.update(chunk)
+                    size += len(chunk)
+            if not size:
+                raise DeployError("pg_dump wrote an empty archive")
+            with open(partial, "rb") as stream:
+                self.docker.run(self.postgres("pg_restore", "--list"), stdin=stream, timeout=3600,
+                                diagnostic=self.diagnostic_path())
+            os.replace(partial, dump)
+        except DeployError as error:
+            raise DeployError(f"Database backup before {label} failed ({error}); nothing was migrated. Fix the cause "
+                              f"(database access, space in {directory}) and rerun the release") from None
+        finally:
+            partial.unlink(missing_ok=True)
+        current = self.state()
+        record = dump.with_suffix(".json")
+        write_private(record, json.dumps({
+            "file": str(dump), "sha256": digest.hexdigest(), "bytes": size, "created": created, "before": label,
+            "deployed": current and current["tag"], "database": connection["database"], "host": connection["host"],
+            "format": "pg_dump custom", "client_image": self.config.get("postgres_image", "pgvector/pgvector:pg18")}))
+        print(f"Database backup before {label}: {dump} ({size} bytes, sha256 {digest.hexdigest()})", flush=True)
+        return record
 
     def pending_activation(self):
         pending = self.state("activation.json")
@@ -188,14 +193,13 @@ class Release(Host):
         self.readiness()
         self.finish_activation(pending)
 
-    def deploy(self, tag: str, *, commit: str | None = None, run_id: int | None = None, backup_record=None) -> dict:
-        self.validate_inputs()
+    def deploy(self, tag: str, *, sha: str | None = None, backup_record=None) -> dict:
         self.reconcile_activation()
         journal = self.root / "activation.json"
         if journal.exists() and self.pending_activation()["record"]["tag"] != tag:
             raise DeployError(f"{journal}: an interrupted activation of another tag needs operator review; "
                               "inspect status, then rerun that tag's update or use recover")
-        resolved, run = self.eligible(tag, commit=commit, run_id=run_id)
+        resolved, run = self.eligible(tag, sha=sha)
         current = self.state()
         if current and current["tag"] == tag:
             if current["commit"] != resolved:
@@ -211,20 +215,23 @@ class Release(Host):
         write_private(candidate, self.dotenv(self.values(tag, resolved, images)))
         self.command(self.compose_release(candidate, "config", "--quiet"))
         if not self.schema_current(candidate):
-            if not backup_record or not descriptors.private_file(Path(backup_record)):
-                raise DeployError(f"Release {tag} needs a schema migration (or the database is unreachable). Take and "
-                                  "verify a database backup, then rerun with --backup-record <private file>; "
-                                  "see `release check` diagnostics in " + str(self.diagnostic_path()))
+            # A pending migration (or an unreachable database, which the dump
+            # reports) never proceeds without a verified backup.
+            if backup_record and not config.private_file(Path(backup_record)):
+                raise DeployError(f"Release {tag}: --backup-record must be a private mode-600 file; omit it to let "
+                                  "the release take its own backup")
+            backup_record = backup_record or self.backup(tag)
             self.command(self.compose_release(candidate, "run", "--rm", "--no-deps", "migrate"))
             self.command(self.compose_release(candidate, "run", "--rm", "--no-deps", "check"))
         record = {"tag": tag, "commit": resolved, "images": images,
-                  "version": [positive_int(run["id"]), positive_int(run["run_attempt"])],
+                  "version": [int(run.get("id") or 0), int(run.get("run_attempt") or 0)],
                   **({"backup_record": str(backup_record)} if backup_record else {})}
         self.activate(candidate, record)
         url = f"https://{self.host}"
         print(f"Release {tag} ready: {url} · {resolved}")
         summary(f"Release {tag}: [{url}]({url}) · `{resolved}`\n\n"
-                + "".join(f"- {part}: `{image}`\n" for part, image in images.items()) + "\n")
+                + "".join(f"- {part}: `{image}`\n" for part, image in images.items())
+                + (f"- pre-migration backup record: `{backup_record}`\n" if backup_record else "") + "\n")
         return {"tag": tag, "commit": resolved, "images": images, "changed": True}
 
     def recover(self) -> dict:
@@ -233,7 +240,6 @@ class Release(Host):
         Changing images never undoes migrations: an older image whose check
         rejects the current schema is refused, and no downgrade is attempted.
         """
-        self.validate_inputs()
         self.reconcile_activation()
         pending = self.pending_activation()
         if pending and pending["record"].get("recovered"):

@@ -117,6 +117,11 @@ export type DocumentLibraryOption = {
     library: string;
 };
 
+/**
+ * DocumentListSortField
+ */
+export type DocumentListSortField = 'annotations_total_count' | 'annotations_automatic_count' | 'annotations_manual_count' | 'annotations_verified_count' | 'annotations_unassigned_count' | 'faces_total_count' | 'faces_automatic_count' | 'faces_manual_count' | 'faces_verified_count' | 'faces_unassigned_count' | 'mentions_total_count' | 'mentions_automatic_count' | 'mentions_manual_count' | 'mentions_verified_count' | 'mentions_unassigned_count' | 'name' | 'document_id' | 'library' | 'page_count' | 'verified_page_count' | 'verified_page_percentage' | 'last_touched_at' | 'created_at';
+
 export type DocumentName = string;
 
 /**
@@ -125,15 +130,6 @@ export type DocumentName = string;
  * A document with its archive identity.
  */
 export type DocumentResponse = {
-    /**
-     * Source Id
-     */
-    source_id: string;
-    source_type: SourceKind;
-    /**
-     * Url
-     */
-    url: string;
     /**
      * Last Touched At
      */
@@ -146,6 +142,35 @@ export type DocumentResponse = {
      * Last Touched By Api Key Id
      */
     last_touched_by_api_key_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Created By User Id
+     */
+    created_by_user_id?: string | null;
+    /**
+     * Created By Api Key Id
+     */
+    created_by_api_key_id?: string | null;
+    /**
+     * Source Id
+     */
+    source_id: string;
+    source_type: SourceKind;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Created By User Name
+     */
+    created_by_user_name?: string | null;
+    /**
+     * Created By Api Key Name
+     */
+    created_by_api_key_name?: string | null;
     entity_link_stats?: EntityLinkStats;
     /**
      * Library
@@ -155,11 +180,58 @@ export type DocumentResponse = {
      * Document Id
      */
     document_id: string;
+    first_page_number?: PageNumber | null;
+    /**
+     * First Page Source Id
+     *
+     * First registered page by page number, unknowns last and source UUID ascending; independent of evidence filters.
+     */
+    first_page_source_id?: string | null;
+    /**
+     * Registered Page Count
+     *
+     * All registered pages in this library/document, independent of evidence filters.
+     */
+    registered_page_count?: number | null;
+    /**
+     * Linked Entity Count
+     *
+     * Distinct assigned entities across direct and page faces/mentions.
+     */
+    linked_entity_count?: number | null;
+    /**
+     * Last Touched By User Name
+     */
+    last_touched_by_user_name?: string | null;
+    /**
+     * Last Touched By Api Key Name
+     */
+    last_touched_by_api_key_name?: string | null;
     /**
      * Name
      */
     name?: string | null;
+    /**
+     * Derived from registered pages: verified when the document has at least one registered page and all of them are verified.
+     */
+    verification_state?: VerificationState;
+    /**
+     * Verified Page Count
+     *
+     * Registered pages in this library/document that are verified.
+     */
+    verified_page_count?: number | null;
 };
+
+/**
+ * DocumentSortField
+ */
+export type DocumentSortField = 'annotations_total_count' | 'annotations_automatic_count' | 'annotations_manual_count' | 'annotations_verified_count' | 'annotations_unassigned_count' | 'faces_total_count' | 'faces_automatic_count' | 'faces_manual_count' | 'faces_verified_count' | 'faces_unassigned_count' | 'mentions_total_count' | 'mentions_automatic_count' | 'mentions_manual_count' | 'mentions_verified_count' | 'mentions_unassigned_count' | 'relevance' | 'name' | 'document_id' | 'library' | 'page_count' | 'verified_page_count' | 'verified_page_percentage' | 'last_touched_at' | 'created_at';
+
+/**
+ * EntityAnnotation
+ */
+export type EntityAnnotation = 'faces' | 'aliases' | 'name';
 
 /**
  * EntityCreateRequest
@@ -290,53 +362,227 @@ export type EntityLinkStats = {
  */
 export type EntityListFilter = {
     /**
-     * Evidence Library
-     */
-    evidence_library?: Array<string>;
-    /**
-     * Evidence Source Id
-     */
-    evidence_source_id?: Array<string>;
-    /**
-     * Document Source Id
+     * Min Faces Total Count
      *
-     * Internal document source IDs; match faces or mentions on any page.
+     * Inclusive minimum faces total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
      */
-    document_source_id?: Array<string>;
+    min_faces_total_count?: MinimumCount;
     /**
-     * Evidence Touched From
+     * Max Faces Total Count
+     *
+     * Inclusive maximum faces total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
      */
-    evidence_touched_from?: string;
+    max_faces_total_count?: MinimumCount;
     /**
-     * Evidence Touched To
+     * Min Faces Verified Count
+     *
+     * Inclusive minimum faces verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
      */
-    evidence_touched_to?: string;
+    min_faces_verified_count?: MinimumCount;
     /**
-     * Evidence Touched By User Id
+     * Max Faces Verified Count
+     *
+     * Inclusive maximum faces verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
      */
-    evidence_touched_by_user_id?: Array<string>;
+    max_faces_verified_count?: MinimumCount;
     /**
-     * Evidence Touched By Api Key Id
+     * Min Faces Manual Count
+     *
+     * Inclusive minimum faces manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
      */
-    evidence_touched_by_api_key_id?: Array<string>;
+    min_faces_manual_count?: MinimumCount;
+    /**
+     * Max Faces Manual Count
+     *
+     * Inclusive maximum faces manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    max_faces_manual_count?: MinimumCount;
+    /**
+     * Min Faces Automatic Count
+     *
+     * Inclusive minimum faces automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    min_faces_automatic_count?: MinimumCount;
+    /**
+     * Max Faces Automatic Count
+     *
+     * Inclusive maximum faces automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    max_faces_automatic_count?: MinimumCount;
+    /**
+     * Min Mentions Total Count
+     *
+     * Inclusive minimum mentions total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    min_mentions_total_count?: MinimumCount;
+    /**
+     * Max Mentions Total Count
+     *
+     * Inclusive maximum mentions total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    max_mentions_total_count?: MinimumCount;
+    /**
+     * Min Mentions Verified Count
+     *
+     * Inclusive minimum mentions verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    min_mentions_verified_count?: MinimumCount;
+    /**
+     * Max Mentions Verified Count
+     *
+     * Inclusive maximum mentions verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    max_mentions_verified_count?: MinimumCount;
+    /**
+     * Min Mentions Manual Count
+     *
+     * Inclusive minimum mentions manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    min_mentions_manual_count?: MinimumCount;
+    /**
+     * Max Mentions Manual Count
+     *
+     * Inclusive maximum mentions manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    max_mentions_manual_count?: MinimumCount;
+    /**
+     * Min Mentions Automatic Count
+     *
+     * Inclusive minimum mentions automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    min_mentions_automatic_count?: MinimumCount;
+    /**
+     * Max Mentions Automatic Count
+     *
+     * Inclusive maximum mentions automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    max_mentions_automatic_count?: MinimumCount;
+    /**
+     * Min Annotations Total Count
+     *
+     * Inclusive minimum annotations total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    min_annotations_total_count?: MinimumCount;
+    /**
+     * Max Annotations Total Count
+     *
+     * Inclusive maximum annotations total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    max_annotations_total_count?: MinimumCount;
+    /**
+     * Min Annotations Verified Count
+     *
+     * Inclusive minimum annotations verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    min_annotations_verified_count?: MinimumCount;
+    /**
+     * Max Annotations Verified Count
+     *
+     * Inclusive maximum annotations verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    max_annotations_verified_count?: MinimumCount;
+    /**
+     * Min Annotations Manual Count
+     *
+     * Inclusive minimum annotations manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    min_annotations_manual_count?: MinimumCount;
+    /**
+     * Max Annotations Manual Count
+     *
+     * Inclusive maximum annotations manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    max_annotations_manual_count?: MinimumCount;
+    /**
+     * Min Annotations Automatic Count
+     *
+     * Inclusive minimum annotations automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    min_annotations_automatic_count?: MinimumCount;
+    /**
+     * Max Annotations Automatic Count
+     *
+     * Inclusive maximum annotations automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+     */
+    max_annotations_automatic_count?: MinimumCount;
+    /**
+     * Created From
+     *
+     * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+     */
+    created_from?: string;
+    /**
+     * Created To
+     *
+     * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+     */
+    created_to?: string;
+    /**
+     * Created By User Id
+     *
+     * Users who created this record, not its source or latest editor; repeated users combine with OR.
+     */
+    created_by_user_id?: Array<string>;
+    /**
+     * Created By Api Key Id
+     *
+     * API keys used to create this record; unknown creation and user-only registrations do not match.
+     */
+    created_by_api_key_id?: Array<string>;
     /**
      * Entity Link State
      *
-     * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
+     * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
      */
     entity_link_state?: Array<EntityLinkState>;
+    /**
+     * Library
+     *
+     * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+     */
+    library?: Array<string>;
+    /**
+     * Document Source Id
+     *
+     * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+     */
+    document_source_id?: Array<string>;
+    /**
+     * Page Source Id
+     *
+     * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+     */
+    page_source_id?: Array<string>;
+    /**
+     * Last Touched From
+     *
+     * Inclusive, timezone-aware lower bound of the record's latest recorded change.
+     */
+    last_touched_from?: string;
+    /**
+     * Last Touched To
+     *
+     * Inclusive, timezone-aware upper bound of the record's latest recorded change.
+     */
+    last_touched_to?: string;
+    /**
+     * Last Touched By User Id
+     *
+     * Users who made the record's latest recorded change; unknown history never matches.
+     */
+    last_touched_by_user_id?: Array<string>;
+    /**
+     * Last Touched By Api Key Id
+     *
+     * Registered API keys used for the record's latest recorded change.
+     */
+    last_touched_by_api_key_id?: Array<string>;
     /**
      * Entity Id
      *
      * The unique identifiers of the entities.
      */
     entity_id?: Array<string>;
-    /**
-     * Entity Type
-     *
-     * The exact type of the entity.
-     */
-    entity_type?: Array<EntityType>;
     /**
      * Wikidata Id
      *
@@ -380,30 +626,17 @@ export type EntityListFilter = {
      */
     has_detections?: boolean;
     /**
-     * Last Touched From
+     * Entity Type
      *
-     * Inclusive UTC lower bound of the last touch.
+     * The exact type of the entity.
      */
-    last_touched_from?: string;
-    /**
-     * Last Touched To
-     *
-     * Inclusive UTC upper bound of the last touch.
-     */
-    last_touched_to?: string;
-    /**
-     * Last Touched By User Id
-     *
-     * Users responsible for the last touch, independent of entity ownership.
-     */
-    last_touched_by_user_id?: Array<string>;
-    /**
-     * Last Touched By Api Key Id
-     *
-     * Registered API keys used for the last touch.
-     */
-    last_touched_by_api_key_id?: Array<string>;
+    entity_type?: Array<EntityType>;
 };
+
+/**
+ * EntityListSortField
+ */
+export type EntityListSortField = 'faces_total_count' | 'faces_verified_count' | 'faces_manual_count' | 'faces_automatic_count' | 'mentions_total_count' | 'mentions_verified_count' | 'mentions_manual_count' | 'mentions_automatic_count' | 'annotations_total_count' | 'annotations_verified_count' | 'annotations_manual_count' | 'annotations_automatic_count' | 'name' | 'entity_id' | 'last_touched_at' | 'created_at';
 
 /**
  * EntityMergeBatchRequest
@@ -616,6 +849,18 @@ export type EntityPatchRequest = {
  */
 export type EntityResponse = {
     /**
+     * Last Touched At
+     */
+    last_touched_at?: string | null;
+    /**
+     * Last Touched By User Id
+     */
+    last_touched_by_user_id?: string | null;
+    /**
+     * Last Touched By Api Key Id
+     */
+    last_touched_by_api_key_id?: string | null;
+    /**
      * Created At
      */
     created_at?: string | null;
@@ -692,19 +937,12 @@ export type EntityResponse = {
      */
     thumbnail_mode?: 'automatic' | 'manual';
     entity_link_stats?: EntityLinkStats;
-    /**
-     * Last Touched At
-     */
-    last_touched_at?: string | null;
-    /**
-     * Last Touched By User Id
-     */
-    last_touched_by_user_id?: string | null;
-    /**
-     * Last Touched By Api Key Id
-     */
-    last_touched_by_api_key_id?: string | null;
 };
+
+/**
+ * EntitySortField
+ */
+export type EntitySortField = 'faces_total_count' | 'faces_verified_count' | 'faces_manual_count' | 'faces_automatic_count' | 'mentions_total_count' | 'mentions_verified_count' | 'mentions_manual_count' | 'mentions_automatic_count' | 'annotations_total_count' | 'annotations_verified_count' | 'annotations_manual_count' | 'annotations_automatic_count' | 'relevance' | 'name' | 'entity_id' | 'last_touched_at' | 'created_at';
 
 /**
  * EntityType
@@ -754,9 +992,9 @@ export type FaceCreateRequest = {
     /**
      * Embeddings
      *
-     * The embeddings of the face detection.
+     * The embeddings of the face detection. Omit it or send null when no model produced a usable vector; all-zero vectors are rejected.
      */
-    embeddings?: Array<ModelEmbeddingFaceModelStub>;
+    embeddings?: Array<ModelEmbeddingFaceModelStub> | null;
     /**
      * Source Id
      *
@@ -777,6 +1015,11 @@ export type FaceCreateRequest = {
  * Types of keypoints for face detection.
  */
 export type FaceKeypointType = 'left_eye' | 'right_eye' | 'nose' | 'left_mouth_corner' | 'right_mouth_corner';
+
+/**
+ * FaceListSortField
+ */
+export type FaceListSortField = 'detection_id' | 'last_touched_at' | 'link_state' | 'confidence' | 'source' | 'person';
 
 /**
  * FaceModelListResponse
@@ -838,9 +1081,9 @@ export type FacePatchBatchItem = {
     /**
      * Embeddings
      *
-     * When provided, upsert each named model vector; unmentioned vectors remain unchanged. An empty list is a no-op.
+     * When provided, upsert each named model vector; unmentioned vectors remain unchanged. An empty list or null is a no-op. All-zero vectors are rejected.
      */
-    embeddings?: Array<ModelEmbeddingFaceModelStub>;
+    embeddings?: Array<ModelEmbeddingFaceModelStub> | null;
     /**
      * Detection Id
      *
@@ -868,9 +1111,9 @@ export type FacePatchRequest = {
     /**
      * Embeddings
      *
-     * When provided, upsert each named model vector; unmentioned vectors remain unchanged. An empty list is a no-op.
+     * When provided, upsert each named model vector; unmentioned vectors remain unchanged. An empty list or null is a no-op. All-zero vectors are rejected.
      */
-    embeddings?: Array<ModelEmbeddingFaceModelStub>;
+    embeddings?: Array<ModelEmbeddingFaceModelStub> | null;
 };
 
 /**
@@ -879,18 +1122,6 @@ export type FacePatchRequest = {
  * A single face detection record.
  */
 export type FaceResponse = {
-    /**
-     * Created At
-     */
-    created_at?: string | null;
-    /**
-     * Created By User Id
-     */
-    created_by_user_id?: string | null;
-    /**
-     * Created By Api Key Id
-     */
-    created_by_api_key_id?: string | null;
     /**
      * Last Touched At
      */
@@ -903,6 +1134,18 @@ export type FaceResponse = {
      * Last Touched By Api Key Id
      */
     last_touched_by_api_key_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Created By User Id
+     */
+    created_by_user_id?: string | null;
+    /**
+     * Created By Api Key Id
+     */
+    created_by_api_key_id?: string | null;
     entity_link_state?: EntityLinkState | null;
     /**
      * Entity Link Verified By User Id
@@ -973,6 +1216,11 @@ export type FaceResponse = {
 };
 
 /**
+ * FaceSortField
+ */
+export type FaceSortField = 'relevance' | 'detection_id' | 'last_touched_at' | 'link_state' | 'confidence' | 'source' | 'person';
+
+/**
  * FileUploadResponse
  *
  * Receipt returned after a source's file has been successfully stored.
@@ -1029,15 +1277,6 @@ export type FoundDocument = {
      */
     score: number;
     /**
-     * Source Id
-     */
-    source_id: string;
-    source_type: SourceKind;
-    /**
-     * Url
-     */
-    url: string;
-    /**
      * Last Touched At
      */
     last_touched_at?: string | null;
@@ -1049,6 +1288,35 @@ export type FoundDocument = {
      * Last Touched By Api Key Id
      */
     last_touched_by_api_key_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Created By User Id
+     */
+    created_by_user_id?: string | null;
+    /**
+     * Created By Api Key Id
+     */
+    created_by_api_key_id?: string | null;
+    /**
+     * Source Id
+     */
+    source_id: string;
+    source_type: SourceKind;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Created By User Name
+     */
+    created_by_user_name?: string | null;
+    /**
+     * Created By Api Key Name
+     */
+    created_by_api_key_name?: string | null;
     entity_link_stats?: EntityLinkStats;
     /**
      * Library
@@ -1058,10 +1326,47 @@ export type FoundDocument = {
      * Document Id
      */
     document_id: string;
+    first_page_number?: PageNumber | null;
+    /**
+     * First Page Source Id
+     *
+     * First registered page by page number, unknowns last and source UUID ascending; independent of evidence filters.
+     */
+    first_page_source_id?: string | null;
+    /**
+     * Registered Page Count
+     *
+     * All registered pages in this library/document, independent of evidence filters.
+     */
+    registered_page_count?: number | null;
+    /**
+     * Linked Entity Count
+     *
+     * Distinct assigned entities across direct and page faces/mentions.
+     */
+    linked_entity_count?: number | null;
+    /**
+     * Last Touched By User Name
+     */
+    last_touched_by_user_name?: string | null;
+    /**
+     * Last Touched By Api Key Name
+     */
+    last_touched_by_api_key_name?: string | null;
     /**
      * Name
      */
     name?: string | null;
+    /**
+     * Derived from registered pages: verified when the document has at least one registered page and all of them are verified.
+     */
+    verification_state?: VerificationState;
+    /**
+     * Verified Page Count
+     *
+     * Registered pages in this library/document that are verified.
+     */
+    verified_page_count?: number | null;
 };
 
 /**
@@ -1086,6 +1391,18 @@ export type FoundEntity = {
      * Final reciprocal-rank-fusion score. Higher values rank first.
      */
     score: number;
+    /**
+     * Last Touched At
+     */
+    last_touched_at?: string | null;
+    /**
+     * Last Touched By User Id
+     */
+    last_touched_by_user_id?: string | null;
+    /**
+     * Last Touched By Api Key Id
+     */
+    last_touched_by_api_key_id?: string | null;
     /**
      * Created At
      */
@@ -1164,18 +1481,6 @@ export type FoundEntity = {
     thumbnail_mode?: 'automatic' | 'manual';
     entity_link_stats?: EntityLinkStats;
     /**
-     * Last Touched At
-     */
-    last_touched_at?: string | null;
-    /**
-     * Last Touched By User Id
-     */
-    last_touched_by_user_id?: string | null;
-    /**
-     * Last Touched By Api Key Id
-     */
-    last_touched_by_api_key_id?: string | null;
-    /**
      * Matched Detection Ids
      *
      * Actual face-similarity witnesses for this result; never an arbitrary portrait.
@@ -1208,18 +1513,6 @@ export type FoundFace = {
      */
     score: number;
     /**
-     * Created At
-     */
-    created_at?: string | null;
-    /**
-     * Created By User Id
-     */
-    created_by_user_id?: string | null;
-    /**
-     * Created By Api Key Id
-     */
-    created_by_api_key_id?: string | null;
-    /**
      * Last Touched At
      */
     last_touched_at?: string | null;
@@ -1231,6 +1524,18 @@ export type FoundFace = {
      * Last Touched By Api Key Id
      */
     last_touched_by_api_key_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Created By User Id
+     */
+    created_by_user_id?: string | null;
+    /**
+     * Created By Api Key Id
+     */
+    created_by_api_key_id?: string | null;
     entity_link_state?: EntityLinkState | null;
     /**
      * Entity Link Verified By User Id
@@ -1325,15 +1630,6 @@ export type FoundPage = {
      */
     score: number;
     /**
-     * Source Id
-     */
-    source_id: string;
-    source_type: SourceKind;
-    /**
-     * Url
-     */
-    url: string;
-    /**
      * Last Touched At
      */
     last_touched_at?: string | null;
@@ -1345,6 +1641,35 @@ export type FoundPage = {
      * Last Touched By Api Key Id
      */
     last_touched_by_api_key_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Created By User Id
+     */
+    created_by_user_id?: string | null;
+    /**
+     * Created By Api Key Id
+     */
+    created_by_api_key_id?: string | null;
+    /**
+     * Source Id
+     */
+    source_id: string;
+    source_type: SourceKind;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Created By User Name
+     */
+    created_by_user_name?: string | null;
+    /**
+     * Created By Api Key Name
+     */
+    created_by_api_key_name?: string | null;
     entity_link_stats?: EntityLinkStats;
     /**
      * Library
@@ -1358,6 +1683,189 @@ export type FoundPage = {
      * Page Id
      */
     page_id: string;
+    page_number?: PageNumber | null;
+    /**
+     * Registered Page Count
+     *
+     * Registered pages in this library/document, not the original document length.
+     */
+    registered_page_count?: number | null;
+    verification_state?: VerificationState;
+    /**
+     * Verified At
+     */
+    verified_at?: string | null;
+    /**
+     * Verified By User Id
+     */
+    verified_by_user_id?: string | null;
+    /**
+     * Verified By Api Key Id
+     */
+    verified_by_api_key_id?: string | null;
+};
+
+/**
+ * FoundPerson
+ *
+ * A single person search result.
+ */
+export type FoundPerson = {
+    /**
+     * First Name
+     *
+     * Given name.
+     */
+    first_name?: string | null;
+    /**
+     * Middle Names
+     *
+     * Space-separated middle names.
+     */
+    middle_names?: string | null;
+    /**
+     * Surname
+     *
+     * Family name.
+     */
+    surname?: string | null;
+    /**
+     * Birth Date
+     *
+     * Date of birth at its precision: YYYY, YYYY-MM or YYYY-MM-DD.
+     */
+    birth_date?: string | null;
+    /**
+     * Birth Date Precision
+     *
+     * Wikidata precision of birth_date (9 year, 10 month, 11 day); null exactly when birth_date is.
+     */
+    birth_date_precision?: number | null;
+    /**
+     * Death Date
+     *
+     * Date of death at its precision: YYYY, YYYY-MM or YYYY-MM-DD.
+     */
+    death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Wikidata precision of death_date (9 year, 10 month, 11 day); null exactly when death_date is.
+     */
+    death_date_precision?: number | null;
+    /**
+     * Text Score
+     *
+     * Aggregated text relevance, or None when text was not requested.
+     */
+    text_score?: number | null;
+    /**
+     * Face Score
+     *
+     * Aggregated cosine similarity, or None when faces were not requested.
+     */
+    face_score?: number | null;
+    /**
+     * Score
+     *
+     * Final reciprocal-rank-fusion score. Higher values rank first.
+     */
+    score: number;
+    /**
+     * Last Touched At
+     */
+    last_touched_at?: string | null;
+    /**
+     * Last Touched By User Id
+     */
+    last_touched_by_user_id?: string | null;
+    /**
+     * Last Touched By Api Key Id
+     */
+    last_touched_by_api_key_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Created By User Id
+     */
+    created_by_user_id?: string | null;
+    /**
+     * Created By Api Key Id
+     */
+    created_by_api_key_id?: string | null;
+    /**
+     * Entity Id
+     *
+     * The unique identifier of the entity.
+     */
+    entity_id: string;
+    /**
+     * The type of the entity.
+     */
+    entity_type: EntityType;
+    /**
+     * Name
+     *
+     * The name of the entity.
+     */
+    name: string;
+    /**
+     * Description
+     *
+     * A detailed description of the entity.
+     */
+    description?: string | null;
+    /**
+     * Short Description
+     *
+     * A brief description of the entity.
+     */
+    short_description?: string | null;
+    /**
+     * Aliases
+     *
+     * Alternative names or aliases for the entity.
+     */
+    aliases?: Array<string> | null;
+    /**
+     * Wikidata Id
+     *
+     * The Wikidata identifier for the entity.
+     */
+    wikidata_id?: string | null;
+    /**
+     * Nlcr Authority Id
+     *
+     * The NLCR authority identifier for the entity.
+     */
+    nlcr_authority_id?: string | null;
+    /**
+     * User Id
+     *
+     * The unique identifier of the user who created or owns the entity.
+     */
+    user_id: string;
+    /**
+     * Thumbnail Face Id
+     *
+     * Persisted effective portrait face; null means no eligible portrait. Load through authenticated GET /api/v1/faces/{id}/aligned_crop.
+     */
+    thumbnail_face_id?: string | null;
+    /**
+     * Thumbnail Mode
+     *
+     * Selection policy. Automatic with a null thumbnail_face_id means no thumbnail. Non-person entities always have automatic/null.
+     */
+    thumbnail_mode?: 'automatic' | 'manual';
+    entity_link_stats?: EntityLinkStats;
+    /**
+     * Matched Detection Ids
+     *
+     * Actual face-similarity witnesses for this result; never an arbitrary portrait.
+     */
+    matched_detection_ids?: Array<string>;
 };
 
 /**
@@ -1613,6 +2121,34 @@ export type GenericListResponseFoundPage = {
 };
 
 /**
+ * GenericListResponse[FoundPerson]
+ */
+export type GenericListResponseFoundPerson = {
+    /**
+     * Items
+     */
+    items: Array<FoundPerson>;
+    /**
+     * Limit
+     *
+     * The requested page size, not the number of returned items.
+     */
+    limit: number;
+    /**
+     * Total Count
+     *
+     * Count of all records matching the filter before cursor and limit, or None when it was not requested.
+     */
+    total_count?: number | null;
+    /**
+     * Cursor
+     *
+     * Opaque exclusive cursor for the next page, or None when no later item exists. It is valid only with the same query inputs; clients must not parse or construct it.
+     */
+    cursor?: string | null;
+};
+
+/**
  * GenericListResponse[ImageResponse]
  */
 export type GenericListResponseImageResponse = {
@@ -1669,6 +2205,34 @@ export type GenericListResponsePageResponse = {
 };
 
 /**
+ * GenericListResponse[PersonResponse]
+ */
+export type GenericListResponsePersonResponse = {
+    /**
+     * Items
+     */
+    items: Array<PersonResponse>;
+    /**
+     * Limit
+     *
+     * The requested page size, not the number of returned items.
+     */
+    limit: number;
+    /**
+     * Total Count
+     *
+     * Count of all records matching the filter before cursor and limit, or None when it was not requested.
+     */
+    total_count?: number | null;
+    /**
+     * Cursor
+     *
+     * Opaque exclusive cursor for the next page, or None when no later item exists. It is valid only with the same query inputs; clients must not parse or construct it.
+     */
+    cursor?: string | null;
+};
+
+/**
  * GenericListResponse[SourceResponseBase]
  */
 export type GenericListResponseSourceResponseBase = {
@@ -1676,6 +2240,34 @@ export type GenericListResponseSourceResponseBase = {
      * Items
      */
     items: Array<SourceResponseBase>;
+    /**
+     * Limit
+     *
+     * The requested page size, not the number of returned items.
+     */
+    limit: number;
+    /**
+     * Total Count
+     *
+     * Count of all records matching the filter before cursor and limit, or None when it was not requested.
+     */
+    total_count?: number | null;
+    /**
+     * Cursor
+     *
+     * Opaque exclusive cursor for the next page, or None when no later item exists. It is valid only with the same query inputs; clients must not parse or construct it.
+     */
+    cursor?: string | null;
+};
+
+/**
+ * GenericListResponse[TextMentionGroup]
+ */
+export type GenericListResponseTextMentionGroup = {
+    /**
+     * Items
+     */
+    items: Array<TextMentionGroup>;
     /**
      * Limit
      *
@@ -1791,15 +2383,6 @@ export type ImageCreateRequest = {
  */
 export type ImageResponse = {
     /**
-     * Source Id
-     */
-    source_id: string;
-    source_type: SourceKind;
-    /**
-     * Url
-     */
-    url: string;
-    /**
      * Last Touched At
      */
     last_touched_at?: string | null;
@@ -1811,6 +2394,35 @@ export type ImageResponse = {
      * Last Touched By Api Key Id
      */
     last_touched_by_api_key_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Created By User Id
+     */
+    created_by_user_id?: string | null;
+    /**
+     * Created By Api Key Id
+     */
+    created_by_api_key_id?: string | null;
+    /**
+     * Source Id
+     */
+    source_id: string;
+    source_type: SourceKind;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Created By User Name
+     */
+    created_by_user_name?: string | null;
+    /**
+     * Created By Api Key Name
+     */
+    created_by_api_key_name?: string | null;
 };
 
 /**
@@ -1891,6 +2503,8 @@ export type KeypointFaceKeypointType = {
  */
 export type Language = 'cs' | 'en' | 'de';
 
+export type MinimumCount = number;
+
 /**
  * ModelEmbedding[FaceModelStub]
  */
@@ -1899,7 +2513,7 @@ export type ModelEmbeddingFaceModelStub = {
     /**
      * Vector
      *
-     * A non-empty, finite vector whose dimension must match model_identifier.
+     * A non-empty, finite, nonzero vector whose dimension must match model_identifier. Omit the embedding when the model produced no usable vector.
      */
     vector: Array<number>;
 };
@@ -1958,6 +2572,10 @@ export type PageCreateRequest = {
      * Page Id
      */
     page_id: string;
+    /**
+     * 1-based document position; null means unknown. Reimports preserve existing annotations.
+     */
+    page_number?: PageNumber | null;
 };
 
 /**
@@ -1988,20 +2606,31 @@ export type PageLayoutModel = {
 };
 
 /**
+ * PageListSortField
+ */
+export type PageListSortField = 'annotations_total_count' | 'annotations_automatic_count' | 'annotations_manual_count' | 'annotations_verified_count' | 'annotations_unassigned_count' | 'faces_total_count' | 'faces_automatic_count' | 'faces_manual_count' | 'faces_verified_count' | 'faces_unassigned_count' | 'mentions_total_count' | 'mentions_automatic_count' | 'mentions_manual_count' | 'mentions_verified_count' | 'mentions_unassigned_count' | 'page_number' | 'library' | 'document_id' | 'page_id' | 'last_touched_at' | 'created_at';
+
+export type PageNumber = number;
+
+/**
+ * PagePatchRequest
+ *
+ * Omission preserves numbering; null explicitly clears it.
+ */
+export type PagePatchRequest = {
+    page_number?: PageNumber | null;
+    /**
+     * Verify the page or remove its verification; omission preserves it. Repeating the current state changes nothing.
+     */
+    verification_state?: VerificationState | null;
+};
+
+/**
  * PageResponse
  *
  * A page with its archive identity.
  */
 export type PageResponse = {
-    /**
-     * Source Id
-     */
-    source_id: string;
-    source_type: SourceKind;
-    /**
-     * Url
-     */
-    url: string;
     /**
      * Last Touched At
      */
@@ -2014,6 +2643,35 @@ export type PageResponse = {
      * Last Touched By Api Key Id
      */
     last_touched_by_api_key_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Created By User Id
+     */
+    created_by_user_id?: string | null;
+    /**
+     * Created By Api Key Id
+     */
+    created_by_api_key_id?: string | null;
+    /**
+     * Source Id
+     */
+    source_id: string;
+    source_type: SourceKind;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Created By User Name
+     */
+    created_by_user_name?: string | null;
+    /**
+     * Created By Api Key Name
+     */
+    created_by_api_key_name?: string | null;
     entity_link_stats?: EntityLinkStats;
     /**
      * Library
@@ -2027,7 +2685,647 @@ export type PageResponse = {
      * Page Id
      */
     page_id: string;
+    page_number?: PageNumber | null;
+    /**
+     * Registered Page Count
+     *
+     * Registered pages in this library/document, not the original document length.
+     */
+    registered_page_count?: number | null;
+    verification_state?: VerificationState;
+    /**
+     * Verified At
+     */
+    verified_at?: string | null;
+    /**
+     * Verified By User Id
+     */
+    verified_by_user_id?: string | null;
+    /**
+     * Verified By Api Key Id
+     */
+    verified_by_api_key_id?: string | null;
 };
+
+/**
+ * PageSortField
+ */
+export type PageSortField = 'annotations_total_count' | 'annotations_automatic_count' | 'annotations_manual_count' | 'annotations_verified_count' | 'annotations_unassigned_count' | 'faces_total_count' | 'faces_automatic_count' | 'faces_manual_count' | 'faces_verified_count' | 'faces_unassigned_count' | 'mentions_total_count' | 'mentions_automatic_count' | 'mentions_manual_count' | 'mentions_verified_count' | 'mentions_unassigned_count' | 'page_number' | 'relevance' | 'library' | 'document_id' | 'page_id' | 'last_touched_at' | 'created_at';
+
+/**
+ * PersonCreateRequest
+ *
+ * Request body for creating or replacing a person.
+ */
+export type PersonCreateRequest = {
+    /**
+     * First Name
+     *
+     * Person only: given name.
+     */
+    first_name?: string | null;
+    /**
+     * Middle Names
+     *
+     * Person only: space-separated middle names; repeated and surrounding whitespace is normalized.
+     */
+    middle_names?: string | null;
+    /**
+     * Surname
+     *
+     * Person only: family name.
+     */
+    surname?: string | null;
+    /**
+     * Birth Date
+     *
+     * Person only: date of birth as YYYY, YYYY-MM or YYYY-MM-DD; its format sets birth_date_precision unless that is given.
+     */
+    birth_date?: string | null;
+    /**
+     * Birth Date Precision
+     *
+     * Person only: Wikidata precision of birth_date, 9 (year), 10 (month) or 11 (day), sent with birth_date and no finer than its format; omit or null to use the format's precision.
+     */
+    birth_date_precision?: 9 | 10 | 11 | null;
+    /**
+     * Death Date
+     *
+     * Person only: date of death as YYYY, YYYY-MM or YYYY-MM-DD; its period must not end before the birth period starts.
+     */
+    death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Person only: Wikidata precision of death_date, 9 (year), 10 (month) or 11 (day), sent with death_date and no finer than its format; omit or null to use the format's precision.
+     */
+    death_date_precision?: 9 | 10 | 11 | null;
+    /**
+     * Entity Type
+     *
+     * Always person.
+     */
+    entity_type?: 'person';
+    /**
+     * Name
+     *
+     * The name of the entity.
+     */
+    name: string;
+    /**
+     * Description
+     *
+     * A detailed description of the entity.
+     */
+    description?: string | null;
+    /**
+     * Short Description
+     *
+     * A brief description of the entity.
+     */
+    short_description?: string | null;
+    /**
+     * Aliases
+     *
+     * Alternative names or aliases for the entity.
+     */
+    aliases?: Array<string>;
+    /**
+     * Wikidata Id
+     *
+     * The Wikidata identifier for the entity.
+     */
+    wikidata_id?: string | null;
+    /**
+     * Nlcr Authority Id
+     *
+     * The NLCR authority identifier for the entity.
+     */
+    nlcr_authority_id?: string | null;
+};
+
+/**
+ * PersonListSortField
+ */
+export type PersonListSortField = 'faces_total_count' | 'faces_verified_count' | 'faces_manual_count' | 'faces_automatic_count' | 'mentions_total_count' | 'mentions_verified_count' | 'mentions_manual_count' | 'mentions_automatic_count' | 'annotations_total_count' | 'annotations_verified_count' | 'annotations_manual_count' | 'annotations_automatic_count' | 'name' | 'surname' | 'birth_date' | 'death_date' | 'entity_id' | 'last_touched_at' | 'created_at';
+
+/**
+ * PersonMergeBatchRequest
+ *
+ * Merge people into the person in the URL; the target keeps its person fields unless set.
+ */
+export type PersonMergeBatchRequest = {
+    /**
+     * First Name
+     *
+     * Person only: given name.
+     */
+    first_name?: string | null;
+    /**
+     * Middle Names
+     *
+     * Person only: space-separated middle names; repeated and surrounding whitespace is normalized.
+     */
+    middle_names?: string | null;
+    /**
+     * Surname
+     *
+     * Person only: family name.
+     */
+    surname?: string | null;
+    /**
+     * Birth Date
+     *
+     * Person only: date of birth as YYYY, YYYY-MM or YYYY-MM-DD; its format sets birth_date_precision unless that is given.
+     */
+    birth_date?: string | null;
+    /**
+     * Birth Date Precision
+     *
+     * Person only: Wikidata precision of birth_date, 9 (year), 10 (month) or 11 (day), sent with birth_date and no finer than its format; omit or null to use the format's precision.
+     */
+    birth_date_precision?: 9 | 10 | 11 | null;
+    /**
+     * Death Date
+     *
+     * Person only: date of death as YYYY, YYYY-MM or YYYY-MM-DD; its period must not end before the birth period starts.
+     */
+    death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Person only: Wikidata precision of death_date, 9 (year), 10 (month) or 11 (day), sent with death_date and no finer than its format; omit or null to use the format's precision.
+     */
+    death_date_precision?: 9 | 10 | 11 | null;
+    /**
+     * Description
+     *
+     * New target description; null clears it and omission preserves it.
+     */
+    description?: string | null;
+    /**
+     * Short Description
+     *
+     * New target short description; null clears it and omission preserves it.
+     */
+    short_description?: string | null;
+    /**
+     * Source Entity Ids
+     */
+    source_entity_ids: Array<string>;
+};
+
+/**
+ * PersonMergeBatchResponse
+ *
+ * Result of merging and deleting source people.
+ */
+export type PersonMergeBatchResponse = {
+    /**
+     * Source Entity Ids
+     */
+    source_entity_ids: Array<string>;
+    /**
+     * Target Entity Id
+     */
+    target_entity_id: string;
+    /**
+     * Faces Reassigned
+     */
+    faces_reassigned: number;
+    /**
+     * Text Mentions Reassigned
+     */
+    text_mentions_reassigned: number;
+    merged_entity: PersonResponse;
+};
+
+/**
+ * PersonMergeFromRequest
+ *
+ * Merge one person into the person in the URL; the target keeps its person fields unless set.
+ */
+export type PersonMergeFromRequest = {
+    /**
+     * First Name
+     *
+     * Person only: given name.
+     */
+    first_name?: string | null;
+    /**
+     * Middle Names
+     *
+     * Person only: space-separated middle names; repeated and surrounding whitespace is normalized.
+     */
+    middle_names?: string | null;
+    /**
+     * Surname
+     *
+     * Person only: family name.
+     */
+    surname?: string | null;
+    /**
+     * Birth Date
+     *
+     * Person only: date of birth as YYYY, YYYY-MM or YYYY-MM-DD; its format sets birth_date_precision unless that is given.
+     */
+    birth_date?: string | null;
+    /**
+     * Birth Date Precision
+     *
+     * Person only: Wikidata precision of birth_date, 9 (year), 10 (month) or 11 (day), sent with birth_date and no finer than its format; omit or null to use the format's precision.
+     */
+    birth_date_precision?: 9 | 10 | 11 | null;
+    /**
+     * Death Date
+     *
+     * Person only: date of death as YYYY, YYYY-MM or YYYY-MM-DD; its period must not end before the birth period starts.
+     */
+    death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Person only: Wikidata precision of death_date, 9 (year), 10 (month) or 11 (day), sent with death_date and no finer than its format; omit or null to use the format's precision.
+     */
+    death_date_precision?: 9 | 10 | 11 | null;
+    /**
+     * Description
+     *
+     * New target description; null clears it and omission preserves it.
+     */
+    description?: string | null;
+    /**
+     * Short Description
+     *
+     * New target short description; null clears it and omission preserves it.
+     */
+    short_description?: string | null;
+    /**
+     * Source Entity Id
+     */
+    source_entity_id: string;
+};
+
+/**
+ * PersonMergeResponse
+ *
+ * Result of merging and deleting one source person.
+ */
+export type PersonMergeResponse = {
+    /**
+     * Source Entity Id
+     */
+    source_entity_id: string;
+    /**
+     * Target Entity Id
+     */
+    target_entity_id: string;
+    /**
+     * Faces Reassigned
+     */
+    faces_reassigned: number;
+    /**
+     * Text Mentions Reassigned
+     */
+    text_mentions_reassigned: number;
+    merged_entity: PersonResponse;
+};
+
+/**
+ * PersonPatchBatchItem
+ *
+ * A single person patch operation in a batch.
+ */
+export type PersonPatchBatchItem = {
+    /**
+     * First Name
+     *
+     * Person only: given name.
+     */
+    first_name?: string | null;
+    /**
+     * Middle Names
+     *
+     * Person only: space-separated middle names; repeated and surrounding whitespace is normalized.
+     */
+    middle_names?: string | null;
+    /**
+     * Surname
+     *
+     * Person only: family name.
+     */
+    surname?: string | null;
+    /**
+     * Birth Date
+     *
+     * Person only: date of birth as YYYY, YYYY-MM or YYYY-MM-DD; its format sets birth_date_precision unless that is given.
+     */
+    birth_date?: string | null;
+    /**
+     * Birth Date Precision
+     *
+     * Person only: Wikidata precision of birth_date, 9 (year), 10 (month) or 11 (day), sent with birth_date and no finer than its format; omit or null to use the format's precision.
+     */
+    birth_date_precision?: 9 | 10 | 11 | null;
+    /**
+     * Death Date
+     *
+     * Person only: date of death as YYYY, YYYY-MM or YYYY-MM-DD; its period must not end before the birth period starts.
+     */
+    death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Person only: Wikidata precision of death_date, 9 (year), 10 (month) or 11 (day), sent with death_date and no finer than its format; omit or null to use the format's precision.
+     */
+    death_date_precision?: 9 | 10 | 11 | null;
+    /**
+     * Thumbnail Face Id
+     *
+     * Person portrait selection: omit to preserve; a linked face UUID selects it manually; null returns to automatic mode. The first assigned face is saved and kept while linked, including on later assignments and identity edits. Resetting a manual choice selects the lowest currently linked face UUID; resetting automatic mode preserves its saved choice.
+     */
+    thumbnail_face_id?: string | null;
+    /**
+     * Name
+     *
+     * The name of the entity.
+     */
+    name?: string;
+    /**
+     * Aliases
+     *
+     * Alternative names or aliases for the entity.
+     */
+    aliases?: Array<string>;
+    /**
+     * Description
+     *
+     * A detailed description of the entity.
+     */
+    description?: string | null;
+    /**
+     * Short Description
+     *
+     * A brief description of the entity.
+     */
+    short_description?: string | null;
+    /**
+     * Wikidata Id
+     *
+     * The Wikidata identifier for the entity.
+     */
+    wikidata_id?: string | null;
+    /**
+     * Nlcr Authority Id
+     *
+     * The NLCR authority identifier for the entity.
+     */
+    nlcr_authority_id?: string | null;
+    /**
+     * Entity Id
+     *
+     * The unique identifier of the person to patch.
+     */
+    entity_id: string;
+};
+
+/**
+ * PersonPatchRequest
+ *
+ * Request body for patching a person; omit preserves and null clears.
+ */
+export type PersonPatchRequest = {
+    /**
+     * First Name
+     *
+     * Person only: given name.
+     */
+    first_name?: string | null;
+    /**
+     * Middle Names
+     *
+     * Person only: space-separated middle names; repeated and surrounding whitespace is normalized.
+     */
+    middle_names?: string | null;
+    /**
+     * Surname
+     *
+     * Person only: family name.
+     */
+    surname?: string | null;
+    /**
+     * Birth Date
+     *
+     * Person only: date of birth as YYYY, YYYY-MM or YYYY-MM-DD; its format sets birth_date_precision unless that is given.
+     */
+    birth_date?: string | null;
+    /**
+     * Birth Date Precision
+     *
+     * Person only: Wikidata precision of birth_date, 9 (year), 10 (month) or 11 (day), sent with birth_date and no finer than its format; omit or null to use the format's precision.
+     */
+    birth_date_precision?: 9 | 10 | 11 | null;
+    /**
+     * Death Date
+     *
+     * Person only: date of death as YYYY, YYYY-MM or YYYY-MM-DD; its period must not end before the birth period starts.
+     */
+    death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Person only: Wikidata precision of death_date, 9 (year), 10 (month) or 11 (day), sent with death_date and no finer than its format; omit or null to use the format's precision.
+     */
+    death_date_precision?: 9 | 10 | 11 | null;
+    /**
+     * Thumbnail Face Id
+     *
+     * Person portrait selection: omit to preserve; a linked face UUID selects it manually; null returns to automatic mode. The first assigned face is saved and kept while linked, including on later assignments and identity edits. Resetting a manual choice selects the lowest currently linked face UUID; resetting automatic mode preserves its saved choice.
+     */
+    thumbnail_face_id?: string | null;
+    /**
+     * Name
+     *
+     * The name of the entity.
+     */
+    name?: string;
+    /**
+     * Aliases
+     *
+     * Alternative names or aliases for the entity.
+     */
+    aliases?: Array<string>;
+    /**
+     * Description
+     *
+     * A detailed description of the entity.
+     */
+    description?: string | null;
+    /**
+     * Short Description
+     *
+     * A brief description of the entity.
+     */
+    short_description?: string | null;
+    /**
+     * Wikidata Id
+     *
+     * The Wikidata identifier for the entity.
+     */
+    wikidata_id?: string | null;
+    /**
+     * Nlcr Authority Id
+     *
+     * The NLCR authority identifier for the entity.
+     */
+    nlcr_authority_id?: string | null;
+};
+
+/**
+ * PersonResponse
+ *
+ * A single person record.
+ */
+export type PersonResponse = {
+    /**
+     * First Name
+     *
+     * Given name.
+     */
+    first_name?: string | null;
+    /**
+     * Middle Names
+     *
+     * Space-separated middle names.
+     */
+    middle_names?: string | null;
+    /**
+     * Surname
+     *
+     * Family name.
+     */
+    surname?: string | null;
+    /**
+     * Birth Date
+     *
+     * Date of birth at its precision: YYYY, YYYY-MM or YYYY-MM-DD.
+     */
+    birth_date?: string | null;
+    /**
+     * Birth Date Precision
+     *
+     * Wikidata precision of birth_date (9 year, 10 month, 11 day); null exactly when birth_date is.
+     */
+    birth_date_precision?: number | null;
+    /**
+     * Death Date
+     *
+     * Date of death at its precision: YYYY, YYYY-MM or YYYY-MM-DD.
+     */
+    death_date?: string | null;
+    /**
+     * Death Date Precision
+     *
+     * Wikidata precision of death_date (9 year, 10 month, 11 day); null exactly when death_date is.
+     */
+    death_date_precision?: number | null;
+    /**
+     * Last Touched At
+     */
+    last_touched_at?: string | null;
+    /**
+     * Last Touched By User Id
+     */
+    last_touched_by_user_id?: string | null;
+    /**
+     * Last Touched By Api Key Id
+     */
+    last_touched_by_api_key_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Created By User Id
+     */
+    created_by_user_id?: string | null;
+    /**
+     * Created By Api Key Id
+     */
+    created_by_api_key_id?: string | null;
+    /**
+     * Entity Id
+     *
+     * The unique identifier of the entity.
+     */
+    entity_id: string;
+    /**
+     * The type of the entity.
+     */
+    entity_type: EntityType;
+    /**
+     * Name
+     *
+     * The name of the entity.
+     */
+    name: string;
+    /**
+     * Description
+     *
+     * A detailed description of the entity.
+     */
+    description?: string | null;
+    /**
+     * Short Description
+     *
+     * A brief description of the entity.
+     */
+    short_description?: string | null;
+    /**
+     * Aliases
+     *
+     * Alternative names or aliases for the entity.
+     */
+    aliases?: Array<string> | null;
+    /**
+     * Wikidata Id
+     *
+     * The Wikidata identifier for the entity.
+     */
+    wikidata_id?: string | null;
+    /**
+     * Nlcr Authority Id
+     *
+     * The NLCR authority identifier for the entity.
+     */
+    nlcr_authority_id?: string | null;
+    /**
+     * User Id
+     *
+     * The unique identifier of the user who created or owns the entity.
+     */
+    user_id: string;
+    /**
+     * Thumbnail Face Id
+     *
+     * Persisted effective portrait face; null means no eligible portrait. Load through authenticated GET /api/v1/faces/{id}/aligned_crop.
+     */
+    thumbnail_face_id?: string | null;
+    /**
+     * Thumbnail Mode
+     *
+     * Selection policy. Automatic with a null thumbnail_face_id means no thumbnail. Non-person entities always have automatic/null.
+     */
+    thumbnail_mode?: 'automatic' | 'manual';
+    entity_link_stats?: EntityLinkStats;
+};
+
+/**
+ * PersonSortField
+ *
+ * Entity fields plus the person subtype's names and life dates (#123).
+ */
+export type PersonSortField = 'faces_total_count' | 'faces_verified_count' | 'faces_manual_count' | 'faces_automatic_count' | 'mentions_total_count' | 'mentions_verified_count' | 'mentions_manual_count' | 'mentions_automatic_count' | 'annotations_total_count' | 'annotations_verified_count' | 'annotations_manual_count' | 'annotations_automatic_count' | 'relevance' | 'name' | 'surname' | 'birth_date' | 'death_date' | 'entity_id' | 'last_touched_at' | 'created_at';
 
 /**
  * RefreshTokenRequest
@@ -2100,6 +3398,11 @@ export type ScoreAggregation = 'min' | 'max' | 'average';
 export type ScoreFusion = 'rrf';
 
 /**
+ * SortDirection
+ */
+export type SortDirection = 'asc' | 'desc';
+
+/**
  * SourceKind
  *
  * Physical type of a SOURCE record.
@@ -2113,15 +3416,6 @@ export type SourceKind = 'page' | 'document' | 'image';
  */
 export type SourceResponseBase = {
     /**
-     * Source Id
-     */
-    source_id: string;
-    source_type: SourceKind;
-    /**
-     * Url
-     */
-    url: string;
-    /**
      * Last Touched At
      */
     last_touched_at?: string | null;
@@ -2133,6 +3427,35 @@ export type SourceResponseBase = {
      * Last Touched By Api Key Id
      */
     last_touched_by_api_key_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Created By User Id
+     */
+    created_by_user_id?: string | null;
+    /**
+     * Created By Api Key Id
+     */
+    created_by_api_key_id?: string | null;
+    /**
+     * Source Id
+     */
+    source_id: string;
+    source_type: SourceKind;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Created By User Name
+     */
+    created_by_user_name?: string | null;
+    /**
+     * Created By Api Key Name
+     */
+    created_by_api_key_name?: string | null;
 };
 
 /**
@@ -2194,9 +3517,9 @@ export type TextMentionCreateRequest = {
     /**
      * Entity Id
      *
-     * The ID of the entity being mentioned.
+     * The ID of the entity being mentioned. Omit it to record an unlinked mention.
      */
-    entity_id: string;
+    entity_id?: string;
     /**
      * Source Id
      *
@@ -2204,6 +3527,57 @@ export type TextMentionCreateRequest = {
      */
     source_id: string;
 };
+
+/**
+ * TextMentionGroup
+ *
+ * A complete filtered group identified by recorded text or source identity.
+ */
+export type TextMentionGroup = {
+    /**
+     * Name
+     *
+     * Exact recorded text, or source display label for source groups.
+     */
+    name: string;
+    /**
+     * Source Id
+     */
+    source_id?: string | null;
+    /**
+     * Source Kind
+     */
+    source_kind?: 'document' | 'page' | 'source' | null;
+    /**
+     * Library
+     */
+    library?: string | null;
+    /**
+     * Document Id
+     */
+    document_id?: string | null;
+    /**
+     * Page Id
+     */
+    page_id?: string | null;
+    /**
+     * Occurrence Count
+     *
+     * Matching occurrences in the complete filtered set.
+     */
+    occurrence_count: number;
+    /**
+     * Last Touched At
+     *
+     * Latest annotation edit among the group's matching occurrences.
+     */
+    last_touched_at?: string | null;
+};
+
+/**
+ * TextMentionGroupSortField
+ */
+export type TextMentionGroupSortField = 'text' | 'count' | 'last_touched_at';
 
 /**
  * TextMentionListResponse
@@ -2250,6 +3624,18 @@ export type TextMentionPatchBatchItem = {
      */
     entity_id?: string | null;
     /**
+     * Name
+     *
+     * New mentioned text. Omit to keep it; it cannot be empty.
+     */
+    name?: string;
+    /**
+     * Context
+     *
+     * New context, such as the OCR line holding the name. Null clears it; omit to keep it.
+     */
+    context?: string | null;
+    /**
      * Mention Id
      */
     mention_id: string;
@@ -2258,7 +3644,10 @@ export type TextMentionPatchBatchItem = {
 /**
  * TextMentionPatchRequest
  *
- * Assign a mention to an entity, or unassign it with null.
+ * Assign a mention to an entity, or unassign it with null, and/or change its text.
+ *
+ * Omitted fields are kept. Changing only ``name``/``context`` keeps the
+ * person link and its verification state.
  */
 export type TextMentionPatchRequest = {
     /**
@@ -2269,6 +3658,18 @@ export type TextMentionPatchRequest = {
      * Entity Id
      */
     entity_id?: string | null;
+    /**
+     * Name
+     *
+     * New mentioned text. Omit to keep it; it cannot be empty.
+     */
+    name?: string;
+    /**
+     * Context
+     *
+     * New context, such as the OCR line holding the name. Null clears it; omit to keep it.
+     */
+    context?: string | null;
 };
 
 /**
@@ -2277,18 +3678,6 @@ export type TextMentionPatchRequest = {
  * A single mention of an entity name in a text source.
  */
 export type TextMentionResponse = {
-    /**
-     * Created At
-     */
-    created_at?: string | null;
-    /**
-     * Created By User Id
-     */
-    created_by_user_id?: string | null;
-    /**
-     * Created By Api Key Id
-     */
-    created_by_api_key_id?: string | null;
     /**
      * Last Touched At
      */
@@ -2301,6 +3690,18 @@ export type TextMentionResponse = {
      * Last Touched By Api Key Id
      */
     last_touched_by_api_key_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Created By User Id
+     */
+    created_by_user_id?: string | null;
+    /**
+     * Created By Api Key Id
+     */
+    created_by_api_key_id?: string | null;
     entity_link_state?: EntityLinkState | null;
     /**
      * Entity Link Verified By User Id
@@ -2333,6 +3734,11 @@ export type TextMentionResponse = {
 };
 
 /**
+ * TextMentionSortField
+ */
+export type TextMentionSortField = 'text' | 'mention_id' | 'last_touched_at' | 'link_state' | 'source' | 'person';
+
+/**
  * TextMentionSpanModel
  *
  * A text mention located in one or more OCR text lines.
@@ -2341,18 +3747,6 @@ export type TextMentionResponse = {
  * ``end_character`` is exclusive.
  */
 export type TextMentionSpanModel = {
-    /**
-     * Created At
-     */
-    created_at?: string | null;
-    /**
-     * Created By User Id
-     */
-    created_by_user_id?: string | null;
-    /**
-     * Created By Api Key Id
-     */
-    created_by_api_key_id?: string | null;
     /**
      * Last Touched At
      */
@@ -2365,6 +3759,18 @@ export type TextMentionSpanModel = {
      * Last Touched By Api Key Id
      */
     last_touched_by_api_key_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Created By User Id
+     */
+    created_by_user_id?: string | null;
+    /**
+     * Created By Api Key Id
+     */
+    created_by_api_key_id?: string | null;
     entity_link_state?: EntityLinkState | null;
     /**
      * Entity Link Verified By User Id
@@ -2380,8 +3786,10 @@ export type TextMentionSpanModel = {
     mention_id: string;
     /**
      * Entity Id
+     *
+     * Linked entity, or null for an unlinked mention.
      */
-    entity_id: string;
+    entity_id?: string | null;
     entity_type: EntityType | null;
     /**
      * Start Line Id
@@ -2589,10 +3997,29 @@ export type ValidationError = {
     };
 };
 
+/**
+ * VerificationState
+ *
+ * Review state stored on pages; a document's state is derived from its pages.
+ */
+export type VerificationState = 'not_verified' | 'verified';
+
 export type SearchEntitiesGetApiV1SearchEntitiesGetData = {
     body?: never;
     path?: never;
     query?: {
+        /**
+         * Query.Entity Id
+         *
+         * Resolve stored reference inputs from this entity. Independent of filter.entity_id. Unknown entities or no usable combined inputs produce 422 invalid_search.
+         */
+        'query.entity_id'?: string | null;
+        /**
+         * Query.Entity Annotations
+         *
+         * Reference inputs: faces, aliases, name, or any combination. Omitted means all three. Derived inputs are combined with explicit text/face inputs; incompatible entity faces are skipped.
+         */
+        'query.entity_annotations'?: Array<EntityAnnotation> | null;
         /**
          * Query.Text
          *
@@ -2602,7 +4029,7 @@ export type SearchEntitiesGetApiV1SearchEntitiesGetData = {
         /**
          * Query.Face Id
          *
-         * Unique reference face IDs. Every ID must exist and contain the selected embedding model.
+         * Unique reference face IDs. Every ID must exist and contain a finite, nonzero embedding for the selected model.
          */
         'query.face_id'?: Array<string> | null;
         /**
@@ -2626,47 +4053,17 @@ export type SearchEntitiesGetApiV1SearchEntitiesGetData = {
          */
         'query.score_fusion'?: ScoreFusion;
         /**
-         * Filter.Evidence Library
-         */
-        'filter.evidence_library'?: Array<string> | null;
-        /**
-         * Filter.Evidence Source Id
-         */
-        'filter.evidence_source_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched From
-         */
-        'filter.evidence_touched_from'?: string | null;
-        /**
-         * Filter.Evidence Touched To
-         */
-        'filter.evidence_touched_to'?: string | null;
-        /**
-         * Filter.Evidence Touched By User Id
-         */
-        'filter.evidence_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched By Api Key Id
-         */
-        'filter.evidence_touched_by_api_key_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Link State
+         * Filter.Entity Type
          *
-         * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
+         * The exact type of the entity.
          */
-        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        'filter.entity_type'?: Array<EntityType> | null;
         /**
          * Filter.Entity Id
          *
          * The unique identifiers of the entities.
          */
         'filter.entity_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Type
-         *
-         * The exact type of the entity.
-         */
-        'filter.entity_type'?: Array<EntityType> | null;
         /**
          * Filter.Wikidata Id
          *
@@ -2698,6 +4095,150 @@ export type SearchEntitiesGetApiV1SearchEntitiesGetData = {
          */
         'filter.mention_id'?: Array<string> | null;
         /**
+         * Filter.Min Faces Total Count
+         *
+         * Inclusive minimum faces total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Total Count
+         *
+         * Inclusive maximum faces total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Verified Count
+         *
+         * Inclusive minimum faces verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Verified Count
+         *
+         * Inclusive maximum faces verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Manual Count
+         *
+         * Inclusive minimum faces manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Manual Count
+         *
+         * Inclusive maximum faces manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Automatic Count
+         *
+         * Inclusive minimum faces automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Automatic Count
+         *
+         * Inclusive maximum faces automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Total Count
+         *
+         * Inclusive minimum mentions total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Total Count
+         *
+         * Inclusive maximum mentions total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Verified Count
+         *
+         * Inclusive minimum mentions verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Verified Count
+         *
+         * Inclusive maximum mentions verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Manual Count
+         *
+         * Inclusive minimum mentions manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Manual Count
+         *
+         * Inclusive maximum mentions manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Automatic Count
+         *
+         * Inclusive minimum mentions automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Automatic Count
+         *
+         * Inclusive maximum mentions automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Total Count
+         *
+         * Inclusive minimum annotations total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Total Count
+         *
+         * Inclusive maximum annotations total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Verified Count
+         *
+         * Inclusive minimum annotations verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Verified Count
+         *
+         * Inclusive maximum annotations verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Manual Count
+         *
+         * Inclusive minimum annotations manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Manual Count
+         *
+         * Inclusive maximum annotations manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Automatic Count
+         *
+         * Inclusive minimum annotations automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Automatic Count
+         *
+         * Inclusive maximum annotations automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_automatic_count'?: MinimumCount | null;
+        /**
          * Filter.Has Mentions
          *
          * Whether the entity has mentions.
@@ -2710,35 +4251,77 @@ export type SearchEntitiesGetApiV1SearchEntitiesGetData = {
          */
         'filter.has_detections'?: boolean | null;
         /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
          * Filter.Last Touched From
          *
-         * Inclusive UTC lower bound of the last touch.
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
          */
         'filter.last_touched_from'?: string | null;
         /**
          * Filter.Last Touched To
          *
-         * Inclusive UTC upper bound of the last touch.
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
          */
         'filter.last_touched_to'?: string | null;
         /**
-         * Filter.Document Source Id
-         *
-         * Internal document source IDs; match faces or mentions on any page.
-         */
-        'filter.document_source_id'?: Array<string> | null;
-        /**
          * Filter.Last Touched By User Id
          *
-         * Users responsible for the last touch, independent of entity ownership.
+         * Users who made the record's latest recorded change; unknown history never matches.
          */
         'filter.last_touched_by_user_id'?: Array<string> | null;
         /**
          * Filter.Last Touched By Api Key Id
          *
-         * Registered API keys used for the last touch.
+         * Registered API keys used for the record's latest recorded change.
          */
         'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
         /**
          * Limit
          *
@@ -2757,6 +4340,18 @@ export type SearchEntitiesGetApiV1SearchEntitiesGetData = {
          * Opaque exclusive cursor returned by the preceding request. It is backend-defined and valid only with the same query inputs.
          */
         cursor?: string | null;
+        /**
+         * Sort
+         *
+         * Sort field. Ordinary lists default to canonical identity ascending; searches default to relevance descending. Unknown values sort last.
+         */
+        sort?: EntitySortField | null;
+        /**
+         * Sort Direction
+         *
+         * Sort direction; requires sort. Defaults to descending for relevance, times and counts and ascending otherwise.
+         */
+        sort_direction?: SortDirection | null;
     };
     url: '/api/v1/search-entities';
 };
@@ -2779,10 +4374,22 @@ export type SearchEntitiesGetApiV1SearchEntitiesGetResponses = {
 
 export type SearchEntitiesGetApiV1SearchEntitiesGetResponse = SearchEntitiesGetApiV1SearchEntitiesGetResponses[keyof SearchEntitiesGetApiV1SearchEntitiesGetResponses];
 
-export type SearchFacesGetApiV1SearchFacesGetData = {
+export type SearchPeopleGetApiV1SearchPeopleGetData = {
     body?: never;
     path?: never;
     query?: {
+        /**
+         * Query.Entity Id
+         *
+         * Resolve stored reference inputs from this entity. Independent of filter.entity_id. Unknown entities or no usable combined inputs produce 422 invalid_search.
+         */
+        'query.entity_id'?: string | null;
+        /**
+         * Query.Entity Annotations
+         *
+         * Reference inputs: faces, aliases, name, or any combination. Omitted means all three. Derived inputs are combined with explicit text/face inputs; incompatible entity faces are skipped.
+         */
+        'query.entity_annotations'?: Array<EntityAnnotation> | null;
         /**
          * Query.Text
          *
@@ -2792,7 +4399,7 @@ export type SearchFacesGetApiV1SearchFacesGetData = {
         /**
          * Query.Face Id
          *
-         * Unique reference face IDs. Every ID must exist and contain the selected embedding model.
+         * Unique reference face IDs. Every ID must exist and contain a finite, nonzero embedding for the selected model.
          */
         'query.face_id'?: Array<string> | null;
         /**
@@ -2816,41 +4423,399 @@ export type SearchFacesGetApiV1SearchFacesGetData = {
          */
         'query.score_fusion'?: ScoreFusion;
         /**
-         * Filter.Evidence Library
-         */
-        'filter.evidence_library'?: Array<string> | null;
-        /**
-         * Filter.Evidence Source Id
-         */
-        'filter.evidence_source_id'?: Array<string> | null;
-        /**
-         * Filter.Document Source Id
+         * Filter.Birth Date From
          *
-         * Internal registered document source IDs; constrain the same annotation to direct evidence or pages in that library/document.
+         * Inclusive earliest birth date; excludes unknown birth dates.
          */
-        'filter.document_source_id'?: Array<string> | null;
+        'filter.birth_date_from'?: string | null;
         /**
-         * Filter.Evidence Touched From
+         * Filter.Birth Date To
+         *
+         * Inclusive latest birth date; excludes unknown birth dates.
          */
-        'filter.evidence_touched_from'?: string | null;
+        'filter.birth_date_to'?: string | null;
         /**
-         * Filter.Evidence Touched To
+         * Filter.Death Date From
+         *
+         * Inclusive earliest death date; excludes unknown death dates.
          */
-        'filter.evidence_touched_to'?: string | null;
+        'filter.death_date_from'?: string | null;
         /**
-         * Filter.Evidence Touched By User Id
+         * Filter.Death Date To
+         *
+         * Inclusive latest death date; excludes unknown death dates.
          */
-        'filter.evidence_touched_by_user_id'?: Array<string> | null;
+        'filter.death_date_to'?: string | null;
         /**
-         * Filter.Evidence Touched By Api Key Id
+         * Filter.Entity Id
+         *
+         * The unique identifiers of the entities.
          */
-        'filter.evidence_touched_by_api_key_id'?: Array<string> | null;
+        'filter.entity_id'?: Array<string> | null;
+        /**
+         * Filter.Wikidata Id
+         *
+         * The Wikidata identifier for the entity.
+         */
+        'filter.wikidata_id'?: Array<string> | null;
+        /**
+         * Filter.Nlcr Authority Id
+         *
+         * The NLCR authority identifier for the entity.
+         */
+        'filter.nlcr_authority_id'?: Array<string> | null;
+        /**
+         * Filter.Source Id
+         *
+         * The source identifiers associated with the entity.
+         */
+        'filter.source_id'?: Array<string> | null;
+        /**
+         * Filter.Detection Id
+         *
+         * The detection identifiers associated with the entity.
+         */
+        'filter.detection_id'?: Array<string> | null;
+        /**
+         * Filter.Mention Id
+         *
+         * The mention identifiers associated with the entity.
+         */
+        'filter.mention_id'?: Array<string> | null;
+        /**
+         * Filter.Min Faces Total Count
+         *
+         * Inclusive minimum faces total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Total Count
+         *
+         * Inclusive maximum faces total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Verified Count
+         *
+         * Inclusive minimum faces verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Verified Count
+         *
+         * Inclusive maximum faces verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Manual Count
+         *
+         * Inclusive minimum faces manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Manual Count
+         *
+         * Inclusive maximum faces manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Automatic Count
+         *
+         * Inclusive minimum faces automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Automatic Count
+         *
+         * Inclusive maximum faces automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Total Count
+         *
+         * Inclusive minimum mentions total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Total Count
+         *
+         * Inclusive maximum mentions total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Verified Count
+         *
+         * Inclusive minimum mentions verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Verified Count
+         *
+         * Inclusive maximum mentions verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Manual Count
+         *
+         * Inclusive minimum mentions manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Manual Count
+         *
+         * Inclusive maximum mentions manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Automatic Count
+         *
+         * Inclusive minimum mentions automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Automatic Count
+         *
+         * Inclusive maximum mentions automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Total Count
+         *
+         * Inclusive minimum annotations total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Total Count
+         *
+         * Inclusive maximum annotations total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Verified Count
+         *
+         * Inclusive minimum annotations verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Verified Count
+         *
+         * Inclusive maximum annotations verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Manual Count
+         *
+         * Inclusive minimum annotations manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Manual Count
+         *
+         * Inclusive maximum annotations manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Automatic Count
+         *
+         * Inclusive minimum annotations automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Automatic Count
+         *
+         * Inclusive maximum annotations automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Has Mentions
+         *
+         * Whether the entity has mentions.
+         */
+        'filter.has_mentions'?: boolean | null;
+        /**
+         * Filter.Has Detections
+         *
+         * Whether the entity has detections.
+         */
+        'filter.has_detections'?: boolean | null;
         /**
          * Filter.Entity Link State
          *
-         * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
          */
         'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched From
+         *
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
+         */
+        'filter.last_touched_from'?: string | null;
+        /**
+         * Filter.Last Touched To
+         *
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
+         */
+        'filter.last_touched_to'?: string | null;
+        /**
+         * Filter.Last Touched By User Id
+         *
+         * Users who made the record's latest recorded change; unknown history never matches.
+         */
+        'filter.last_touched_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched By Api Key Id
+         *
+         * Registered API keys used for the record's latest recorded change.
+         */
+        'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
+        /**
+         * Limit
+         *
+         * The maximum number of items to return. 0 can be used to gettotal_count only and no actual items.
+         */
+        limit?: number;
+        /**
+         * Return Total Count
+         *
+         * Whether to count all records matching the filter, independently of the cursor and limit.
+         */
+        return_total_count?: boolean;
+        /**
+         * Cursor
+         *
+         * Opaque exclusive cursor returned by the preceding request. It is backend-defined and valid only with the same query inputs.
+         */
+        cursor?: string | null;
+        /**
+         * Sort
+         *
+         * Sort field. Ordinary lists default to canonical identity ascending; searches default to relevance descending. Unknown values sort last.
+         */
+        sort?: PersonSortField | null;
+        /**
+         * Sort Direction
+         *
+         * Sort direction; requires sort. Defaults to descending for relevance, times and counts and ascending otherwise.
+         */
+        sort_direction?: SortDirection | null;
+    };
+    url: '/api/v1/search-people';
+};
+
+export type SearchPeopleGetApiV1SearchPeopleGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SearchPeopleGetApiV1SearchPeopleGetError = SearchPeopleGetApiV1SearchPeopleGetErrors[keyof SearchPeopleGetApiV1SearchPeopleGetErrors];
+
+export type SearchPeopleGetApiV1SearchPeopleGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: GenericListResponseFoundPerson;
+};
+
+export type SearchPeopleGetApiV1SearchPeopleGetResponse = SearchPeopleGetApiV1SearchPeopleGetResponses[keyof SearchPeopleGetApiV1SearchPeopleGetResponses];
+
+export type SearchFacesGetApiV1SearchFacesGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Query.Entity Id
+         *
+         * Resolve stored reference inputs from this entity. Independent of filter.entity_id. Unknown entities or no usable combined inputs produce 422 invalid_search.
+         */
+        'query.entity_id'?: string | null;
+        /**
+         * Query.Entity Annotations
+         *
+         * Reference inputs: faces, aliases, name, or any combination. Omitted means all three. Derived inputs are combined with explicit text/face inputs; incompatible entity faces are skipped.
+         */
+        'query.entity_annotations'?: Array<EntityAnnotation> | null;
+        /**
+         * Query.Text
+         *
+         * Unique, non-blank text queries. Candidate scores are aggregated across them.
+         */
+        'query.text'?: Array<string> | null;
+        /**
+         * Query.Face Id
+         *
+         * Unique reference face IDs. Every ID must exist and contain a finite, nonzero embedding for the selected model.
+         */
+        'query.face_id'?: Array<string> | null;
+        /**
+         * Query.Face Embedding Model
+         *
+         * The face embedding model used for the search.
+         */
+        'query.face_embedding_model'?: string;
+        /**
+         * Query.Exclude Reference Face Id
+         *
+         * Whether to exclude the reference face ID from the search results.
+         */
+        'query.exclude_reference_face_id'?: boolean;
+        /**
+         * How higher-is-better candidate scores within each modality are aggregated across query items.
+         */
+        'query.score_aggregation'?: ScoreAggregation;
+        /**
+         * How independently ranked modality result lists are fused.
+         */
+        'query.score_fusion'?: ScoreFusion;
+        /**
+         * Filter.Is Assigned
+         *
+         * Include only assigned faces when true, or only unassigned faces when false.
+         */
+        'filter.is_assigned'?: boolean | null;
         /**
          * Filter.Entity Id
          *
@@ -2870,6 +4835,78 @@ export type SearchFacesGetApiV1SearchFacesGetData = {
          */
         'filter.detection_id'?: Array<string> | null;
         /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched From
+         *
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
+         */
+        'filter.last_touched_from'?: string | null;
+        /**
+         * Filter.Last Touched To
+         *
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
+         */
+        'filter.last_touched_to'?: string | null;
+        /**
+         * Filter.Last Touched By User Id
+         *
+         * Users who made the record's latest recorded change; unknown history never matches.
+         */
+        'filter.last_touched_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched By Api Key Id
+         *
+         * Registered API keys used for the record's latest recorded change.
+         */
+        'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
+        /**
          * Limit
          *
          * The maximum number of items to return. 0 can be used to gettotal_count only and no actual items.
@@ -2887,6 +4924,18 @@ export type SearchFacesGetApiV1SearchFacesGetData = {
          * Opaque exclusive cursor returned by the preceding request. It is backend-defined and valid only with the same query inputs.
          */
         cursor?: string | null;
+        /**
+         * Sort
+         *
+         * Sort field. Ordinary lists default to canonical identity ascending; searches default to relevance descending. Unknown values sort last.
+         */
+        sort?: FaceSortField | null;
+        /**
+         * Sort Direction
+         *
+         * Sort direction; requires sort. Defaults to descending for relevance, times and counts and ascending otherwise.
+         */
+        sort_direction?: SortDirection | null;
     };
     url: '/api/v1/search-faces';
 };
@@ -2922,7 +4971,7 @@ export type SearchPagesGetApiV1SearchPagesGetData = {
         /**
          * Query.Face Id
          *
-         * Unique reference face IDs. Every ID must exist and contain the selected embedding model.
+         * Unique reference face IDs. Every ID must exist and contain a finite, nonzero embedding for the selected model.
          */
         'query.face_id'?: Array<string> | null;
         /**
@@ -2946,53 +4995,11 @@ export type SearchPagesGetApiV1SearchPagesGetData = {
          */
         'query.score_fusion'?: ScoreFusion;
         /**
-         * Filter.Evidence Library
-         */
-        'filter.evidence_library'?: Array<string> | null;
-        /**
-         * Filter.Evidence Source Id
-         */
-        'filter.evidence_source_id'?: Array<string> | null;
-        /**
-         * Filter.Document Source Id
-         *
-         * Internal registered document source IDs; constrain the same annotation to direct evidence or pages in that library/document.
-         */
-        'filter.document_source_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched From
-         */
-        'filter.evidence_touched_from'?: string | null;
-        /**
-         * Filter.Evidence Touched To
-         */
-        'filter.evidence_touched_to'?: string | null;
-        /**
-         * Filter.Evidence Touched By User Id
-         */
-        'filter.evidence_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched By Api Key Id
-         */
-        'filter.evidence_touched_by_api_key_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Link State
-         *
-         * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
-         */
-        'filter.entity_link_state'?: Array<EntityLinkState> | null;
-        /**
          * Filter.Url
          *
          * Filter by URL.
          */
         'filter.url'?: Array<string> | null;
-        /**
-         * Filter.Library
-         *
-         * Filter by library.
-         */
-        'filter.library'?: Array<string> | null;
         /**
          * Filter.Document Id
          *
@@ -3048,29 +5055,173 @@ export type SearchPagesGetApiV1SearchPagesGetData = {
          */
         'filter.has_entities'?: boolean | null;
         /**
+         * Filter.Verification State
+         *
+         * Filter by page verification state.
+         */
+        'filter.verification_state'?: Array<VerificationState> | null;
+        /**
+         * Filter.Min Annotations Total Count
+         *
+         * Inclusive minimum annotations total count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Automatic Count
+         *
+         * Inclusive minimum annotations automatic count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Manual Count
+         *
+         * Inclusive minimum annotations manual count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Verified Count
+         *
+         * Inclusive minimum annotations verified count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Unassigned Count
+         *
+         * Inclusive minimum annotations unassigned count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Total Count
+         *
+         * Inclusive minimum faces total count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Automatic Count
+         *
+         * Inclusive minimum faces automatic count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Manual Count
+         *
+         * Inclusive minimum faces manual count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Verified Count
+         *
+         * Inclusive minimum faces verified count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Unassigned Count
+         *
+         * Inclusive minimum faces unassigned count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Total Count
+         *
+         * Inclusive minimum mentions total count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Automatic Count
+         *
+         * Inclusive minimum mentions automatic count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Manual Count
+         *
+         * Inclusive minimum mentions manual count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Verified Count
+         *
+         * Inclusive minimum mentions verified count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Unassigned Count
+         *
+         * Inclusive minimum mentions unassigned count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
          * Filter.Last Touched From
          *
-         * Inclusive lower bound of the last annotation change.
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
          */
         'filter.last_touched_from'?: string | null;
         /**
          * Filter.Last Touched To
          *
-         * Inclusive upper bound of the last annotation change.
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
          */
         'filter.last_touched_to'?: string | null;
         /**
          * Filter.Last Touched By User Id
          *
-         * Users responsible for the last annotation change.
+         * Users who made the record's latest recorded change; unknown history never matches.
          */
         'filter.last_touched_by_user_id'?: Array<string> | null;
         /**
          * Filter.Last Touched By Api Key Id
          *
-         * Registered API keys used for the last annotation change.
+         * Registered API keys used for the record's latest recorded change.
          */
         'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
         /**
          * Limit
          *
@@ -3089,6 +5240,18 @@ export type SearchPagesGetApiV1SearchPagesGetData = {
          * Opaque exclusive cursor returned by the preceding request. It is backend-defined and valid only with the same query inputs.
          */
         cursor?: string | null;
+        /**
+         * Sort
+         *
+         * Sort field. Ordinary lists default to canonical identity ascending; searches default to relevance descending. Unknown values sort last.
+         */
+        sort?: PageSortField | null;
+        /**
+         * Sort Direction
+         *
+         * Sort direction; requires sort. Defaults to descending for relevance, times and counts and ascending otherwise.
+         */
+        sort_direction?: SortDirection | null;
     };
     url: '/api/v1/search-pages';
 };
@@ -3124,7 +5287,7 @@ export type SearchDocumentsGetApiV1SearchDocumentsGetData = {
         /**
          * Query.Face Id
          *
-         * Unique reference face IDs. Every ID must exist and contain the selected embedding model.
+         * Unique reference face IDs. Every ID must exist and contain a finite, nonzero embedding for the selected model.
          */
         'query.face_id'?: Array<string> | null;
         /**
@@ -3148,53 +5311,11 @@ export type SearchDocumentsGetApiV1SearchDocumentsGetData = {
          */
         'query.score_fusion'?: ScoreFusion;
         /**
-         * Filter.Evidence Library
-         */
-        'filter.evidence_library'?: Array<string> | null;
-        /**
-         * Filter.Evidence Source Id
-         */
-        'filter.evidence_source_id'?: Array<string> | null;
-        /**
-         * Filter.Document Source Id
-         *
-         * Internal registered document source IDs; constrain the same annotation to direct evidence or pages in that library/document.
-         */
-        'filter.document_source_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched From
-         */
-        'filter.evidence_touched_from'?: string | null;
-        /**
-         * Filter.Evidence Touched To
-         */
-        'filter.evidence_touched_to'?: string | null;
-        /**
-         * Filter.Evidence Touched By User Id
-         */
-        'filter.evidence_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched By Api Key Id
-         */
-        'filter.evidence_touched_by_api_key_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Link State
-         *
-         * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
-         */
-        'filter.entity_link_state'?: Array<EntityLinkState> | null;
-        /**
          * Filter.Url
          *
          * Filter by URL.
          */
         'filter.url'?: Array<string> | null;
-        /**
-         * Filter.Library
-         *
-         * Filter by library.
-         */
-        'filter.library'?: Array<string> | null;
         /**
          * Filter.Document Id
          *
@@ -3226,35 +5347,281 @@ export type SearchDocumentsGetApiV1SearchDocumentsGetData = {
          */
         'filter.mention_id'?: Array<string> | null;
         /**
-         * Filter.Last Touched From
-         *
-         * Inclusive lower bound of the last annotation change.
-         */
-        'filter.last_touched_from'?: string | null;
-        /**
-         * Filter.Last Touched To
-         *
-         * Inclusive upper bound of the last annotation change.
-         */
-        'filter.last_touched_to'?: string | null;
-        /**
-         * Filter.Last Touched By User Id
-         *
-         * Users responsible for the last annotation change.
-         */
-        'filter.last_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Last Touched By Api Key Id
-         *
-         * Registered API keys used for the last annotation change.
-         */
-        'filter.last_touched_by_api_key_id'?: Array<string> | null;
-        /**
          * Filter.Has Unassigned Faces
          *
          * Whether any face in the document scope is unassigned; false includes documents without faces.
          */
         'filter.has_unassigned_faces'?: boolean | null;
+        /**
+         * Filter.Verification State
+         *
+         * Filter by derived document verification state. Derived from registered pages: verified when the document has at least one registered page and all of them are verified.
+         */
+        'filter.verification_state'?: Array<VerificationState> | null;
+        /**
+         * Filter.Min Annotations Total Count
+         *
+         * Inclusive minimum annotations total count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Automatic Count
+         *
+         * Inclusive minimum annotations automatic count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Manual Count
+         *
+         * Inclusive minimum annotations manual count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Verified Count
+         *
+         * Inclusive minimum annotations verified count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Unassigned Count
+         *
+         * Inclusive minimum annotations unassigned count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Total Count
+         *
+         * Inclusive minimum faces total count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Automatic Count
+         *
+         * Inclusive minimum faces automatic count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Manual Count
+         *
+         * Inclusive minimum faces manual count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Verified Count
+         *
+         * Inclusive minimum faces verified count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Unassigned Count
+         *
+         * Inclusive minimum faces unassigned count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Total Count
+         *
+         * Inclusive minimum mentions total count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Automatic Count
+         *
+         * Inclusive minimum mentions automatic count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Manual Count
+         *
+         * Inclusive minimum mentions manual count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Verified Count
+         *
+         * Inclusive minimum mentions verified count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Unassigned Count
+         *
+         * Inclusive minimum mentions unassigned count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Total Count
+         *
+         * Inclusive maximum annotations total count; non-negative integer.
+         */
+        'filter.max_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Automatic Count
+         *
+         * Inclusive maximum annotations automatic count; non-negative integer.
+         */
+        'filter.max_annotations_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Manual Count
+         *
+         * Inclusive maximum annotations manual count; non-negative integer.
+         */
+        'filter.max_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Verified Count
+         *
+         * Inclusive maximum annotations verified count; non-negative integer.
+         */
+        'filter.max_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Unassigned Count
+         *
+         * Inclusive maximum annotations unassigned count; non-negative integer.
+         */
+        'filter.max_annotations_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Total Count
+         *
+         * Inclusive maximum faces total count; non-negative integer.
+         */
+        'filter.max_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Automatic Count
+         *
+         * Inclusive maximum faces automatic count; non-negative integer.
+         */
+        'filter.max_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Manual Count
+         *
+         * Inclusive maximum faces manual count; non-negative integer.
+         */
+        'filter.max_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Verified Count
+         *
+         * Inclusive maximum faces verified count; non-negative integer.
+         */
+        'filter.max_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Unassigned Count
+         *
+         * Inclusive maximum faces unassigned count; non-negative integer.
+         */
+        'filter.max_faces_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Total Count
+         *
+         * Inclusive maximum mentions total count; non-negative integer.
+         */
+        'filter.max_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Automatic Count
+         *
+         * Inclusive maximum mentions automatic count; non-negative integer.
+         */
+        'filter.max_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Manual Count
+         *
+         * Inclusive maximum mentions manual count; non-negative integer.
+         */
+        'filter.max_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Verified Count
+         *
+         * Inclusive maximum mentions verified count; non-negative integer.
+         */
+        'filter.max_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Unassigned Count
+         *
+         * Inclusive maximum mentions unassigned count; non-negative integer.
+         */
+        'filter.max_mentions_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Linked Entity Count
+         *
+         * Inclusive minimum number of distinct linked people; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_linked_entity_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Linked Entity Count
+         *
+         * Inclusive maximum number of distinct linked people; non-negative integer.
+         */
+        'filter.max_linked_entity_count'?: MinimumCount | null;
+        /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched From
+         *
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
+         */
+        'filter.last_touched_from'?: string | null;
+        /**
+         * Filter.Last Touched To
+         *
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
+         */
+        'filter.last_touched_to'?: string | null;
+        /**
+         * Filter.Last Touched By User Id
+         *
+         * Users who made the record's latest recorded change; unknown history never matches.
+         */
+        'filter.last_touched_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched By Api Key Id
+         *
+         * Registered API keys used for the record's latest recorded change.
+         */
+        'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
         /**
          * Limit
          *
@@ -3273,6 +5640,18 @@ export type SearchDocumentsGetApiV1SearchDocumentsGetData = {
          * Opaque exclusive cursor returned by the preceding request. It is backend-defined and valid only with the same query inputs.
          */
         cursor?: string | null;
+        /**
+         * Sort
+         *
+         * Sort field. Ordinary lists default to canonical identity ascending; searches default to relevance descending. Unknown values sort last.
+         */
+        sort?: DocumentSortField | null;
+        /**
+         * Sort Direction
+         *
+         * Sort direction; requires sort. Defaults to descending for relevance, times and counts and ascending otherwise.
+         */
+        sort_direction?: SortDirection | null;
     };
     url: '/api/v1/search-documents';
 };
@@ -3325,47 +5704,17 @@ export type ListEntitiesRouteApiV1EntitiesGetData = {
     path?: never;
     query?: {
         /**
-         * Filter.Evidence Library
-         */
-        'filter.evidence_library'?: Array<string> | null;
-        /**
-         * Filter.Evidence Source Id
-         */
-        'filter.evidence_source_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched From
-         */
-        'filter.evidence_touched_from'?: string | null;
-        /**
-         * Filter.Evidence Touched To
-         */
-        'filter.evidence_touched_to'?: string | null;
-        /**
-         * Filter.Evidence Touched By User Id
-         */
-        'filter.evidence_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched By Api Key Id
-         */
-        'filter.evidence_touched_by_api_key_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Link State
+         * Filter.Entity Type
          *
-         * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
+         * The exact type of the entity.
          */
-        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        'filter.entity_type'?: Array<EntityType> | null;
         /**
          * Filter.Entity Id
          *
          * The unique identifiers of the entities.
          */
         'filter.entity_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Type
-         *
-         * The exact type of the entity.
-         */
-        'filter.entity_type'?: Array<EntityType> | null;
         /**
          * Filter.Wikidata Id
          *
@@ -3397,6 +5746,150 @@ export type ListEntitiesRouteApiV1EntitiesGetData = {
          */
         'filter.mention_id'?: Array<string> | null;
         /**
+         * Filter.Min Faces Total Count
+         *
+         * Inclusive minimum faces total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Total Count
+         *
+         * Inclusive maximum faces total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Verified Count
+         *
+         * Inclusive minimum faces verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Verified Count
+         *
+         * Inclusive maximum faces verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Manual Count
+         *
+         * Inclusive minimum faces manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Manual Count
+         *
+         * Inclusive maximum faces manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Automatic Count
+         *
+         * Inclusive minimum faces automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Automatic Count
+         *
+         * Inclusive maximum faces automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Total Count
+         *
+         * Inclusive minimum mentions total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Total Count
+         *
+         * Inclusive maximum mentions total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Verified Count
+         *
+         * Inclusive minimum mentions verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Verified Count
+         *
+         * Inclusive maximum mentions verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Manual Count
+         *
+         * Inclusive minimum mentions manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Manual Count
+         *
+         * Inclusive maximum mentions manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Automatic Count
+         *
+         * Inclusive minimum mentions automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Automatic Count
+         *
+         * Inclusive maximum mentions automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Total Count
+         *
+         * Inclusive minimum annotations total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Total Count
+         *
+         * Inclusive maximum annotations total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Verified Count
+         *
+         * Inclusive minimum annotations verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Verified Count
+         *
+         * Inclusive maximum annotations verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Manual Count
+         *
+         * Inclusive minimum annotations manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Manual Count
+         *
+         * Inclusive maximum annotations manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Automatic Count
+         *
+         * Inclusive minimum annotations automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Automatic Count
+         *
+         * Inclusive maximum annotations automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_automatic_count'?: MinimumCount | null;
+        /**
          * Filter.Has Mentions
          *
          * Whether the entity has mentions.
@@ -3409,35 +5902,77 @@ export type ListEntitiesRouteApiV1EntitiesGetData = {
          */
         'filter.has_detections'?: boolean | null;
         /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
          * Filter.Last Touched From
          *
-         * Inclusive UTC lower bound of the last touch.
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
          */
         'filter.last_touched_from'?: string | null;
         /**
          * Filter.Last Touched To
          *
-         * Inclusive UTC upper bound of the last touch.
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
          */
         'filter.last_touched_to'?: string | null;
         /**
-         * Filter.Document Source Id
-         *
-         * Internal document source IDs; match faces or mentions on any page.
-         */
-        'filter.document_source_id'?: Array<string> | null;
-        /**
          * Filter.Last Touched By User Id
          *
-         * Users responsible for the last touch, independent of entity ownership.
+         * Users who made the record's latest recorded change; unknown history never matches.
          */
         'filter.last_touched_by_user_id'?: Array<string> | null;
         /**
          * Filter.Last Touched By Api Key Id
          *
-         * Registered API keys used for the last touch.
+         * Registered API keys used for the record's latest recorded change.
          */
         'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
         /**
          * Limit
          *
@@ -3456,6 +5991,18 @@ export type ListEntitiesRouteApiV1EntitiesGetData = {
          * Opaque exclusive cursor returned by the preceding request. It is backend-defined and valid only with the same query inputs.
          */
         cursor?: string | null;
+        /**
+         * Sort
+         *
+         * Sort field. Ordinary lists default to canonical identity ascending; searches default to relevance descending. Unknown values sort last.
+         */
+        sort?: EntityListSortField | null;
+        /**
+         * Sort Direction
+         *
+         * Sort direction; requires sort. Defaults to descending for relevance, times and counts and ascending otherwise.
+         */
+        sort_direction?: SortDirection | null;
     };
     url: '/api/v1/entities';
 };
@@ -3593,6 +6140,44 @@ export type PatchEntityRouteApiV1EntitiesEntityIdPatchResponses = {
 
 export type PatchEntityRouteApiV1EntitiesEntityIdPatchResponse = PatchEntityRouteApiV1EntitiesEntityIdPatchResponses[keyof PatchEntityRouteApiV1EntitiesEntityIdPatchResponses];
 
+export type PutEntityRouteApiV1EntitiesEntityIdPutData = {
+    body: EntityCreateRequest;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+    };
+    query?: never;
+    url: '/api/v1/entities/{entity_id}';
+};
+
+export type PutEntityRouteApiV1EntitiesEntityIdPutErrors = {
+    /**
+     * The request changes entity_type.
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PutEntityRouteApiV1EntitiesEntityIdPutError = PutEntityRouteApiV1EntitiesEntityIdPutErrors[keyof PutEntityRouteApiV1EntitiesEntityIdPutErrors];
+
+export type PutEntityRouteApiV1EntitiesEntityIdPutResponses = {
+    /**
+     * The existing entity was replaced.
+     */
+    200: EntityResponse;
+    /**
+     * The entity was created with this UUID.
+     */
+    201: EntityResponse;
+};
+
+export type PutEntityRouteApiV1EntitiesEntityIdPutResponse = PutEntityRouteApiV1EntitiesEntityIdPutResponses[keyof PutEntityRouteApiV1EntitiesEntityIdPutResponses];
+
 export type PatchEntityBatchRouteApiV1EntitiesBatchPatchData = {
     /**
      * Payload
@@ -3713,46 +6298,633 @@ export type MergeEntityBatchRouteApiV1EntitiesTargetEntityIdMergeBatchPostRespon
 
 export type MergeEntityBatchRouteApiV1EntitiesTargetEntityIdMergeBatchPostResponse = MergeEntityBatchRouteApiV1EntitiesTargetEntityIdMergeBatchPostResponses[keyof MergeEntityBatchRouteApiV1EntitiesTargetEntityIdMergeBatchPostResponses];
 
+export type ListPeopleRouteApiV1PeopleGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Filter.Birth Date From
+         *
+         * Inclusive earliest birth date; excludes unknown birth dates.
+         */
+        'filter.birth_date_from'?: string | null;
+        /**
+         * Filter.Birth Date To
+         *
+         * Inclusive latest birth date; excludes unknown birth dates.
+         */
+        'filter.birth_date_to'?: string | null;
+        /**
+         * Filter.Death Date From
+         *
+         * Inclusive earliest death date; excludes unknown death dates.
+         */
+        'filter.death_date_from'?: string | null;
+        /**
+         * Filter.Death Date To
+         *
+         * Inclusive latest death date; excludes unknown death dates.
+         */
+        'filter.death_date_to'?: string | null;
+        /**
+         * Filter.Entity Id
+         *
+         * The unique identifiers of the entities.
+         */
+        'filter.entity_id'?: Array<string> | null;
+        /**
+         * Filter.Wikidata Id
+         *
+         * The Wikidata identifier for the entity.
+         */
+        'filter.wikidata_id'?: Array<string> | null;
+        /**
+         * Filter.Nlcr Authority Id
+         *
+         * The NLCR authority identifier for the entity.
+         */
+        'filter.nlcr_authority_id'?: Array<string> | null;
+        /**
+         * Filter.Source Id
+         *
+         * The source identifiers associated with the entity.
+         */
+        'filter.source_id'?: Array<string> | null;
+        /**
+         * Filter.Detection Id
+         *
+         * The detection identifiers associated with the entity.
+         */
+        'filter.detection_id'?: Array<string> | null;
+        /**
+         * Filter.Mention Id
+         *
+         * The mention identifiers associated with the entity.
+         */
+        'filter.mention_id'?: Array<string> | null;
+        /**
+         * Filter.Min Faces Total Count
+         *
+         * Inclusive minimum faces total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Total Count
+         *
+         * Inclusive maximum faces total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Verified Count
+         *
+         * Inclusive minimum faces verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Verified Count
+         *
+         * Inclusive maximum faces verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Manual Count
+         *
+         * Inclusive minimum faces manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Manual Count
+         *
+         * Inclusive maximum faces manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Automatic Count
+         *
+         * Inclusive minimum faces automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Automatic Count
+         *
+         * Inclusive maximum faces automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Total Count
+         *
+         * Inclusive minimum mentions total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Total Count
+         *
+         * Inclusive maximum mentions total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Verified Count
+         *
+         * Inclusive minimum mentions verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Verified Count
+         *
+         * Inclusive maximum mentions verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Manual Count
+         *
+         * Inclusive minimum mentions manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Manual Count
+         *
+         * Inclusive maximum mentions manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Automatic Count
+         *
+         * Inclusive minimum mentions automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Automatic Count
+         *
+         * Inclusive maximum mentions automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Total Count
+         *
+         * Inclusive minimum annotations total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Total Count
+         *
+         * Inclusive maximum annotations total count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Verified Count
+         *
+         * Inclusive minimum annotations verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Verified Count
+         *
+         * Inclusive maximum annotations verified count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Manual Count
+         *
+         * Inclusive minimum annotations manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Manual Count
+         *
+         * Inclusive maximum annotations manual count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Automatic Count
+         *
+         * Inclusive minimum annotations automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.min_annotations_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Automatic Count
+         *
+         * Inclusive maximum annotations automatic count across the complete entity, independent of evidence filters; integer 0 through 9007199254740991.
+         */
+        'filter.max_annotations_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Has Mentions
+         *
+         * Whether the entity has mentions.
+         */
+        'filter.has_mentions'?: boolean | null;
+        /**
+         * Filter.Has Detections
+         *
+         * Whether the entity has detections.
+         */
+        'filter.has_detections'?: boolean | null;
+        /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched From
+         *
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
+         */
+        'filter.last_touched_from'?: string | null;
+        /**
+         * Filter.Last Touched To
+         *
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
+         */
+        'filter.last_touched_to'?: string | null;
+        /**
+         * Filter.Last Touched By User Id
+         *
+         * Users who made the record's latest recorded change; unknown history never matches.
+         */
+        'filter.last_touched_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched By Api Key Id
+         *
+         * Registered API keys used for the record's latest recorded change.
+         */
+        'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
+        /**
+         * Limit
+         *
+         * The maximum number of items to return. 0 can be used to gettotal_count only and no actual items.
+         */
+        limit?: number;
+        /**
+         * Return Total Count
+         *
+         * Whether to count all records matching the filter, independently of the cursor and limit.
+         */
+        return_total_count?: boolean;
+        /**
+         * Cursor
+         *
+         * Opaque exclusive cursor returned by the preceding request. It is backend-defined and valid only with the same query inputs.
+         */
+        cursor?: string | null;
+        /**
+         * Sort
+         *
+         * Sort field. Ordinary lists default to canonical identity ascending; searches default to relevance descending. Unknown values sort last.
+         */
+        sort?: PersonListSortField | null;
+        /**
+         * Sort Direction
+         *
+         * Sort direction; requires sort. Defaults to descending for relevance, times and counts and ascending otherwise.
+         */
+        sort_direction?: SortDirection | null;
+    };
+    url: '/api/v1/people';
+};
+
+export type ListPeopleRouteApiV1PeopleGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListPeopleRouteApiV1PeopleGetError = ListPeopleRouteApiV1PeopleGetErrors[keyof ListPeopleRouteApiV1PeopleGetErrors];
+
+export type ListPeopleRouteApiV1PeopleGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: GenericListResponsePersonResponse;
+};
+
+export type ListPeopleRouteApiV1PeopleGetResponse = ListPeopleRouteApiV1PeopleGetResponses[keyof ListPeopleRouteApiV1PeopleGetResponses];
+
+export type CreatePersonRouteApiV1PeoplePostData = {
+    body: PersonCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/people';
+};
+
+export type CreatePersonRouteApiV1PeoplePostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreatePersonRouteApiV1PeoplePostError = CreatePersonRouteApiV1PeoplePostErrors[keyof CreatePersonRouteApiV1PeoplePostErrors];
+
+export type CreatePersonRouteApiV1PeoplePostResponses = {
+    /**
+     * Successful Response
+     */
+    201: PersonResponse;
+};
+
+export type CreatePersonRouteApiV1PeoplePostResponse = CreatePersonRouteApiV1PeoplePostResponses[keyof CreatePersonRouteApiV1PeoplePostResponses];
+
+export type DeletePersonRouteApiV1PeopleEntityIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+    };
+    query?: never;
+    url: '/api/v1/people/{entity_id}';
+};
+
+export type DeletePersonRouteApiV1PeopleEntityIdDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeletePersonRouteApiV1PeopleEntityIdDeleteError = DeletePersonRouteApiV1PeopleEntityIdDeleteErrors[keyof DeletePersonRouteApiV1PeopleEntityIdDeleteErrors];
+
+export type DeletePersonRouteApiV1PeopleEntityIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeletePersonRouteApiV1PeopleEntityIdDeleteResponse = DeletePersonRouteApiV1PeopleEntityIdDeleteResponses[keyof DeletePersonRouteApiV1PeopleEntityIdDeleteResponses];
+
+export type GetPersonRouteApiV1PeopleEntityIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+    };
+    query?: never;
+    url: '/api/v1/people/{entity_id}';
+};
+
+export type GetPersonRouteApiV1PeopleEntityIdGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPersonRouteApiV1PeopleEntityIdGetError = GetPersonRouteApiV1PeopleEntityIdGetErrors[keyof GetPersonRouteApiV1PeopleEntityIdGetErrors];
+
+export type GetPersonRouteApiV1PeopleEntityIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PersonResponse;
+};
+
+export type GetPersonRouteApiV1PeopleEntityIdGetResponse = GetPersonRouteApiV1PeopleEntityIdGetResponses[keyof GetPersonRouteApiV1PeopleEntityIdGetResponses];
+
+export type PatchPersonRouteApiV1PeopleEntityIdPatchData = {
+    body: PersonPatchRequest;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+    };
+    query?: never;
+    url: '/api/v1/people/{entity_id}';
+};
+
+export type PatchPersonRouteApiV1PeopleEntityIdPatchErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PatchPersonRouteApiV1PeopleEntityIdPatchError = PatchPersonRouteApiV1PeopleEntityIdPatchErrors[keyof PatchPersonRouteApiV1PeopleEntityIdPatchErrors];
+
+export type PatchPersonRouteApiV1PeopleEntityIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: PersonResponse;
+};
+
+export type PatchPersonRouteApiV1PeopleEntityIdPatchResponse = PatchPersonRouteApiV1PeopleEntityIdPatchResponses[keyof PatchPersonRouteApiV1PeopleEntityIdPatchResponses];
+
+export type PutPersonRouteApiV1PeopleEntityIdPutData = {
+    body: PersonCreateRequest;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+    };
+    query?: never;
+    url: '/api/v1/people/{entity_id}';
+};
+
+export type PutPersonRouteApiV1PeopleEntityIdPutErrors = {
+    /**
+     * The UUID belongs to another entity type.
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PutPersonRouteApiV1PeopleEntityIdPutError = PutPersonRouteApiV1PeopleEntityIdPutErrors[keyof PutPersonRouteApiV1PeopleEntityIdPutErrors];
+
+export type PutPersonRouteApiV1PeopleEntityIdPutResponses = {
+    /**
+     * The existing person was replaced.
+     */
+    200: PersonResponse;
+    /**
+     * The person was created with this UUID.
+     */
+    201: PersonResponse;
+};
+
+export type PutPersonRouteApiV1PeopleEntityIdPutResponse = PutPersonRouteApiV1PeopleEntityIdPutResponses[keyof PutPersonRouteApiV1PeopleEntityIdPutResponses];
+
+export type PatchPersonBatchRouteApiV1PeopleBatchPatchData = {
+    /**
+     * Payload
+     */
+    body: Array<PersonPatchBatchItem>;
+    path?: never;
+    query?: never;
+    url: '/api/v1/people:batch';
+};
+
+export type PatchPersonBatchRouteApiV1PeopleBatchPatchErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PatchPersonBatchRouteApiV1PeopleBatchPatchError = PatchPersonBatchRouteApiV1PeopleBatchPatchErrors[keyof PatchPersonBatchRouteApiV1PeopleBatchPatchErrors];
+
+export type PatchPersonBatchRouteApiV1PeopleBatchPatchResponses = {
+    /**
+     * Response Patch Person Batch Route Api V1 People Batch Patch
+     *
+     * Successful Response
+     */
+    200: Array<PersonResponse | null>;
+};
+
+export type PatchPersonBatchRouteApiV1PeopleBatchPatchResponse = PatchPersonBatchRouteApiV1PeopleBatchPatchResponses[keyof PatchPersonBatchRouteApiV1PeopleBatchPatchResponses];
+
+export type CreatePersonBatchRouteApiV1PeopleBatchPostData = {
+    /**
+     * Payload
+     */
+    body: Array<PersonCreateRequest>;
+    path?: never;
+    query?: never;
+    url: '/api/v1/people:batch';
+};
+
+export type CreatePersonBatchRouteApiV1PeopleBatchPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreatePersonBatchRouteApiV1PeopleBatchPostError = CreatePersonBatchRouteApiV1PeopleBatchPostErrors[keyof CreatePersonBatchRouteApiV1PeopleBatchPostErrors];
+
+export type CreatePersonBatchRouteApiV1PeopleBatchPostResponses = {
+    /**
+     * Response Create Person Batch Route Api V1 People Batch Post
+     *
+     * Successful Response
+     */
+    201: Array<PersonResponse>;
+};
+
+export type CreatePersonBatchRouteApiV1PeopleBatchPostResponse = CreatePersonBatchRouteApiV1PeopleBatchPostResponses[keyof CreatePersonBatchRouteApiV1PeopleBatchPostResponses];
+
+export type MergePersonRouteApiV1PeopleTargetEntityIdMergePostData = {
+    body: PersonMergeFromRequest;
+    path: {
+        /**
+         * Target Entity Id
+         */
+        target_entity_id: string;
+    };
+    query?: never;
+    url: '/api/v1/people/{target_entity_id}:merge';
+};
+
+export type MergePersonRouteApiV1PeopleTargetEntityIdMergePostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type MergePersonRouteApiV1PeopleTargetEntityIdMergePostError = MergePersonRouteApiV1PeopleTargetEntityIdMergePostErrors[keyof MergePersonRouteApiV1PeopleTargetEntityIdMergePostErrors];
+
+export type MergePersonRouteApiV1PeopleTargetEntityIdMergePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: PersonMergeResponse;
+};
+
+export type MergePersonRouteApiV1PeopleTargetEntityIdMergePostResponse = MergePersonRouteApiV1PeopleTargetEntityIdMergePostResponses[keyof MergePersonRouteApiV1PeopleTargetEntityIdMergePostResponses];
+
+export type MergePersonBatchRouteApiV1PeopleTargetEntityIdMergeBatchPostData = {
+    body: PersonMergeBatchRequest;
+    path: {
+        /**
+         * Target Entity Id
+         */
+        target_entity_id: string;
+    };
+    query?: never;
+    url: '/api/v1/people/{target_entity_id}:merge-batch';
+};
+
+export type MergePersonBatchRouteApiV1PeopleTargetEntityIdMergeBatchPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type MergePersonBatchRouteApiV1PeopleTargetEntityIdMergeBatchPostError = MergePersonBatchRouteApiV1PeopleTargetEntityIdMergeBatchPostErrors[keyof MergePersonBatchRouteApiV1PeopleTargetEntityIdMergeBatchPostErrors];
+
+export type MergePersonBatchRouteApiV1PeopleTargetEntityIdMergeBatchPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: PersonMergeBatchResponse;
+};
+
+export type MergePersonBatchRouteApiV1PeopleTargetEntityIdMergeBatchPostResponse = MergePersonBatchRouteApiV1PeopleTargetEntityIdMergeBatchPostResponses[keyof MergePersonBatchRouteApiV1PeopleTargetEntityIdMergeBatchPostResponses];
+
 export type ListFacesRouteApiV1FacesGetData = {
     body?: never;
     path?: never;
     query?: {
         /**
-         * Filter.Evidence Library
-         */
-        'filter.evidence_library'?: Array<string> | null;
-        /**
-         * Filter.Evidence Source Id
-         */
-        'filter.evidence_source_id'?: Array<string> | null;
-        /**
-         * Filter.Document Source Id
+         * Filter.Is Assigned
          *
-         * Internal registered document source IDs; constrain the same annotation to direct evidence or pages in that library/document.
+         * Include only assigned faces when true, or only unassigned faces when false.
          */
-        'filter.document_source_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched From
-         */
-        'filter.evidence_touched_from'?: string | null;
-        /**
-         * Filter.Evidence Touched To
-         */
-        'filter.evidence_touched_to'?: string | null;
-        /**
-         * Filter.Evidence Touched By User Id
-         */
-        'filter.evidence_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched By Api Key Id
-         */
-        'filter.evidence_touched_by_api_key_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Link State
-         *
-         * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
-         */
-        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        'filter.is_assigned'?: boolean | null;
         /**
          * Filter.Entity Id
          *
@@ -3772,6 +6944,78 @@ export type ListFacesRouteApiV1FacesGetData = {
          */
         'filter.detection_id'?: Array<string> | null;
         /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched From
+         *
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
+         */
+        'filter.last_touched_from'?: string | null;
+        /**
+         * Filter.Last Touched To
+         *
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
+         */
+        'filter.last_touched_to'?: string | null;
+        /**
+         * Filter.Last Touched By User Id
+         *
+         * Users who made the record's latest recorded change; unknown history never matches.
+         */
+        'filter.last_touched_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched By Api Key Id
+         *
+         * Registered API keys used for the record's latest recorded change.
+         */
+        'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
+        /**
          * Limit
          *
          * The maximum number of items to return. 0 can be used to gettotal_count only and no actual items.
@@ -3789,6 +7033,18 @@ export type ListFacesRouteApiV1FacesGetData = {
          * Opaque exclusive cursor returned by the preceding request. It is backend-defined and valid only with the same query inputs.
          */
         cursor?: string | null;
+        /**
+         * Sort
+         *
+         * Sort field. Ordinary lists default to canonical identity ascending; searches default to relevance descending. Unknown values sort last.
+         */
+        sort?: FaceListSortField | null;
+        /**
+         * Sort Direction
+         *
+         * Sort direction; requires sort. Defaults to descending for relevance, times and counts and ascending otherwise.
+         */
+        sort_direction?: SortDirection | null;
     };
     url: '/api/v1/faces';
 };
@@ -4095,42 +7351,6 @@ export type ListTextMentionsRouteApiV1TextMentionsGetData = {
     path?: never;
     query?: {
         /**
-         * Filter.Evidence Library
-         */
-        'filter.evidence_library'?: Array<string> | null;
-        /**
-         * Filter.Evidence Source Id
-         */
-        'filter.evidence_source_id'?: Array<string> | null;
-        /**
-         * Filter.Document Source Id
-         *
-         * Internal registered document source IDs; constrain the same annotation to direct evidence or pages in that library/document.
-         */
-        'filter.document_source_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched From
-         */
-        'filter.evidence_touched_from'?: string | null;
-        /**
-         * Filter.Evidence Touched To
-         */
-        'filter.evidence_touched_to'?: string | null;
-        /**
-         * Filter.Evidence Touched By User Id
-         */
-        'filter.evidence_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched By Api Key Id
-         */
-        'filter.evidence_touched_by_api_key_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Link State
-         *
-         * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
-         */
-        'filter.entity_link_state'?: Array<EntityLinkState> | null;
-        /**
          * Filter.Entity Id
          *
          * Filter by entity IDs.
@@ -4142,6 +7362,84 @@ export type ListTextMentionsRouteApiV1TextMentionsGetData = {
          * Filter by source IDs.
          */
         'filter.source_id'?: Array<string> | null;
+        /**
+         * Filter.Name
+         *
+         * Exact recorded mention text; spelling, case, accents and punctuation must match.
+         */
+        'filter.name'?: Array<string> | null;
+        /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched From
+         *
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
+         */
+        'filter.last_touched_from'?: string | null;
+        /**
+         * Filter.Last Touched To
+         *
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
+         */
+        'filter.last_touched_to'?: string | null;
+        /**
+         * Filter.Last Touched By User Id
+         *
+         * Users who made the record's latest recorded change; unknown history never matches.
+         */
+        'filter.last_touched_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched By Api Key Id
+         *
+         * Registered API keys used for the record's latest recorded change.
+         */
+        'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
         /**
          * Limit
          *
@@ -4160,6 +7458,18 @@ export type ListTextMentionsRouteApiV1TextMentionsGetData = {
          * Opaque exclusive cursor returned by the preceding request. It is backend-defined and valid only with the same query inputs.
          */
         cursor?: string | null;
+        /**
+         * Sort
+         *
+         * Sort field. Ordinary lists default to canonical identity ascending; searches default to relevance descending. Unknown values sort last.
+         */
+        sort?: TextMentionSortField | null;
+        /**
+         * Sort Direction
+         *
+         * Sort direction; requires sort. Defaults to descending for relevance, times and counts and ascending otherwise.
+         */
+        sort_direction?: SortDirection | null;
     };
     url: '/api/v1/text-mentions';
 };
@@ -4206,6 +7516,156 @@ export type CreateTextMentionRouteApiV1TextMentionsPostResponses = {
 };
 
 export type CreateTextMentionRouteApiV1TextMentionsPostResponse = CreateTextMentionRouteApiV1TextMentionsPostResponses[keyof CreateTextMentionRouteApiV1TextMentionsPostResponses];
+
+export type ListTextMentionGroupsRouteApiV1TextMentionGroupsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Group By
+         */
+        group_by?: 'mention' | 'document' | 'page';
+        /**
+         * Filter.Entity Id
+         *
+         * Filter by entity IDs.
+         */
+        'filter.entity_id'?: Array<string> | null;
+        /**
+         * Filter.Source Id
+         *
+         * Filter by source IDs.
+         */
+        'filter.source_id'?: Array<string> | null;
+        /**
+         * Filter.Name
+         *
+         * Exact recorded mention text; spelling, case, accents and punctuation must match.
+         */
+        'filter.name'?: Array<string> | null;
+        /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched From
+         *
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
+         */
+        'filter.last_touched_from'?: string | null;
+        /**
+         * Filter.Last Touched To
+         *
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
+         */
+        'filter.last_touched_to'?: string | null;
+        /**
+         * Filter.Last Touched By User Id
+         *
+         * Users who made the record's latest recorded change; unknown history never matches.
+         */
+        'filter.last_touched_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched By Api Key Id
+         *
+         * Registered API keys used for the record's latest recorded change.
+         */
+        'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
+        /**
+         * Limit
+         *
+         * The maximum number of items to return. 0 can be used to gettotal_count only and no actual items.
+         */
+        limit?: number;
+        /**
+         * Return Total Count
+         *
+         * Whether to count all records matching the filter, independently of the cursor and limit.
+         */
+        return_total_count?: boolean;
+        /**
+         * Cursor
+         *
+         * Opaque exclusive cursor returned by the preceding request. It is backend-defined and valid only with the same query inputs.
+         */
+        cursor?: string | null;
+        /**
+         * Sort
+         *
+         * Sort field. Ordinary lists default to canonical identity ascending; searches default to relevance descending. Unknown values sort last.
+         */
+        sort?: TextMentionGroupSortField | null;
+        /**
+         * Sort Direction
+         *
+         * Sort direction; requires sort. Defaults to descending for relevance, times and counts and ascending otherwise.
+         */
+        sort_direction?: SortDirection | null;
+    };
+    url: '/api/v1/text-mention-groups';
+};
+
+export type ListTextMentionGroupsRouteApiV1TextMentionGroupsGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListTextMentionGroupsRouteApiV1TextMentionGroupsGetError = ListTextMentionGroupsRouteApiV1TextMentionGroupsGetErrors[keyof ListTextMentionGroupsRouteApiV1TextMentionGroupsGetErrors];
+
+export type ListTextMentionGroupsRouteApiV1TextMentionGroupsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: GenericListResponseTextMentionGroup;
+};
+
+export type ListTextMentionGroupsRouteApiV1TextMentionGroupsGetResponse = ListTextMentionGroupsRouteApiV1TextMentionGroupsGetResponses[keyof ListTextMentionGroupsRouteApiV1TextMentionGroupsGetResponses];
 
 export type DeleteTextMentionBatchRouteApiV1TextMentionsBatchDeleteData = {
     /**
@@ -4392,42 +7852,6 @@ export type ListSourcesRouteApiV1SourcesGetData = {
     path?: never;
     query?: {
         /**
-         * Filter.Evidence Library
-         */
-        'filter.evidence_library'?: Array<string> | null;
-        /**
-         * Filter.Evidence Source Id
-         */
-        'filter.evidence_source_id'?: Array<string> | null;
-        /**
-         * Filter.Document Source Id
-         *
-         * Internal registered document source IDs; constrain the same annotation to direct evidence or pages in that library/document.
-         */
-        'filter.document_source_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched From
-         */
-        'filter.evidence_touched_from'?: string | null;
-        /**
-         * Filter.Evidence Touched To
-         */
-        'filter.evidence_touched_to'?: string | null;
-        /**
-         * Filter.Evidence Touched By User Id
-         */
-        'filter.evidence_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched By Api Key Id
-         */
-        'filter.evidence_touched_by_api_key_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Link State
-         *
-         * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
-         */
-        'filter.entity_link_state'?: Array<EntityLinkState> | null;
-        /**
          * Filter.Source Type
          *
          * Filter by source type.
@@ -4464,29 +7888,77 @@ export type ListSourcesRouteApiV1SourcesGetData = {
          */
         'filter.mention_id'?: Array<string> | null;
         /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
          * Filter.Last Touched From
          *
-         * Inclusive lower bound of the last annotation change.
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
          */
         'filter.last_touched_from'?: string | null;
         /**
          * Filter.Last Touched To
          *
-         * Inclusive upper bound of the last annotation change.
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
          */
         'filter.last_touched_to'?: string | null;
         /**
          * Filter.Last Touched By User Id
          *
-         * Users responsible for the last annotation change.
+         * Users who made the record's latest recorded change; unknown history never matches.
          */
         'filter.last_touched_by_user_id'?: Array<string> | null;
         /**
          * Filter.Last Touched By Api Key Id
          *
-         * Registered API keys used for the last annotation change.
+         * Registered API keys used for the record's latest recorded change.
          */
         'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
         /**
          * Limit
          *
@@ -4622,53 +8094,11 @@ export type ListDocumentsRouteApiV1DocumentsGetData = {
     path?: never;
     query?: {
         /**
-         * Filter.Evidence Library
-         */
-        'filter.evidence_library'?: Array<string> | null;
-        /**
-         * Filter.Evidence Source Id
-         */
-        'filter.evidence_source_id'?: Array<string> | null;
-        /**
-         * Filter.Document Source Id
-         *
-         * Internal registered document source IDs; constrain the same annotation to direct evidence or pages in that library/document.
-         */
-        'filter.document_source_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched From
-         */
-        'filter.evidence_touched_from'?: string | null;
-        /**
-         * Filter.Evidence Touched To
-         */
-        'filter.evidence_touched_to'?: string | null;
-        /**
-         * Filter.Evidence Touched By User Id
-         */
-        'filter.evidence_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched By Api Key Id
-         */
-        'filter.evidence_touched_by_api_key_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Link State
-         *
-         * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
-         */
-        'filter.entity_link_state'?: Array<EntityLinkState> | null;
-        /**
          * Filter.Url
          *
          * Filter by URL.
          */
         'filter.url'?: Array<string> | null;
-        /**
-         * Filter.Library
-         *
-         * Filter by library.
-         */
-        'filter.library'?: Array<string> | null;
         /**
          * Filter.Document Id
          *
@@ -4700,35 +8130,281 @@ export type ListDocumentsRouteApiV1DocumentsGetData = {
          */
         'filter.mention_id'?: Array<string> | null;
         /**
-         * Filter.Last Touched From
-         *
-         * Inclusive lower bound of the last annotation change.
-         */
-        'filter.last_touched_from'?: string | null;
-        /**
-         * Filter.Last Touched To
-         *
-         * Inclusive upper bound of the last annotation change.
-         */
-        'filter.last_touched_to'?: string | null;
-        /**
-         * Filter.Last Touched By User Id
-         *
-         * Users responsible for the last annotation change.
-         */
-        'filter.last_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Last Touched By Api Key Id
-         *
-         * Registered API keys used for the last annotation change.
-         */
-        'filter.last_touched_by_api_key_id'?: Array<string> | null;
-        /**
          * Filter.Has Unassigned Faces
          *
          * Whether any face in the document scope is unassigned; false includes documents without faces.
          */
         'filter.has_unassigned_faces'?: boolean | null;
+        /**
+         * Filter.Verification State
+         *
+         * Filter by derived document verification state. Derived from registered pages: verified when the document has at least one registered page and all of them are verified.
+         */
+        'filter.verification_state'?: Array<VerificationState> | null;
+        /**
+         * Filter.Min Annotations Total Count
+         *
+         * Inclusive minimum annotations total count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Automatic Count
+         *
+         * Inclusive minimum annotations automatic count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Manual Count
+         *
+         * Inclusive minimum annotations manual count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Verified Count
+         *
+         * Inclusive minimum annotations verified count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Unassigned Count
+         *
+         * Inclusive minimum annotations unassigned count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Total Count
+         *
+         * Inclusive minimum faces total count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Automatic Count
+         *
+         * Inclusive minimum faces automatic count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Manual Count
+         *
+         * Inclusive minimum faces manual count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Verified Count
+         *
+         * Inclusive minimum faces verified count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Unassigned Count
+         *
+         * Inclusive minimum faces unassigned count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Total Count
+         *
+         * Inclusive minimum mentions total count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Automatic Count
+         *
+         * Inclusive minimum mentions automatic count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Manual Count
+         *
+         * Inclusive minimum mentions manual count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Verified Count
+         *
+         * Inclusive minimum mentions verified count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Unassigned Count
+         *
+         * Inclusive minimum mentions unassigned count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Total Count
+         *
+         * Inclusive maximum annotations total count; non-negative integer.
+         */
+        'filter.max_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Automatic Count
+         *
+         * Inclusive maximum annotations automatic count; non-negative integer.
+         */
+        'filter.max_annotations_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Manual Count
+         *
+         * Inclusive maximum annotations manual count; non-negative integer.
+         */
+        'filter.max_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Verified Count
+         *
+         * Inclusive maximum annotations verified count; non-negative integer.
+         */
+        'filter.max_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Annotations Unassigned Count
+         *
+         * Inclusive maximum annotations unassigned count; non-negative integer.
+         */
+        'filter.max_annotations_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Total Count
+         *
+         * Inclusive maximum faces total count; non-negative integer.
+         */
+        'filter.max_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Automatic Count
+         *
+         * Inclusive maximum faces automatic count; non-negative integer.
+         */
+        'filter.max_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Manual Count
+         *
+         * Inclusive maximum faces manual count; non-negative integer.
+         */
+        'filter.max_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Verified Count
+         *
+         * Inclusive maximum faces verified count; non-negative integer.
+         */
+        'filter.max_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Faces Unassigned Count
+         *
+         * Inclusive maximum faces unassigned count; non-negative integer.
+         */
+        'filter.max_faces_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Total Count
+         *
+         * Inclusive maximum mentions total count; non-negative integer.
+         */
+        'filter.max_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Automatic Count
+         *
+         * Inclusive maximum mentions automatic count; non-negative integer.
+         */
+        'filter.max_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Manual Count
+         *
+         * Inclusive maximum mentions manual count; non-negative integer.
+         */
+        'filter.max_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Verified Count
+         *
+         * Inclusive maximum mentions verified count; non-negative integer.
+         */
+        'filter.max_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Mentions Unassigned Count
+         *
+         * Inclusive maximum mentions unassigned count; non-negative integer.
+         */
+        'filter.max_mentions_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Linked Entity Count
+         *
+         * Inclusive minimum number of distinct linked people; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_linked_entity_count'?: MinimumCount | null;
+        /**
+         * Filter.Max Linked Entity Count
+         *
+         * Inclusive maximum number of distinct linked people; non-negative integer.
+         */
+        'filter.max_linked_entity_count'?: MinimumCount | null;
+        /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched From
+         *
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
+         */
+        'filter.last_touched_from'?: string | null;
+        /**
+         * Filter.Last Touched To
+         *
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
+         */
+        'filter.last_touched_to'?: string | null;
+        /**
+         * Filter.Last Touched By User Id
+         *
+         * Users who made the record's latest recorded change; unknown history never matches.
+         */
+        'filter.last_touched_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched By Api Key Id
+         *
+         * Registered API keys used for the record's latest recorded change.
+         */
+        'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
         /**
          * Limit
          *
@@ -4747,6 +8423,18 @@ export type ListDocumentsRouteApiV1DocumentsGetData = {
          * Opaque exclusive cursor returned by the preceding request. It is backend-defined and valid only with the same query inputs.
          */
         cursor?: string | null;
+        /**
+         * Sort
+         *
+         * Sort field. Ordinary lists default to canonical identity ascending; searches default to relevance descending. Unknown values sort last.
+         */
+        sort?: DocumentListSortField | null;
+        /**
+         * Sort Direction
+         *
+         * Sort direction; requires sort. Defaults to descending for relevance, times and counts and ascending otherwise.
+         */
+        sort_direction?: SortDirection | null;
     };
     url: '/api/v1/documents';
 };
@@ -4923,53 +8611,11 @@ export type ListPagesRouteApiV1PagesGetData = {
     path?: never;
     query?: {
         /**
-         * Filter.Evidence Library
-         */
-        'filter.evidence_library'?: Array<string> | null;
-        /**
-         * Filter.Evidence Source Id
-         */
-        'filter.evidence_source_id'?: Array<string> | null;
-        /**
-         * Filter.Document Source Id
-         *
-         * Internal registered document source IDs; constrain the same annotation to direct evidence or pages in that library/document.
-         */
-        'filter.document_source_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched From
-         */
-        'filter.evidence_touched_from'?: string | null;
-        /**
-         * Filter.Evidence Touched To
-         */
-        'filter.evidence_touched_to'?: string | null;
-        /**
-         * Filter.Evidence Touched By User Id
-         */
-        'filter.evidence_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched By Api Key Id
-         */
-        'filter.evidence_touched_by_api_key_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Link State
-         *
-         * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
-         */
-        'filter.entity_link_state'?: Array<EntityLinkState> | null;
-        /**
          * Filter.Url
          *
          * Filter by URL.
          */
         'filter.url'?: Array<string> | null;
-        /**
-         * Filter.Library
-         *
-         * Filter by library.
-         */
-        'filter.library'?: Array<string> | null;
         /**
          * Filter.Document Id
          *
@@ -5025,29 +8671,173 @@ export type ListPagesRouteApiV1PagesGetData = {
          */
         'filter.has_entities'?: boolean | null;
         /**
+         * Filter.Verification State
+         *
+         * Filter by page verification state.
+         */
+        'filter.verification_state'?: Array<VerificationState> | null;
+        /**
+         * Filter.Min Annotations Total Count
+         *
+         * Inclusive minimum annotations total count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Automatic Count
+         *
+         * Inclusive minimum annotations automatic count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Manual Count
+         *
+         * Inclusive minimum annotations manual count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Verified Count
+         *
+         * Inclusive minimum annotations verified count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Annotations Unassigned Count
+         *
+         * Inclusive minimum annotations unassigned count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_annotations_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Total Count
+         *
+         * Inclusive minimum faces total count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Automatic Count
+         *
+         * Inclusive minimum faces automatic count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Manual Count
+         *
+         * Inclusive minimum faces manual count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Verified Count
+         *
+         * Inclusive minimum faces verified count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Faces Unassigned Count
+         *
+         * Inclusive minimum faces unassigned count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_faces_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Total Count
+         *
+         * Inclusive minimum mentions total count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_total_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Automatic Count
+         *
+         * Inclusive minimum mentions automatic count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_automatic_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Manual Count
+         *
+         * Inclusive minimum mentions manual count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_manual_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Verified Count
+         *
+         * Inclusive minimum mentions verified count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_verified_count'?: MinimumCount | null;
+        /**
+         * Filter.Min Mentions Unassigned Count
+         *
+         * Inclusive minimum mentions unassigned count; non-negative integer, zero imposes no restriction.
+         */
+        'filter.min_mentions_unassigned_count'?: MinimumCount | null;
+        /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
          * Filter.Last Touched From
          *
-         * Inclusive lower bound of the last annotation change.
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
          */
         'filter.last_touched_from'?: string | null;
         /**
          * Filter.Last Touched To
          *
-         * Inclusive upper bound of the last annotation change.
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
          */
         'filter.last_touched_to'?: string | null;
         /**
          * Filter.Last Touched By User Id
          *
-         * Users responsible for the last annotation change.
+         * Users who made the record's latest recorded change; unknown history never matches.
          */
         'filter.last_touched_by_user_id'?: Array<string> | null;
         /**
          * Filter.Last Touched By Api Key Id
          *
-         * Registered API keys used for the last annotation change.
+         * Registered API keys used for the record's latest recorded change.
          */
         'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
         /**
          * Limit
          *
@@ -5066,6 +8856,18 @@ export type ListPagesRouteApiV1PagesGetData = {
          * Opaque exclusive cursor returned by the preceding request. It is backend-defined and valid only with the same query inputs.
          */
         cursor?: string | null;
+        /**
+         * Sort
+         *
+         * Sort field. Ordinary lists default to canonical identity ascending; searches default to relevance descending. Unknown values sort last.
+         */
+        sort?: PageListSortField | null;
+        /**
+         * Sort Direction
+         *
+         * Sort direction; requires sort. Defaults to descending for relevance, times and counts and ascending otherwise.
+         */
+        sort_direction?: SortDirection | null;
     };
     url: '/api/v1/pages';
 };
@@ -5241,6 +9043,36 @@ export type GetPageRouteApiV1PagesPageSourceIdGetResponses = {
 
 export type GetPageRouteApiV1PagesPageSourceIdGetResponse = GetPageRouteApiV1PagesPageSourceIdGetResponses[keyof GetPageRouteApiV1PagesPageSourceIdGetResponses];
 
+export type PatchPageRouteApiV1PagesPageSourceIdPatchData = {
+    body: PagePatchRequest;
+    path: {
+        /**
+         * Page Source Id
+         */
+        page_source_id: string;
+    };
+    query?: never;
+    url: '/api/v1/pages/{page_source_id}';
+};
+
+export type PatchPageRouteApiV1PagesPageSourceIdPatchErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PatchPageRouteApiV1PagesPageSourceIdPatchError = PatchPageRouteApiV1PagesPageSourceIdPatchErrors[keyof PatchPageRouteApiV1PagesPageSourceIdPatchErrors];
+
+export type PatchPageRouteApiV1PagesPageSourceIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageResponse;
+};
+
+export type PatchPageRouteApiV1PagesPageSourceIdPatchResponse = PatchPageRouteApiV1PagesPageSourceIdPatchResponses[keyof PatchPageRouteApiV1PagesPageSourceIdPatchResponses];
+
 export type GetPageImageByIdRouteApiV1PagesPageSourceIdImageGetData = {
     body?: never;
     path: {
@@ -5374,42 +9206,6 @@ export type GetTextMentionSpansByIdRouteApiV1PagesPageSourceIdTextMentionsSpansG
     };
     query?: {
         /**
-         * Filter.Evidence Library
-         */
-        'filter.evidence_library'?: Array<string> | null;
-        /**
-         * Filter.Evidence Source Id
-         */
-        'filter.evidence_source_id'?: Array<string> | null;
-        /**
-         * Filter.Document Source Id
-         *
-         * Internal registered document source IDs; constrain the same annotation to direct evidence or pages in that library/document.
-         */
-        'filter.document_source_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched From
-         */
-        'filter.evidence_touched_from'?: string | null;
-        /**
-         * Filter.Evidence Touched To
-         */
-        'filter.evidence_touched_to'?: string | null;
-        /**
-         * Filter.Evidence Touched By User Id
-         */
-        'filter.evidence_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched By Api Key Id
-         */
-        'filter.evidence_touched_by_api_key_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Link State
-         *
-         * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
-         */
-        'filter.entity_link_state'?: Array<EntityLinkState> | null;
-        /**
          * Filter.Entity Id
          *
          * Filter by entity IDs.
@@ -5421,6 +9217,84 @@ export type GetTextMentionSpansByIdRouteApiV1PagesPageSourceIdTextMentionsSpansG
          * Filter by source IDs.
          */
         'filter.source_id'?: Array<string> | null;
+        /**
+         * Filter.Name
+         *
+         * Exact recorded mention text; spelling, case, accents and punctuation must match.
+         */
+        'filter.name'?: Array<string> | null;
+        /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched From
+         *
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
+         */
+        'filter.last_touched_from'?: string | null;
+        /**
+         * Filter.Last Touched To
+         *
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
+         */
+        'filter.last_touched_to'?: string | null;
+        /**
+         * Filter.Last Touched By User Id
+         *
+         * Users who made the record's latest recorded change; unknown history never matches.
+         */
+        'filter.last_touched_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Last Touched By Api Key Id
+         *
+         * Registered API keys used for the record's latest recorded change.
+         */
+        'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
     };
     url: '/api/v1/pages/{page_source_id}/text-mentions-spans';
 };
@@ -5449,42 +9323,6 @@ export type ListImagesRouteApiV1ImagesGetData = {
     body?: never;
     path?: never;
     query?: {
-        /**
-         * Filter.Evidence Library
-         */
-        'filter.evidence_library'?: Array<string> | null;
-        /**
-         * Filter.Evidence Source Id
-         */
-        'filter.evidence_source_id'?: Array<string> | null;
-        /**
-         * Filter.Document Source Id
-         *
-         * Internal registered document source IDs; constrain the same annotation to direct evidence or pages in that library/document.
-         */
-        'filter.document_source_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched From
-         */
-        'filter.evidence_touched_from'?: string | null;
-        /**
-         * Filter.Evidence Touched To
-         */
-        'filter.evidence_touched_to'?: string | null;
-        /**
-         * Filter.Evidence Touched By User Id
-         */
-        'filter.evidence_touched_by_user_id'?: Array<string> | null;
-        /**
-         * Filter.Evidence Touched By Api Key Id
-         */
-        'filter.evidence_touched_by_api_key_id'?: Array<string> | null;
-        /**
-         * Filter.Entity Link State
-         *
-         * Match any selected link state on the same annotation as other evidence filters. Omit to include unassigned annotations.
-         */
-        'filter.entity_link_state'?: Array<EntityLinkState> | null;
         /**
          * Filter.Url
          *
@@ -5516,29 +9354,77 @@ export type ListImagesRouteApiV1ImagesGetData = {
          */
         'filter.mention_id'?: Array<string> | null;
         /**
+         * Filter.Entity Link State
+         *
+         * Assignment states of the linked faces/mentions; the same annotation must satisfy the selected source scope. Omit to include unassigned annotations.
+         */
+        'filter.entity_link_state'?: Array<EntityLinkState> | null;
+        /**
+         * Filter.Library
+         *
+         * Libraries of the record's source: documents/pages in the library, or faces/mentions/entities linked through a source in it.
+         */
+        'filter.library'?: Array<string> | null;
+        /**
+         * Filter.Document Source Id
+         *
+         * Internal registered document source UUIDs (not archive IDs). A document scope includes its registered pages in the same library/archive document.
+         */
+        'filter.document_source_id'?: Array<string> | null;
+        /**
+         * Filter.Page Source Id
+         *
+         * Internal registered page source UUIDs. Source lists match only those pages, never their containing documents; linked records match annotations on those pages. Non-page UUIDs do not match.
+         */
+        'filter.page_source_id'?: Array<string> | null;
+        /**
          * Filter.Last Touched From
          *
-         * Inclusive lower bound of the last annotation change.
+         * Inclusive, timezone-aware lower bound of the record's latest recorded change.
          */
         'filter.last_touched_from'?: string | null;
         /**
          * Filter.Last Touched To
          *
-         * Inclusive upper bound of the last annotation change.
+         * Inclusive, timezone-aware upper bound of the record's latest recorded change.
          */
         'filter.last_touched_to'?: string | null;
         /**
          * Filter.Last Touched By User Id
          *
-         * Users responsible for the last annotation change.
+         * Users who made the record's latest recorded change; unknown history never matches.
          */
         'filter.last_touched_by_user_id'?: Array<string> | null;
         /**
          * Filter.Last Touched By Api Key Id
          *
-         * Registered API keys used for the last annotation change.
+         * Registered API keys used for the record's latest recorded change.
          */
         'filter.last_touched_by_api_key_id'?: Array<string> | null;
+        /**
+         * Filter.Created From
+         *
+         * Inclusive, timezone-aware lower bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_from'?: string | null;
+        /**
+         * Filter.Created To
+         *
+         * Inclusive, timezone-aware upper bound of this record's creation time; unknown creation does not match.
+         */
+        'filter.created_to'?: string | null;
+        /**
+         * Filter.Created By User Id
+         *
+         * Users who created this record, not its source or latest editor; repeated users combine with OR.
+         */
+        'filter.created_by_user_id'?: Array<string> | null;
+        /**
+         * Filter.Created By Api Key Id
+         *
+         * API keys used to create this record; unknown creation and user-only registrations do not match.
+         */
+        'filter.created_by_api_key_id'?: Array<string> | null;
         /**
          * Limit
          *

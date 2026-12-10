@@ -3,6 +3,8 @@ import { isAxiosError } from 'axios'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import {
+  patchPageRouteApiV1PagesPageSourceIdPatch,
+  type PagePatchRequest,
   createDocumentRouteApiV1DocumentsPost,
   createDocumentBatchRouteApiV1DocumentsBatchPost,
   createImageRouteApiV1ImagesPost,
@@ -37,6 +39,7 @@ import {
 } from '@/client'
 import { responseData } from '@/query/api'
 import { initialCursor, nextCursor, withCursor } from '@/query/cursor'
+import { invalidateMedia } from '@/query/invalidation'
 import { queryKeys } from '@/query/keys'
 
 export type DocumentListParams = NonNullable<ListDocumentsRouteApiV1DocumentsGetData['query']>
@@ -181,7 +184,7 @@ export function usePageImageQuery(
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
   return useQuery({
-    queryKey: computed(() => queryKeys.pages.image(toValue(sourceId), toValue(width))),
+    queryKey: computed(() => queryKeys.pageImages.image(toValue(sourceId), toValue(width))),
     queryFn: ({ signal }) => fetchPageImage(toValue(sourceId), toValue(width), signal),
     enabled: computed(() => Boolean(toValue(sourceId)) && toValue(enabled)),
     staleTime: Number.POSITIVE_INFINITY,
@@ -228,7 +231,7 @@ export function useImageQuery(imageId: MaybeRefOrGetter<string>) {
 
 export function useImageContentQuery(imageId: MaybeRefOrGetter<string>) {
   return useQuery({
-    queryKey: computed(() => queryKeys.images.content(toValue(imageId))),
+    queryKey: computed(() => queryKeys.imageContents.content(toValue(imageId))),
     queryFn: ({ signal }) =>
       responseData(
         getImageContentByIdRouteApiV1ImagesImageIdContentGet({
@@ -304,14 +307,18 @@ export function useSourceLookupQuery(url: MaybeRefOrGetter<string>) {
 
 function useMediaInvalidation() {
   const queryClient = useQueryClient()
-  return () => {
-    void queryClient.invalidateQueries({ queryKey: ['people-filter-options', 'library'] })
-    void queryClient.invalidateQueries({ queryKey: ['people-filter-options', 'document'] })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.pages.all })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.images.all })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.sources.all })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.search.all })
+  return () => void invalidateMedia(queryClient)
+}
+
+/** Refresh after a deletion and drop the stored bytes of the removed source. */
+function useMediaDeletion(kinds: ('page' | 'image')[]) {
+  const queryClient = useQueryClient()
+  return (_data: unknown, id: string) => {
+    if (kinds.includes('page'))
+      queryClient.removeQueries({ queryKey: queryKeys.pageImages.source(id) })
+    if (kinds.includes('image'))
+      queryClient.removeQueries({ queryKey: queryKeys.imageContents.content(id) })
+    void invalidateMedia(queryClient)
   }
 }
 
@@ -384,7 +391,7 @@ export function useDeleteDocumentMutation() {
 }
 
 export function useDeletePageMutation() {
-  const invalidate = useMediaInvalidation()
+  const invalidate = useMediaDeletion(['page'])
   return useMutation({
     mutationFn: (sourceId: string) =>
       responseData(
@@ -398,7 +405,7 @@ export function useDeletePageMutation() {
 }
 
 export function useDeleteImageMutation() {
-  const invalidate = useMediaInvalidation()
+  const invalidate = useMediaDeletion(['image'])
   return useMutation({
     mutationFn: (imageId: string) =>
       responseData(
@@ -412,7 +419,7 @@ export function useDeleteImageMutation() {
 }
 
 export function useDeleteSourceMutation() {
-  const invalidate = useMediaInvalidation()
+  const invalidate = useMediaDeletion(['page', 'image'])
   return useMutation({
     mutationFn: (sourceId: string) =>
       responseData(
@@ -422,5 +429,48 @@ export function useDeleteSourceMutation() {
         }),
       ),
     onSuccess: invalidate,
+  })
+}
+
+/** Query keys whose cursor chains depend on page order. */
+const PAGE_ORDERED_LISTS = [
+  queryKeys.pages.lists(),
+  ['pages', 'results'],
+  ['search', 'pages'],
+  queryKeys.documents.lists(),
+  ['search', 'documents'],
+] as const
+
+/**
+ * Discard ordered cursor chains after a numbering edit and refresh them after a
+ * verification change (#149), which also changes derived document state. Keep
+ * the edited page, images, layouts and spans cached so the workspace does not reload.
+ */
+export function usePagePatchMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ sourceId, payload }: { sourceId: string; payload: PagePatchRequest }) =>
+      responseData(
+        patchPageRouteApiV1PagesPageSourceIdPatch({
+          path: { page_source_id: sourceId },
+          body: payload,
+          throwOnError: true,
+        }),
+      ),
+    onSuccess: async (page, { payload }) => {
+      client.setQueryData(queryKeys.pages.detail(page.source_id), page)
+      client.setQueryData(
+        queryKeys.pages.lookup(page.library, page.document_id, page.page_id),
+        page,
+      )
+      const renumbered = 'page_number' in payload
+      await Promise.all([
+        ...PAGE_ORDERED_LISTS.map((queryKey) =>
+          renumbered ? client.resetQueries({ queryKey }) : client.invalidateQueries({ queryKey }),
+        ),
+        client.invalidateQueries({ queryKey: ['documents', 'detail'] }),
+        client.invalidateQueries({ queryKey: ['documents', 'lookup'] }),
+      ])
+    },
   })
 }

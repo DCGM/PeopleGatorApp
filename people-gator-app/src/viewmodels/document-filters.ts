@@ -1,81 +1,35 @@
 import { computed } from 'vue'
-import { useRoute, useRouter, type LocationQuery, type LocationQueryRaw } from 'vue-router'
-import type { EntityLinkState } from '@/client'
+import { useRoute, useRouter, type LocationQuery } from 'vue-router'
+import type { VerificationState } from '@/client'
 import type { DocumentListParams } from '@/query/media'
-import { parseLinkStates } from '@/lib/entity-links'
-import { localTimeToUtc, utcToLocalTime, processingFilterError } from './people-filters'
 
-export type DocumentFilters = {
-  touchedFrom: string
-  touchedTo: string
-  libraries: string[]
-  userIds: string[]
-  apiKeyIds: string[]
-  linkStates: EntityLinkState[]
-  unassigned: 'all' | 'yes' | 'no'
+// Documents-only filter; the shared configuration lives in shared-filters.ts.
+export type UnassignedFilter = 'all' | 'yes' | 'no'
+
+export function readUnassigned(query: LocationQuery): UnassignedFilter {
+  return query.unassigned === 'yes' ? 'yes' : query.unassigned === 'no' ? 'no' : 'all'
 }
-export function emptyDocumentFilters(): DocumentFilters {
-  return {
-    touchedFrom: '',
-    touchedTo: '',
-    libraries: [],
-    userIds: [],
-    apiKeyIds: [],
-    linkStates: [],
-    unassigned: 'all',
-  }
+
+export function unassignedQuery(value: UnassignedFilter): DocumentListParams {
+  return value === 'all' ? {} : { 'filter.has_unassigned_faces': value === 'yes' }
 }
-function values(value: LocationQuery[string] | undefined): string[] {
-  return [
-    ...new Set(
-      (Array.isArray(value) ? value : [value]).filter(
-        (v): v is string => typeof v === 'string' && !!v,
-      ),
-    ),
-  ].sort()
+
+// Derived document verification (#149): verified once every registered page is.
+export type VerificationFilter = 'all' | 'verified' | 'not_verified'
+export const VERIFICATION_LABELS = { verified: 'Verified', not_verified: 'Not verified' } as const
+
+export function readVerification(query: LocationQuery): VerificationFilter {
+  return query.verification === 'verified' || query.verification === 'not_verified'
+    ? query.verification
+    : 'all'
 }
-export function readDocumentFilters(query: LocationQuery): DocumentFilters {
-  return {
-    touchedFrom: utcToLocalTime(query.touched_from),
-    touchedTo: utcToLocalTime(query.touched_to),
-    libraries: values(query.library),
-    userIds: values(query.touched_by),
-    apiKeyIds: values(query.api_key),
-    linkStates: parseLinkStates(query.link_state),
-    unassigned: query.unassigned === 'yes' ? 'yes' : query.unassigned === 'no' ? 'no' : 'all',
-  }
+
+export function verificationQuery(value: VerificationFilter): {
+  'filter.verification_state'?: VerificationState[]
+} {
+  return value === 'all' ? {} : { 'filter.verification_state': [value] }
 }
-export function documentFilterError(filters: DocumentFilters) {
-  return processingFilterError({ ...filters, documentIds: [] })
-}
-export function documentFiltersQuery(filters: DocumentFilters): DocumentListParams {
-  return {
-    ...(filters.touchedFrom && { 'filter.last_touched_from': localTimeToUtc(filters.touchedFrom) }),
-    ...(filters.touchedTo && { 'filter.last_touched_to': localTimeToUtc(filters.touchedTo) }),
-    ...(filters.libraries.length && { 'filter.library': [...filters.libraries].sort() }),
-    ...(filters.userIds.length && {
-      'filter.last_touched_by_user_id': [...filters.userIds].sort(),
-    }),
-    ...(filters.apiKeyIds.length && {
-      'filter.last_touched_by_api_key_id': [...filters.apiKeyIds].sort(),
-    }),
-    ...(filters.linkStates.length && { 'filter.entity_link_state': filters.linkStates }),
-    ...(filters.unassigned !== 'all' && {
-      'filter.has_unassigned_faces': filters.unassigned === 'yes',
-    }),
-  }
-}
-export function documentFiltersUrl(filters: DocumentFilters): LocationQueryRaw {
-  return {
-    ...(filters.touchedFrom && { touched_from: localTimeToUtc(filters.touchedFrom) }),
-    ...(filters.touchedTo && { touched_to: localTimeToUtc(filters.touchedTo) }),
-    ...(filters.libraries.length && { library: [...filters.libraries].sort() }),
-    ...(filters.userIds.length && { touched_by: [...filters.userIds].sort() }),
-    ...(filters.apiKeyIds.length && { api_key: [...filters.apiKeyIds].sort() }),
-    ...(filters.linkStates.length && { link_state: filters.linkStates }),
-    ...(filters.unassigned !== 'all' && { unassigned: filters.unassigned }),
-  }
-}
+
 export function useDocumentFilters() {
   const route = useRoute()
   const router = useRouter()
@@ -85,25 +39,21 @@ export function useDocumentFilters() {
       void router.push({ query: { ...route.query, q: q || undefined } })
     },
   })
-  // URL is the source of truth: back/forward never races a second watcher.
-  const filters = computed({
-    get: () => readDocumentFilters(route.query),
-    set: (value: DocumentFilters) => {
+  const unassigned = computed({
+    get: () => readUnassigned(route.query),
+    set: (value: UnassignedFilter) => {
       void router.push({
-        query: {
-          ...route.query,
-          touched_from: undefined,
-          touched_to: undefined,
-          library: undefined,
-          touched_by: undefined,
-          api_key: undefined,
-          link_state: undefined,
-          unassigned: undefined,
-          ...(searchTerm.value && { q: searchTerm.value }),
-          ...documentFiltersUrl(value),
-        },
+        query: { ...route.query, unassigned: value === 'all' ? undefined : value },
       })
     },
   })
-  return { searchTerm, filters }
+  const verification = computed({
+    get: () => readVerification(route.query),
+    set: (value: VerificationFilter) => {
+      void router.push({
+        query: { ...route.query, verification: value === 'all' ? undefined : value },
+      })
+    },
+  })
+  return { searchTerm, unassigned, verification }
 }

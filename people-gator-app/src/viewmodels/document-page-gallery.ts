@@ -1,19 +1,17 @@
 import { useQueries } from '@tanstack/vue-query'
 import { computed, toValue, watch, type MaybeRefOrGetter } from 'vue'
-import type { LocationQuery } from 'vue-router'
 
-import type { PageResponse } from '@/client'
+import type { PageResponse, PageSortField } from '@/client'
+import { listSortParams, type SortState } from '@/lib/sorting'
+import { GALLERY_DEFAULT } from '@/viewmodels/sort-options'
 import { useObjectUrlMap } from '@/composables/object-url'
-import { fetchPageImage, usePageListQuery } from '@/query/media'
+import { fetchPageImage, fetchPages, usePageListQuery } from '@/query/media'
 import { queryKeys } from '@/query/keys'
 
 /** Pages requested per API batch; further batches load on demand. */
 export const PAGE_GALLERY_BATCH_SIZE = 12
 /** Shared with document page cards so thumbnails come from one cache entry. */
 export const PAGE_GALLERY_THUMBNAIL_WIDTH = 256
-
-/** Selections that only make sense on the page where they were made. */
-const PAGE_SPECIFIC_QUERY = ['person', 'selectedPerson', 'line'] as const
 
 export type PageGalleryItem = {
   sourceId: string
@@ -22,39 +20,42 @@ export type PageGalleryItem = {
   pageId: string
   label: string
   current: boolean
+  verified: boolean
+  matchesSelectedPerson?: boolean | null
   thumbnailUrl: string
   thumbnailLoading: boolean
   thumbnailFailed: boolean
 }
 
-/** A short, truthful identifier: the archive page UUID prefix, not a page number. */
-export function pageGalleryLabel(pageId: string) {
-  return pageId.slice(0, 8)
-}
-
-/** Keep workspace settings and evidence filters; drop page-specific selections. */
-export function pageGalleryQuery(query: LocationQuery): LocationQuery {
-  const next = { ...query }
-  for (const key of PAGE_SPECIFIC_QUERY) delete next[key]
-  return next
+/** Stored position when known; archive UUID prefix otherwise. */
+export function pageGalleryLabel(pageId: string, number?: number | null) {
+  return number == null ? pageId.slice(0, 8) : String(number)
 }
 
 /**
- * Registered pages of exactly one library/document, in the API's stable list
- * order (internal source key). That order is stable across reloads and
- * cursors, but it is not the physical page sequence, which is not recorded.
- * Evidence filters deliberately do not apply: every registered page stays reachable.
+ * Registered pages of exactly one library/document in the selected API order:
+ * stored page number (default), unknowns last. Sidebar evidence filters do not
+ * apply; only the explicit strip person setting narrows the registered pages.
  */
 export function useDocumentPageGallery(
   library: MaybeRefOrGetter<string>,
   documentId: MaybeRefOrGetter<string>,
   currentPageId: MaybeRefOrGetter<string>,
   batchSize = PAGE_GALLERY_BATCH_SIZE,
+  sort: MaybeRefOrGetter<SortState<PageSortField>> = GALLERY_DEFAULT,
+  personId: MaybeRefOrGetter<string> = '',
+  selectedPersonId: MaybeRefOrGetter<string | null> = personId,
+  notVerifiedOnly: MaybeRefOrGetter<boolean> = false,
 ) {
   const query = usePageListQuery(
     computed(() => ({
       'filter.library': [toValue(library)],
       'filter.document_id': [toValue(documentId)],
+      ...(toValue(personId) ? { 'filter.entity_id': [toValue(personId)] } : {}),
+      ...(toValue(notVerifiedOnly)
+        ? { 'filter.verification_state': ['not_verified' as const] }
+        : {}),
+      ...listSortParams(toValue(sort)),
       limit: batchSize,
       return_total_count: true,
     })),
@@ -75,8 +76,46 @@ export function useDocumentPageGallery(
     pages.value.some((page) => page.page_id === toValue(currentPageId)),
   )
 
-  // Load further batches until the current page is present so it can be marked
-  // and scrolled into view, including pages outside the first batch.
+  // Look up person membership for loaded pages in bounded batches. This also
+  // highlights matches while the strip shows every page, without loading faces
+  // or mentions separately for each thumbnail.
+  const matchChunks = computed(() => {
+    if (!toValue(selectedPersonId) || toValue(personId) === toValue(selectedPersonId)) return []
+    const ids = pages.value.map((page) => page.source_id)
+    return Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) =>
+      ids.slice(i * 100, (i + 1) * 100),
+    )
+  })
+  const matchQueries = useQueries({
+    queries: computed(() =>
+      matchChunks.value.map((ids) => {
+        const params = {
+          'filter.library': [toValue(library)],
+          'filter.document_id': [toValue(documentId)],
+          'filter.entity_id': [toValue(selectedPersonId)!],
+          'filter.source_id': ids,
+          limit: ids.length,
+        }
+        return {
+          queryKey: queryKeys.pages.list(params),
+          queryFn: ({ signal }: { signal: AbortSignal }) => fetchPages(params, signal),
+        }
+      }),
+    ),
+  })
+  const personMatches = computed(
+    () =>
+      new Map(
+        matchChunks.value.flatMap((ids, i) => {
+          const result = matchQueries.value[i]?.data
+          const found = new Set(result?.items.map((page) => page.source_id))
+          return ids.map((id) => [id, result ? found.has(id) : null] as const)
+        }),
+      ),
+  )
+
+  // In the unfiltered strip, locate the current page across batches. Person and
+  // verification filters may exclude it, so filtered lists load further batches only on demand.
   watch(
     () => [
       currentLoaded.value,
@@ -87,6 +126,8 @@ export function useDocumentPageGallery(
     ],
     () => {
       if (
+        !toValue(personId) &&
+        !toValue(notVerifiedOnly) &&
         !currentLoaded.value &&
         query.data.value &&
         query.hasNextPage.value &&
@@ -101,7 +142,7 @@ export function useDocumentPageGallery(
   const thumbnailQueries = useQueries({
     queries: computed(() =>
       pages.value.map((page) => ({
-        queryKey: queryKeys.pages.image(page.source_id, PAGE_GALLERY_THUMBNAIL_WIDTH),
+        queryKey: queryKeys.pageImages.image(page.source_id, PAGE_GALLERY_THUMBNAIL_WIDTH),
         queryFn: ({ signal }: { signal: AbortSignal }) =>
           fetchPageImage(page.source_id, PAGE_GALLERY_THUMBNAIL_WIDTH, signal),
         staleTime: Number.POSITIVE_INFINITY,
@@ -126,8 +167,14 @@ export function useDocumentPageGallery(
       library: page.library,
       documentId: page.document_id,
       pageId: page.page_id,
-      label: pageGalleryLabel(page.page_id),
+      label: pageGalleryLabel(page.page_id, page.page_number),
       current: page.page_id === toValue(currentPageId),
+      verified: page.verification_state === 'verified',
+      matchesSelectedPerson: !toValue(selectedPersonId)
+        ? false
+        : toValue(personId) === toValue(selectedPersonId)
+          ? true
+          : (personMatches.value.get(page.source_id) ?? null),
       thumbnailUrl: thumbnailUrls.value.get(page.source_id) ?? '',
       thumbnailLoading: thumbnailQueries.value[index]?.isPending ?? false,
       thumbnailFailed: thumbnailQueries.value[index]?.isError ?? false,
@@ -139,6 +186,8 @@ export function useDocumentPageGallery(
     totalCount: computed(() => query.data.value?.pages[0]?.total_count ?? null),
     isLoading: computed(() => query.isPending.value),
     error: computed(() => query.error.value),
+    highlightError: computed(() => matchQueries.value.some((result) => result.isError)),
+    retryHighlights: () => Promise.all(matchQueries.value.map((result) => result.refetch())),
     hasNextPage: computed(() => query.hasNextPage.value),
     isFetchingNextPage: computed(() => query.isFetchingNextPage.value),
     loadMore: () => {

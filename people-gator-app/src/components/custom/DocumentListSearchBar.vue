@@ -1,155 +1,67 @@
 <script setup lang="ts">
-import EvidenceFilterControls from './EvidenceFilterControls.vue'
-import EvidenceFilterTags from './EvidenceFilterTags.vue'
-import { computed, ref } from 'vue'
-import SearchFilterPanel from './SearchFilterPanel.vue'
-import type { ActiveFilter } from './ActiveFilters.vue'
-import FilterDateTimePicker from './FilterDateTimePicker.vue'
-import FilterMultiSelect from './FilterMultiSelect.vue'
-import EntityLinkStateFilter from './EntityLinkStateFilter.vue'
-import FilterSingleSelect from './FilterSingleSelect.vue'
-import { usePeopleFilterOptions } from '@/query/people-filter-options'
-import { type DocumentFilters } from '@/viewmodels/document-filters'
-import { linkStateVisuals } from '@/lib/entity-links'
+import { computed } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
+import { Search, SlidersHorizontal, X } from '@lucide/vue'
+import { Button } from '@/components/ui/button'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '@/components/ui/input-group'
+import DocumentFilterTags from './DocumentFilterTags.vue'
+import type { DocumentSortField } from '@/client'
+import SortControl from './SortControl.vue'
+import type { SortOption, SortState } from '@/lib/sorting'
 
-defineProps<{ resultCount: number; filterError?: string }>()
+// Only search and sort sit above the Documents table; filters live in the sidebar or drawer.
+const desktop = useMediaQuery('(min-width: 1024px)')
+
+defineProps<{ resultCount: number; sortOptions?: SortOption<DocumentSortField>[] }>()
+const sort = defineModel<SortState<DocumentSortField>>('sort')
 const searchTerm = defineModel<string>('searchTerm', { required: true })
-const filters = defineModel<DocumentFilters>('filters', { required: true })
-function field<K extends keyof DocumentFilters>(key: K) {
-  return computed({
-    get: () => filters.value[key],
-    set: (value: DocumentFilters[K]) => {
-      filters.value = { ...filters.value, [key]: value }
-    },
-  })
-}
-const touchedFrom = field('touchedFrom'),
-  touchedTo = field('touchedTo'),
-  libraries = field('libraries'),
-  userIds = field('userIds'),
-  apiKeyIds = field('apiKeyIds'),
-  linkStates = field('linkStates'),
-  unassigned = field('unassigned')
-const librarySearch = ref(''),
-  userSearch = ref(''),
-  apiKeySearch = ref('')
-const libraryOptions = usePeopleFilterOptions('library', librarySearch)
-const users = usePeopleFilterOptions('user', userSearch)
-const apiKeys = usePeopleFilterOptions('api-key', apiKeySearch)
-const active = computed<ActiveFilter[]>(() => {
-  const chips: ActiveFilter[] = []
-  for (const [key, label] of [
-    ['touchedFrom', 'Document processing from'],
-    ['touchedTo', 'Document processing to'],
-  ] as const)
-    if (filters.value[key])
-      chips.push({
-        key,
-        value: filters.value[key],
-        label: `${label}: ${filters.value[key].replace('T', ' ')}`,
-      })
-  for (const [key, label, labels] of [
-    ['libraries', 'Library', libraryOptions.labels.value],
-    ['userIds', 'Document processing user', users.labels.value],
-    ['apiKeyIds', 'Document processing API key', apiKeys.labels.value],
-  ] as const)
-    for (const value of filters.value[key])
-      chips.push({ key, value, label: `${label}: ${labels[value] ?? value}` })
-  for (const state of filters.value.linkStates)
-    chips.push({
-      key: 'linkStates',
-      value: state,
-      label: `Link state: ${linkStateVisuals[state].label}`,
-    })
-  if (filters.value.unassigned !== 'all')
-    chips.push({
-      key: 'unassigned',
-      value: filters.value.unassigned,
-      label: `Unassigned faces: ${filters.value.unassigned === 'yes' ? 'Has unassigned faces' : 'No unassigned faces'}`,
-    })
-  return chips
-})
-function remove(chip: ActiveFilter) {
-  const key = chip.key as keyof DocumentFilters
-  if (key === 'touchedFrom' || key === 'touchedTo') filters.value = { ...filters.value, [key]: '' }
-  else if (key === 'unassigned') unassigned.value = 'all'
-  else
-    filters.value = {
-      ...filters.value,
-      [key]: filters.value[key].filter((value) => value !== chip.value),
-    }
-}
+const filtersOpen = defineModel<boolean>('filtersOpen', { default: false })
 </script>
+
 <template>
-  <SearchFilterPanel
-    v-model="searchTerm"
-    label="Search documents"
-    placeholder="Search a document, person or archive UUID…"
-    :result-count="resultCount"
+  <div
+    class="flex w-full min-w-0 flex-row flex-wrap items-center gap-2"
+    aria-label="Search documents panel"
+    role="search"
   >
-    <FilterMultiSelect
-      v-model="libraries"
-      v-model:search="librarySearch"
-      label="Libraries"
-      :options="libraryOptions.options.value"
-      :is-loading="libraryOptions.isLoading.value"
-      :error="libraryOptions.error.value"
-      :has-more="libraryOptions.hasMore.value"
-      :is-loading-more="libraryOptions.isLoadingMore.value"
-      class="flex-none max-w-full"
-      @load-more="libraryOptions.loadMore()"
-      @retry="libraryOptions.retry()"
-    />
-    <EntityLinkStateFilter v-model="linkStates" />
-    <EvidenceFilterControls hide-state />
-    <FilterSingleSelect
-      v-model="unassigned"
-      label="Unassigned faces"
-      :options="[
-        { value: 'all', label: 'All documents' },
-        { value: 'yes', label: 'Has unassigned faces' },
-        { value: 'no', label: 'No unassigned faces' },
-      ]"
-    />
-    <FilterDateTimePicker
-      v-model="touchedFrom"
-      label="Document processing from"
-      :invalid="!!filterError"
-      class="flex-none max-w-full"
-    />
-    <FilterDateTimePicker
-      v-model="touchedTo"
-      label="Document processing to"
-      :invalid="!!filterError"
-      class="flex-none max-w-full"
-    />
-    <FilterMultiSelect
-      v-model="userIds"
-      v-model:search="userSearch"
-      label="Document processing users"
-      :options="users.options.value"
-      :is-loading="users.isLoading.value"
-      :error="users.error.value"
-      :has-more="users.hasMore.value"
-      :is-loading-more="users.isLoadingMore.value"
-      class="flex-none max-w-full"
-      @load-more="users.loadMore()"
-      @retry="users.retry()"
-    />
-    <FilterMultiSelect
-      v-model="apiKeyIds"
-      v-model:search="apiKeySearch"
-      label="Document processing API keys"
-      :options="apiKeys.options.value"
-      :is-loading="apiKeys.isLoading.value"
-      :error="apiKeys.error.value"
-      :has-more="apiKeys.hasMore.value"
-      :is-loading-more="apiKeys.isLoadingMore.value"
-      class="flex-none max-w-full"
-      @load-more="apiKeys.loadMore()"
-      @retry="apiKeys.retry()"
-    />
-  </SearchFilterPanel>
-  <p v-if="filterError" role="alert">{{ filterError }}</p>
-  <EvidenceFilterTags hide-state :additional-filters="active" @remove-additional="remove" />
+    <div class="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-0">
+      <InputGroup class="min-w-0 flex-1">
+        <InputGroupInput
+          v-model="searchTerm"
+          aria-label="Search documents"
+          placeholder="Search a document, person or archive UUID…"
+        />
+        <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton
+            v-if="searchTerm"
+            size="icon-sm"
+            aria-label="Clear search documents"
+            @click="searchTerm = ''"
+            ><X aria-hidden="true"
+          /></InputGroupButton>
+          <small class="whitespace-nowrap" role="status">{{ resultCount }} results</small>
+        </InputGroupAddon>
+      </InputGroup>
+      <Button
+        v-if="!desktop"
+        type="button"
+        variant="outline"
+        size="icon"
+        aria-haspopup="dialog"
+        :aria-expanded="filtersOpen"
+        :aria-label="filtersOpen ? 'Hide filters' : 'Show filters'"
+        @click="filtersOpen = !filtersOpen"
+        ><SlidersHorizontal aria-hidden="true"
+      /></Button>
+    </div>
+    <SortControl v-if="sort && sortOptions" v-model="sort" :options="sortOptions" />
+  </div>
+  <!-- With the drawer closed, applied filters stay visible and removable under search. -->
+  <DocumentFilterTags v-if="!desktop" />
 </template>

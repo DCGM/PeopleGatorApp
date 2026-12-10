@@ -4,18 +4,12 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { describe, expect, it } from 'vitest'
 import DocumentControls from '@/components/custom/DocumentControls.vue'
 import { useLinkStateFilter } from '@/composables/link-state-filter'
+import { parseAnnotationStates } from '@/lib/entity-links'
 
 const props = {
-  selectedLineIndex: 1,
-  lineCount: 3,
-  selectedFaceIndex: 1,
-  faceCount: 3,
   zoomPercent: 82,
   minimumZoomPercent: 55,
   maximumZoomPercent: 350,
-  translationOptions: ['off', 'cs', 'en', 'de'] as const,
-  isTranslationOpen: false,
-  selectedLanguage: 'en' as const,
   showBadgeNames: true,
 }
 
@@ -23,7 +17,7 @@ describe('scan toolbar', () => {
   it('keeps inline selections and reset synchronized with direct URLs and history', async () => {
     const harness = defineComponent({
       setup() {
-        const states = useLinkStateFilter()
+        const states = useLinkStateFilter('link_state', parseAnnotationStates)
         return () =>
           h(DocumentControls, {
             ...props,
@@ -43,7 +37,7 @@ describe('scan toolbar', () => {
     const state = (name: string) => wrapper.get(`button[aria-label="${name}"]`)
     const all = () => wrapper.findAll('button').find((button) => button.text() === 'All')!
     const expectSelection = (labels: string[]) => {
-      for (const label of ['Automatic', 'Manual', 'Verified']) {
+      for (const label of ['Automatic', 'Manual', 'Verified', 'Unassigned']) {
         expect(state(label).attributes('aria-pressed')).toBe(String(labels.includes(label)))
         // Tooltip triggers must not overwrite the state used by standard
         // ToggleGroup styling with their own open/closed state.
@@ -57,7 +51,9 @@ describe('scan toolbar', () => {
     }
     try {
       expect(wrapper.get('[role="toolbar"]').attributes('aria-label')).toBe('Scan tools')
-      expect(wrapper.get('[data-slot="toggle-group"]').attributes('aria-label')).toBe('Link state')
+      expect(wrapper.get('[data-slot="toggle-group"]').attributes('aria-label')).toBe(
+        'Face link state',
+      )
       expectSelection(['Verified'])
       await state('Automatic').trigger('click')
       await flushPromises()
@@ -72,6 +68,18 @@ describe('scan toolbar', () => {
         'verified',
       ])
       await state('Automatic').trigger('click')
+      await flushPromises()
+      expectSelection(['Manual', 'Verified'])
+      // Unassigned combines with link states (#195).
+      await state('Unassigned').trigger('click')
+      await flushPromises()
+      expectSelection(['Manual', 'Verified', 'Unassigned'])
+      expect(router.currentRoute.value.query.link_state).toEqual([
+        'manual',
+        'verified',
+        'unassigned',
+      ])
+      await state('Unassigned').trigger('click')
       await flushPromises()
       expectSelection(['Manual', 'Verified'])
       await all().trigger('click')
@@ -103,14 +111,10 @@ describe('scan toolbar', () => {
     }
   })
 
-  it('retains navigation, zoom, Names and translation actions alongside the toggles', async () => {
+  it('keeps only zoom, Names and link-state controls', async () => {
     const wrapper = mount(DocumentControls, { props })
     try {
       for (const [label, event, args] of [
-        ['Previous line', 'previous-line', []],
-        ['Next line', 'next-line', []],
-        ['Previous face', 'previous-face', []],
-        ['Next face', 'next-face', []],
         ['Zoom out', 'set-zoom', ['out']],
         ['Zoom in', 'set-zoom', ['in']],
         ['Center page', 'reset-view', []],
@@ -119,12 +123,11 @@ describe('scan toolbar', () => {
         await wrapper.get(`button[aria-label="${label}"]`).trigger('click')
         expect(wrapper.emitted(event)?.slice(-1)[0]).toEqual(args)
       }
-      const translation = wrapper.get('[aria-label="Translation"]')
-      await translation.findAll('button')[2]!.trigger('click')
-      expect(wrapper.emitted('select-translation')).toEqual([['en']])
-      await wrapper.setProps({ selectedLineIndex: 0, selectedFaceIndex: 0, zoomPercent: 55 })
-      for (const label of ['Previous line', 'Previous face', 'Zoom out'])
-        expect(wrapper.get(`button[aria-label="${label}"]`).attributes('disabled')).toBeDefined()
+      for (const label of ['Previous line', 'Next line', 'Previous face', 'Next face'])
+        expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
+      expect(wrapper.find('[aria-label="Translation"]').exists()).toBe(false)
+      await wrapper.setProps({ zoomPercent: 55 })
+      expect(wrapper.get('button[aria-label="Zoom out"]').attributes('disabled')).toBeDefined()
     } finally {
       wrapper.unmount()
     }

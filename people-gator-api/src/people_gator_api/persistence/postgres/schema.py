@@ -21,9 +21,17 @@ from sqlalchemy.schema import SchemaItem
 from people_gator_api.persistence.postgres.models import (
     Base,
     INDEX_NAME_PREFIX,
+    PERSON_LIFE_DATES_CHECK,
+    PERSON_PRECISION_CHECKS,
     TABLE_NAME_PREFIX,
 )
 from people_gator_api.persistence.postgres.thumbnail_ddl import THUMBNAIL_DDL
+from people_gator_api.persistence.postgres.person_ddl import (
+    LIFE_DATE_PRECISION_FUNCTION,
+    LIFE_DATE_PRECISION_TRIGGER,
+    PERSON_FUNCTION,
+    PERSON_TRIGGER,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -67,17 +75,24 @@ def _include_name(
 
 def validate_schema(
     connection: Connection, *, check_revision: bool = True, metadata: MetaData | None = None,
+    ignored_tables: frozenset[str] = frozenset(),
 ) -> None:
     """Reject incompatible migration history and structural drift without DDL.
 
     Alembic detects table/column/type/nullability, foreign key, unique constraint
     and static index changes. It does not comprehensively compare CHECK/primary
     key constraints or arbitrary functions; migration tests remain necessary.
+    ``ignored_tables`` are left out of the comparison entirely.
     """
+    def include_name(name: str | None, type_: str, parent_names: dict[str, str | None]) -> bool:
+        return _include_name(name, type_, parent_names) and not (
+            type_ == "table" and name in ignored_tables
+        )
+
     context = MigrationContext.configure(connection, opts={
         "compare_type": True,
         "include_object": include_object,
-        "include_name": _include_name,
+        "include_name": include_name,
     })
     if check_revision:
         expected = set(ScriptDirectory.from_config(migration_config()).get_heads())
@@ -117,6 +132,22 @@ def validate_schema(
     if "thumbnail_face_id" in expected_metadata.tables["pg_demo_entities"].c:
         _validate_thumbnail_invariants(connection)
 
+    if "pg_demo_persons" in expected_metadata.tables and "pg_demo_persons" not in ignored_tables:
+        # Alembic does not compare CHECK constraints; life dates rely on these (#213).
+        reflected = {
+            name: _normalized_check(definition)
+            for name, definition in _check_definitions(connection, "pg_demo_persons").items()
+        }
+        expected_checks = {
+            "ck_pg_demo_persons_life_dates": PERSON_LIFE_DATES_CHECK,
+            **{f"ck_pg_demo_persons_{name}_precision": check for name, check in PERSON_PRECISION_CHECKS.items()},
+        }
+        for name, check in expected_checks.items():
+            if reflected.get(name) != _normalized_check(f"CHECK ({check})"):
+                raise SchemaValidationError(f"Missing or incompatible person life-date constraint: {name}")
+        _validate_life_date_precision_trigger(connection)
+        _validate_person_rows(connection)
+
     # Alembic reports unsupported generated-column changes as warnings. Treat
     # these as failures rather than accepting a mismatched generated expression.
     with warnings.catch_warnings():
@@ -132,10 +163,76 @@ def validate_schema(
         )
 
 
+# PostgreSQL rewrites IN to ANY/ARRAY, inserts casts and parenthesizes every
+# operand. Drop casts and parentheses around bare names only; the remaining
+# parentheses keep boolean grouping, so regrouped checks do not compare equal.
+def _normalized_check(value: str) -> str:
+    for cast in ("::character varying", "::text[]", "::text"):
+        value = value.replace(cast, "")
+    value = re.sub(r"\((\w+)\)", r"\1", value)
+    return "".join(value.lower().split())
+
+
+def _check_definitions(connection: Connection, table: str) -> dict[str, str]:
+    """PostgreSQL's fully parenthesized CHECK definitions, so grouping is explicit and stable."""
+    return dict(connection.execute(text("""
+        SELECT conname, pg_get_constraintdef(oid, false) FROM pg_constraint
+        WHERE conrelid = to_regclass(:table) AND contype = 'c'
+    """), {"table": table}).all())
+
+
 def _canonical_sql(value: str) -> str:
     # Reflection qualifies objects outside search_path and DDL may use OR REPLACE.
     value = re.sub(r"\b\w+\.(?=pg_demo_)", "", value.replace("OR REPLACE ", ""))
     return " ".join(value.split())
+
+
+def _validate_life_date_precision_trigger(connection: Connection) -> None:
+    """Writers unaware of life-date precision rely on this trigger (#213)."""
+    function = re.match(r"CREATE OR REPLACE FUNCTION \w+\(.*?\$\$(.*)\$\$", LIFE_DATE_PRECISION_FUNCTION, re.S)
+    assert function is not None
+    sources = connection.execute(text("""
+        SELECT p.prosrc FROM pg_proc p
+        WHERE p.proname = 'pg_demo_person_date_precision' AND pg_function_is_visible(p.oid)
+    """)).scalars().all()
+    trigger = connection.execute(text("""
+        SELECT t.tgenabled IN ('O', 'A'), p.proname FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+        WHERE t.tgrelid = to_regclass('pg_demo_persons') AND t.tgname = :name AND NOT t.tgisinternal
+    """), {"name": LIFE_DATE_PRECISION_TRIGGER}).first()
+    if [_canonical_sql(source) for source in sources] != [_canonical_sql(function[1])] or (
+        trigger is None or tuple(trigger) != (True, "pg_demo_person_date_precision")
+    ):
+        raise SchemaValidationError(
+            f"Missing, disabled or incompatible person life-date trigger: {LIFE_DATE_PRECISION_TRIGGER}"
+        )
+
+
+def _validate_person_rows(connection: Connection) -> None:
+    """Every person needs its subtype row; the deferred trigger keeps it so (#123)."""
+    function = re.match(r"CREATE OR REPLACE FUNCTION \w+\(.*?\$\$(.*)\$\$", PERSON_FUNCTION, re.S)
+    assert function is not None
+    sources = connection.execute(text("""
+        SELECT p.prosrc FROM pg_proc p
+        WHERE p.proname = 'pg_demo_ensure_person' AND pg_function_is_visible(p.oid)
+    """)).scalars().all()
+    if [_canonical_sql(source) for source in sources] != [_canonical_sql(function[1])]:
+        raise SchemaValidationError("Missing or incompatible person subtype function: pg_demo_ensure_person")
+    trigger = connection.execute(text("""
+        SELECT t.tgconstraint <> 0, t.tgdeferrable, t.tginitdeferred, t.tgenabled IN ('O', 'A'),
+               p.proname
+        FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+        WHERE t.tgrelid = to_regclass('pg_demo_entities') AND t.tgname = :name AND NOT t.tgisinternal
+    """), {"name": PERSON_TRIGGER}).first()
+    if trigger is None or tuple(trigger) != (True, True, True, True, "pg_demo_ensure_person"):
+        raise SchemaValidationError(f"Missing, disabled or incompatible person subtype trigger: {PERSON_TRIGGER}")
+    orphans = connection.execute(text("""
+        SELECT count(*) FROM pg_demo_entities e
+        WHERE e.kind = 'person' AND NOT EXISTS (SELECT 1 FROM pg_demo_persons p WHERE p.entity_id = e.id)
+    """)).scalar_one()
+    if orphans:
+        raise SchemaValidationError(
+            f"{orphans} person entities lack a pg_demo_persons row. Run the deployment migration job."
+        )
 
 
 def _validate_thumbnail_invariants(connection: Connection) -> None:
@@ -176,31 +273,27 @@ def _validate_thumbnail_invariants(connection: Connection) -> None:
         if functions.get(name) != [expected]:
             raise SchemaValidationError(f"Missing or incompatible person thumbnail function: {name}")
 
-    # PostgreSQL rewrites IN to ANY/ARRAY, inserts casts and parenthesizes every
-    # operand. Drop casts and parentheses around bare names only; the remaining
-    # parentheses keep boolean grouping, so regrouped checks do not compare equal.
-    def normalized_check(value: str) -> str:
-        for cast in ("::character varying", "::text[]", "::text"):
-            value = value.replace(cast, "")
-        value = re.sub(r"\((\w+)\)", r"\1", value)
-        return "".join(value.lower().split())
-
-    # The inspector reflects pretty-printed checks; request PostgreSQL's fully
-    # parenthesized form so grouping is explicit and stable.
-    checks = dict(connection.execute(text("""
-        SELECT conname, pg_get_constraintdef(oid, false) FROM pg_constraint
-        WHERE conrelid = to_regclass('pg_demo_entities') AND contype = 'c'
-    """)).all())
+    checks = _check_definitions(connection, "pg_demo_entities")
     expected_checks = {
-        "ck_pg_demo_entities_thumbnail_mode":
+        "ck_pg_demo_entities_thumbnail_mode": (
             "(thumbnail_mode = ANY ((ARRAY['automatic', 'manual'])))",
-        "ck_pg_demo_entities_manual_thumbnail":
+            # pg_dump/restore reparses the array's text[] coercion into text
+            # casts on its elements. Accept this exact equivalent spelling;
+            # keep boolean grouping and the permitted values checked strictly.
+            "(thumbnail_mode = ANY (ARRAY[('automatic'), ('manual')]))",
+        ),
+        "ck_pg_demo_entities_manual_thumbnail": (
             "((thumbnail_mode <> 'manual') OR (thumbnail_face_id IS NOT NULL))",
-        "ck_pg_demo_entities_person_thumbnail":
+        ),
+        "ck_pg_demo_entities_person_thumbnail": (
             "((kind = 'person') OR ((thumbnail_face_id IS NULL) AND (thumbnail_mode = 'automatic')))",
+        ),
     }
-    for name, expected in expected_checks.items():
-        if name not in checks or normalized_check(checks[name]) != normalized_check(f"CHECK ({expected})"):
+    for name, alternatives in expected_checks.items():
+        if name not in checks or not any(
+            _normalized_check(checks[name]) == _normalized_check(f"CHECK ({expected})")
+            for expected in alternatives
+        ):
             raise SchemaValidationError(f"Missing or incompatible person thumbnail consistency constraint: {name}")
 
 

@@ -1,47 +1,58 @@
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
-import { relatedEvidenceQuery } from '@/viewmodels/evidence-filters'
-import {
-  Check,
-  ChevronRight,
-  ExternalLink,
-  LetterText,
-  Scan,
-  ScanFace,
-  Search,
-  UserRound,
-} from '@lucide/vue'
+import { Check, ExternalLink, LetterText, ScanFace, TextCursor } from '@lucide/vue'
+import { computed } from 'vue'
 
 import type {
   SimilarPersonCandidate,
   SimilarPersonMatchSource,
 } from '@/viewmodels/similar-people.types'
+import PersonNameTitle from './PersonNameTitle.vue'
 import PersonPortrait from './PersonPortrait.vue'
-import { Badge } from '@/components/ui/badge'
+import IdentityFacePreview from './IdentityFacePreview.vue'
+import EvidenceSourceBadge from './EvidenceSourceBadge.vue'
 import { Button } from '@/components/ui/button'
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemFooter,
-  ItemMedia,
-  ItemTitle,
-} from '@/components/ui/item'
+import { Item, ItemContent, ItemFooter, ItemMedia } from '@/components/ui/item'
 
-const route = useRoute()
-const props = defineProps<{
-  person: SimilarPersonCandidate
-  assigned?: boolean
-  reassignment?: boolean
-  assignmentDisabled?: boolean
-  assignmentPending?: boolean
-  viewed?: boolean
-}>()
+/** What Assign to face would do for the scan's selected face, if any. */
+export type FaceAssignment = 'none' | 'assign' | 'reassign' | 'assigned'
+
+const props = withDefaults(
+  defineProps<{
+    person: SimilarPersonCandidate
+    /** Show Assign to mentions and Assign to face; each is disabled without its target. */
+    canAssign?: boolean
+    faceAssignment?: FaceAssignment
+    /** Name mentions selected on the scan. */
+    mentionCount?: number
+    /** Every selected mention already links to this person. */
+    mentionsAssigned?: boolean
+    assignmentPending?: boolean
+    viewed?: boolean
+  }>(),
+  { canAssign: true, faceAssignment: 'none', mentionCount: 0 },
+)
 
 const emit = defineEmits<{
   preview: [person: SimilarPersonCandidate]
   assign: [person: SimilarPersonCandidate]
+  assignMentions: [person: SimilarPersonCandidate]
 }>()
+
+const mentionsLabel = computed(() => {
+  const count = props.mentionCount
+  if (props.mentionsAssigned) return `Mentions assigned to ${props.person.name}`
+  if (!count) return `Assign mentions to ${props.person.name}`
+  return `Assign ${count} ${count === 1 ? 'mention' : 'mentions'} to ${props.person.name}`
+})
+const faceLabel = computed(
+  () =>
+    ({
+      none: `Assign face to ${props.person.name}`,
+      assign: `Assign face to ${props.person.name}`,
+      reassign: `Reassign face to ${props.person.name}`,
+      assigned: `Face assigned to ${props.person.name}`,
+    })[props.faceAssignment],
+)
 
 function wikidataHref(value: string) {
   return /^https?:\/\//i.test(value) ? value : `https://www.wikidata.org/wiki/${value}`
@@ -57,17 +68,29 @@ function sourceLabel(source: SimilarPersonMatchSource) {
     case 'text-search':
       return `Text search score ${formatTextScore(source.score)}`
     case 'face-match':
-      return `Face match cosine distance ${source.distance.toFixed(2)}`
+      return `Face similarity ${faceSimilarity(source.distance)}%`
     case 'scan-text':
-      return 'Found in scanned text'
+      return 'Mentioned on this page'
     case 'scan-face':
-      return 'Found in scanned faces'
+      return 'Face on this page'
+    case 'in-document':
+      return 'In this document'
   }
 }
 
 function formatTextScore(score: number) {
-  return Math.round(score).toString().padStart(2, '0')
+  return Math.round(score).toString()
 }
+
+function faceSimilarity(distance: number) {
+  return Math.round((1 - distance) * 1000) / 10
+}
+
+const scores = computed(() =>
+  (props.person.matchSources ?? []).filter(
+    (source) => source.type === 'text-search' || source.type === 'face-match',
+  ),
+)
 </script>
 
 <template>
@@ -84,75 +107,50 @@ function formatTextScore(score: number) {
       @click="emit('preview', person)"
     ></button>
 
-    <ItemMedia class="self-start">
-      <PersonPortrait :name="person.name" :face-id="person.thumbnailFaceId" class="size-15" />
-    </ItemMedia>
-    <ItemActions
-      v-if="person.matchSources?.length"
-      class="absolute self-start flex-row items-end gap-1 pt-0.5 pr-0.5 right-0 top-0"
-      aria-label="Match sources"
-    >
-      <Badge
-        v-for="(source, index) in person.matchSources"
-        :key="`${source.type}-${index}`"
-        variant="outline"
-        class="min-h-5 font-mono text-xs py-0 text-muted-foreground border-none"
-        :aria-label="sourceLabel(source)"
-        :title="sourceLabel(source)"
+    <ItemMedia class="w-24 shrink-0 flex-col items-center gap-2 self-start">
+      <div class="relative">
+        <PersonPortrait :name="person.name" :face-id="person.thumbnailFaceId" class="size-15" />
+        <!-- Above the card's preview layer, like the card's other controls. -->
+        <span v-if="person.linkedFaces !== 0" class="absolute -right-1 -bottom-1 z-20">
+          <IdentityFacePreview :person-id="person.id" :name="person.name" />
+        </span>
+      </div>
+      <EvidenceSourceBadge :source="person.source" />
+      <div
+        v-if="scores.length"
+        class="flex flex-col items-center gap-1"
+        aria-label="Similarity scores"
       >
-        <template v-if="source.type === 'text-search'">
-          <Search aria-hidden="true" />
-          <span class="inline-block w-[3ch] text-right tabular-nums">
+        <small
+          v-for="source in scores"
+          :key="source.type"
+          class="flex items-center gap-1 text-muted-foreground tabular-nums"
+          :aria-label="sourceLabel(source)"
+          :title="sourceLabel(source)"
+        >
+          <template v-if="source.type === 'text-search'">
+            <LetterText class="size-3.5 shrink-0" aria-hidden="true" />
             {{ formatTextScore(source.score) }}
-          </span>
-        </template>
-        <template v-else-if="source.type === 'face-match'">
-          <ScanFace aria-hidden="true" />
-          <span class="inline-block w-[4ch] text-right tabular-nums">
-            {{ source.distance.toFixed(2) }}
-          </span>
-        </template>
-        <template v-else-if="source.type === 'scan-text'">
-          <Scan aria-hidden="true" />
-          <LetterText aria-hidden="true" />
-          <span class="sr-only">Found in scanned text</span>
-        </template>
-        <template v-else>
-          <Scan aria-hidden="true" />
-          <UserRound aria-hidden="true" />
-          <span class="sr-only">Found in scanned faces</span>
-        </template>
-      </Badge>
-    </ItemActions>
+          </template>
+          <template v-else>
+            <ScanFace class="size-3.5 shrink-0" aria-hidden="true" />
+            {{ faceSimilarity(source.distance) }}%
+          </template>
+        </small>
+      </div>
+    </ItemMedia>
 
     <ItemContent class="min-w-0 gap-1 overflow-hidden pt-1">
-      <ItemTitle class="min-w-0 w-full max-w-full">
-        <RouterLink
-          :to="{
-            name: 'person-detail',
-            params: { personId: person.id },
-            query: relatedEvidenceQuery(route, {
-              ...(person.sourceId && { evidence_source: [person.sourceId] }),
-              origin_matched_face: person.faceId || undefined,
-              origin_reference_face: person.referenceFaceId || undefined,
-              ...(person.candidateMode && { origin_candidate_mode: person.candidateMode }),
-              ...(person.candidateText && { origin_candidate_text: person.candidateText }),
-            }),
-          }"
-          class="group z-20 flex min-w-0 w-full items-center gap underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          :aria-label="`Open ${person.name}`"
-        >
-          <h4
-            class="flex min-h-8 min-w-0 w-full items-center gap-1.5 rounded-sm border border-transparent px-1 py-0.5"
-          >
-            <span class="min-w-0 truncate">{{ person.name }}</span>
-            <ChevronRight
-              class="size-[1.15em] shrink-0 transition-transform group-hover:translate-x-1 group-focus-visible:translate-x-1"
-              aria-hidden="true"
-            />
-          </h4>
-        </RouterLink>
-      </ItemTitle>
+      <PersonNameTitle
+        :name="person.name"
+        :person-id="person.id"
+        :query="{
+          origin_matched_face: person.faceId || undefined,
+          origin_reference_face: person.referenceFaceId || undefined,
+        }"
+        link-class="z-20"
+        :aria-label="`Open ${person.name}`"
+      />
       <p
         class="min-h-[calc(2lh+0.25rem)] min-w-0 truncate text-wrap rounded-sm border border-transparent px-1 py-0.5 text-xs leading-snug text-muted-foreground"
         :title="person.shortDescription"
@@ -162,9 +160,13 @@ function formatTextScore(score: number) {
     </ItemContent>
 
     <ItemFooter
-      class="relative z-20 w-full shrink-0 items-center border-t pt-2 text-muted-foreground"
+      v-if="person.wikidataId || person.nlcrAuthorityId || canAssign"
+      class="relative z-20 w-full shrink-0 flex-wrap items-center gap-2 border-t pt-2 text-muted-foreground"
     >
-      <div class="flex min-w-0 flex-1 items-center gap-3">
+      <div
+        v-if="person.wikidataId || person.nlcrAuthorityId"
+        class="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+      >
         <a
           v-if="person.wikidataId"
           :href="wikidataHref(person.wikidataId)"
@@ -187,24 +189,50 @@ function formatTextScore(score: number) {
         </a>
       </div>
 
-      <Button
-        v-if="!props.assignmentDisabled"
-        type="button"
-        size="xs"
-        :variant="assigned ? 'secondary' : 'outline'"
-        :class="!assigned && 'text-accent hover:text-accent'"
-        :aria-pressed="assigned"
-        :aria-label="
-          assigned
-            ? `Assigned to ${person.name}`
-            : `${reassignment ? 'Reassign' : 'Assign'} to ${person.name}`
-        "
-        :disabled="assigned || props.assignmentPending"
-        @click="emit('assign', person)"
-      >
-        <Check v-if="assigned" aria-hidden="true" />
-        {{ assigned ? 'Assigned' : reassignment ? 'Reassign' : 'Assign' }}
-      </Button>
+      <!-- Each target has its own button, disabled while nothing of its kind is selected. -->
+      <div v-if="canAssign" class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+        <Button
+          type="button"
+          size="xs"
+          :variant="mentionsAssigned ? 'secondary' : 'outline'"
+          :class="!mentionsAssigned && mentionCount > 0 && 'text-accent hover:text-accent'"
+          :aria-pressed="mentionsAssigned"
+          :aria-label="mentionsLabel"
+          :title="mentionsLabel"
+          :disabled="!mentionCount || mentionsAssigned || assignmentPending"
+          @click="emit('assignMentions', person)"
+        >
+          <Check v-if="mentionsAssigned" aria-hidden="true" />
+          <TextCursor v-else aria-hidden="true" />
+          {{ mentionsAssigned ? 'Assigned' : 'Assign to mentions' }}
+        </Button>
+        <Button
+          type="button"
+          size="xs"
+          :variant="faceAssignment === 'assigned' ? 'secondary' : 'outline'"
+          :class="
+            (faceAssignment === 'assign' || faceAssignment === 'reassign') &&
+            'text-accent hover:text-accent'
+          "
+          :aria-pressed="faceAssignment === 'assigned'"
+          :aria-label="faceLabel"
+          :title="faceLabel"
+          :disabled="
+            faceAssignment === 'none' || faceAssignment === 'assigned' || assignmentPending
+          "
+          @click="emit('assign', person)"
+        >
+          <Check v-if="faceAssignment === 'assigned'" aria-hidden="true" />
+          <ScanFace v-else aria-hidden="true" />
+          {{
+            faceAssignment === 'assigned'
+              ? 'Assigned'
+              : faceAssignment === 'reassign'
+                ? 'Reassign face'
+                : 'Assign to face'
+          }}
+        </Button>
+      </div>
     </ItemFooter>
   </Item>
 </template>

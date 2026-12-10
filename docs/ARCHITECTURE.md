@@ -34,8 +34,28 @@ relationships. See [Database](DATABASE.md).
 Protected routes accept either a bearer JWT or `X-API-Key`. Sending both returns
 400; missing/invalid credentials return 401; insufficient scopes return 403.
 JWT login checks Argon2 hashes in the users JSON file in the configured storage.
+`/token/login` takes an OAuth2 password form and grants the requested scopes, or
+every scope the account holds when none is requested. The browser app reads
+`GET /api/v1/app-config` at startup. With `PUBLIC_LOGIN` set, it signs in as that
+public account by itself; otherwise, or after the user leaves the public account,
+it shows its login page (`/login`). The public login is published to every
+browser, so give that account only what anyone may do.
 Refresh sessions rotate and live in process memory, so a restart invalidates
 them and multiple workers require routing to the issuing worker.
+
+Login and refresh resolve the persisted user (creating it on first login) and
+reject inactive users with 403 before issuing tokens; a refresh rejected this way
+also revokes its session. Identity resolution never reactivates a user. Access
+tokens carry the user UUID in a signed `uid` claim. Ordinary bearer requests
+check only the signature, expiry, issuer, audience, `sub`, `uid` and scopes, with
+no database access. Disabling a user therefore stops new logins and refreshes,
+while an issued access token keeps working until it expires after
+`JWK__ACCESS_TOKEN_LIFETIME_SECONDS` (default 7200). Routes that need profile data,
+such as `/api/v1/me`, load it explicitly without an active-state check. Access
+tokens issued before `uid` existed are rejected with 401; clients refresh or log
+in again, and the browser app refreshes such stored tokens automatically. API
+keys have no token exchange, so each API-key request still resolves its user,
+rejects inactive users and registers the key.
 
 | Scope | Representative operations |
 | --- | --- |
@@ -61,8 +81,9 @@ GET `/api/v1/search-entities`, `/search-faces`, `/search-pages` and
 `/search-documents` accept namespaced query/filter parameters. Text and selected
 reference-face vectors rank candidates independently, aggregate within each
 modality and combine ranks with RRF. Results use higher-is-better scores and UUID
-tie-breaking. Ordinary lists use UUID order. Opaque cursors belong to their
-original query/filter inputs. See [Search filters](SEARCH_FILTERS.md).
+tie-breaking. Ordinary lists use UUID order unless a resource-allowlisted
+`sort`/`sort_direction` is supplied. Opaque cursors belong to their original
+query/filter/sort inputs. See [Search filters](SEARCH_FILTERS.md).
 
 Faces and text mentions have mandatory source provenance and optional identity
 assignment. Assigned links have an `automatic`, `manual` or `verified` state;
@@ -89,7 +110,9 @@ Views compose `components/custom/` and shadcn-vue primitives in `components/ui/`
 
 TanStack Vue Query caches server state. Filters and searches are synchronized
 with router query parameters; changes reset cursor pagination and select a new
-cache entry. Page media uses managed object URLs. Vitest covers these query,
+cache entry. Page media uses managed object URLs. Mutations refresh dependent
+caches through the groups in `src/query/invalidation.ts`, once per affected
+query; image bytes have their own keys and are not refreshed by edits. Vitest covers these query,
 viewmodel and component contracts. Update the SDK by exporting a local schema as
 described in [Development](DEVELOPMENT.md#updating-the-api-client).
 
@@ -100,8 +123,9 @@ or use `compose.dev.yaml` with Traefik and Compose Watch. Production-format
 frontend images serve static assets through unprivileged nginx; backend images
 validate the migrated PostgreSQL schema before accepting traffic. PR previews
 use one database and storage volume per PR and immutable image digests. The
-`people-gator-deploy` utility, installed from the reviewed `main` workflow
-revision, also runs staging and tagged releases. Descriptors and state stay
-outside its versioned installations.
+`people-gator-deploy` utility, run by the CI workflow's deploy jobs from the
+deployed commit's checkout with GitHub Environment settings, also runs staging
+and tagged releases. Secrets stay in GitHub Environments and host state
+directories.
 See [Deployment](DEPLOYMENT.md) and
 [Observability](OBSERVABILITY.md).
