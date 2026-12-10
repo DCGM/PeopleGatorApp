@@ -37,4 +37,4 @@ Executed Chromium checks at both viewports:
 The page is mounted only by staging Compose; PR previews keep their existing
 synthetic demo authentication. Deployment, migration, data-isolation and recovery
 checks are separate from these screenshots; see
-[the deployment utility guide](../../wiki/deploy-manual/DEPLOYMENT_UTILITY.md).
+[the deployment utility guide](../../wiki/deploy-manual/OPERATIONS.md).

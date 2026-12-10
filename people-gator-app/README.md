@@ -13,7 +13,7 @@ Use Node `^22.18.0 || >=24.12.0` (CI uses Node 24), then from this directory:
 npm ci --prefer-offline --no-audit --no-fund
 ```
 
-Start the API/database following [Development](../docs/wiki/developer-manual/DEVELOPMENT.md) and set
+Start the API/database following [Development](../docs/wiki/developer-manual/LOCAL_SETUP.md) and set
 `.env.local` as shown there. `VITE_API_BASE_URL=http://localhost:8000` is required
 for the native local workflow; without it the client falls back to a remote
 development server. The app reads `/api/v1/app-config` at startup: when the API
@@ -42,11 +42,11 @@ auto-write files; inspect their changes before committing.
 - `src/components/custom/`, `src/components/ui/`: screen components and shared
   shadcn-vue primitives.
 - `src/client/`: generated OpenAPI SDK; regenerate from the local API schema
-  using [these instructions](../docs/wiki/developer-manual/DEVELOPMENT.md#updating-the-api-client).
+  using [these instructions](../docs/wiki/developer-manual/ADDING_A_FEATURE.md#6-regenerate-the-browser-apps-api-client).
 - `src/__tests__/`: Vitest query, viewmodel and component checks.
 
 Read [Architecture](../docs/wiki/developer-manual/ARCHITECTURE.md),
 [Search filters](../docs/wiki/api-manual/SEARCH_FILTERS.md), [Contributing](../CONTRIBUTING.md) and
 [AGENTS.md](../AGENTS.md) before changes. Production Docker builds require
 `--build-arg VITE_API_BASE_URL=/` for a same-origin reverse proxy; see
-[Deployment](../docs/wiki/deploy-manual/DEPLOYMENT.md).
+[Deployment](../docs/wiki/deploy-manual/SELF_HOSTED.md#production-images-without-compose).

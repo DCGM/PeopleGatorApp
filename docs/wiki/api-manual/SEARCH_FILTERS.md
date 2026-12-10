@@ -267,7 +267,7 @@ curl --fail --get http://127.0.0.1:8000/api/v1/search-people \
   --data-urlencode 'return_total_count=true'
 ```
 
-Use the token-in-memory [smoke example](../developer-manual/START_HERE.md#check-the-api-without-printing-credentials)
+Use the token-in-memory [smoke example](API.md#example)
 for a credential-safe first request. For document search, text can match document
 names, exact URLs, libraries or archive document IDs, and evidence-linked entity
 names/aliases; ordinary `/documents` lists do not accept `query.text`.

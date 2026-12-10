@@ -1,8 +1,11 @@
 # Implementation workflow
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for the `main`-based contribution workflow,
-[docs/wiki/developer-manual/START_HERE.md](docs/wiki/developer-manual/START_HERE.md) for code navigation and
-[docs/wiki/developer-manual/DEVELOPMENT.md](docs/wiki/developer-manual/DEVELOPMENT.md) for local development and test stores.
+the [Developer Manual](docs/wiki/developer-manual/DEVELOPER_MANUAL.md) for the architecture,
+[code map](docs/wiki/developer-manual/CODE_MAP.md) and
+[steps for adding a feature](docs/wiki/developer-manual/ADDING_A_FEATURE.md), and
+[Local setup](docs/wiki/developer-manual/LOCAL_SETUP.md) and
+[Testing](docs/wiki/developer-manual/TESTING.md) for local development and test stores.
 Do all work in a dedicated Git worktree, as described in [Worktrees](#worktrees).
 
 All future implementation jobs must follow this GitHub workflow:
@@ -115,7 +118,7 @@ relationships, vectors, media formats, authentication attribution, or filters:
    or media services, not just record counts. Retain rerun/edit-preservation and
    interrupted-checkpoint recovery coverage. Run the seed twice against an
    isolated, migrated PostgreSQL database and disposable local storage.
-6. Update `docs/wiki/developer-manual/PREVIEW_SEEDING.md` with the coverage and a way
+6. Update `docs/wiki/developer-manual/SEED_SCENARIOS.md` with the coverage and a way
    to explore it. Preserve PR deployment order: storage initialization, schema
    migration, seed, then backend/frontend startup. Seed failure must prevent the
    candidate deployment from being marked successful.

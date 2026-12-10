@@ -1,6 +1,6 @@
 // Captures the User Manual screenshots (desktop) and the PR's mobile evidence.
 // Run against a freshly migrated, seeded local instance signed in as test/test
-// (docs/wiki/developer-manual/DEVELOPMENT.md); the walkthrough edits data, so reset the database first.
+// (docs/wiki/developer-manual/LOCAL_SETUP.md); the walkthrough edits data, so reset the database first.
 //   NODE_PATH=people-gator-app/node_modules node docs/evidence/issue55/capture.cjs http://localhost:5173
 const { chromium } = require('playwright');
 const path = require('path');

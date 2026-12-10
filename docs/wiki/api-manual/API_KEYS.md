@@ -46,7 +46,7 @@ Run `uv run alembic upgrade head` before starting in schema validation mode. The
 registry table comes from migration `d34a021b0001`, which extends the
 complete-schema revision `c82e7f4a901d`. If the database was created in bootstrap
 mode and already has these tables, follow the
-[bootstrap adoption instructions](../developer-manual/DATABASE_MIGRATIONS.md#adopting-a-database-created-in-bootstrap-mode) first.
+[bootstrap adoption instructions](../developer-manual/DATABASE_MIGRATIONS.md#databases-created-without-migrations) first.
 
 For the generated TypeScript client, select the method in the authentication
 callback because each operation lists both available schemes:

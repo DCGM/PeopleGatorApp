@@ -219,35 +219,25 @@ IDs are also foreign keys to their base rows. A page's archive `document_id` is 
 foreign key to a registered document row. Pages can exist before document
 registration; document evidence is scoped by `(library, document_id)`.
 
-## Identity, integrity and search indexes
+## Key rules
 
-Source URLs are globally unique. Document identity is `(library, document_id)`;
-page identity adds `page_id`; image identity is its normalized URL. Internal
-`source_id` UUIDs differ from archive document/page IDs. Source registration is
-idempotent and returns created/existing outcomes without changing these identities.
+- **Sources.** A document is identified by `(library, document_id)`, a page adds
+  `page_id`, an image by its URL. These archive IDs differ from the internal
+  `source_id` UUIDs the API returns. Registering the same source twice returns
+  the existing one.
+- **Deleting.** Deleting a person unlinks their evidence; the faces and mentions
+  stay. Deleting a source deletes its faces and mentions.
+- **Links.** A face or mention has a link state exactly when it is linked to an
+  entity, and verification details exactly when it is verified. When a link is
+  removed, the `clear_entity_link` trigger clears its state and verification.
+- **Faces** have exactly five 2-D keypoints. Each face has at most one vector per
+  registered face model; vectors must match the model's dimension and must not be
+  all zeros. Registering a model creates its vector search index.
+- **Pages** have an optional page number (position in the document; gaps and
+  duplicates are allowed) and a verification state with who verified them and
+  when. A document counts as verified when all its registered pages are.
 
-Deleting an entity unassigns its evidence rather than deleting the source.
-Deleting a source cascades its faces and mentions. Link constraints require a
-state exactly when assigned and verification actor/time exactly when verified.
-A `clear_entity_link` trigger on mentions and image occurrences clears the link
-state and verification whenever `entity_id` becomes null, including through the
-foreign key's `SET NULL`. Faces need exactly five 2-D keypoints and five keypoint
-types. Each face has at most one embedding per registered model; embeddings must
-be nonempty and nonzero (#134), and a model with stored vectors cannot be deleted.
-
-Normalized names use `demo_unaccent(text)` and trigram indexes on entity names,
-aliases and mentions; entities and aliases also carry full-text `search_document`
-columns. Face identifiers have a trigram index for discovery text matching (#58).
-Documents index normalized nullable names and archive identifiers. Entity `kind`,
-`wikidata_id` and `nlcr_authority_id`, person birth/death dates and all creation
-and touch columns are indexed. Model registration creates a partial cosine HNSW
-index casting each model's vectors to its fixed dimension. Vectors must be finite
-and match that dimension. Dynamic model indexes are owned by registration, not
-ordinary Alembic autogeneration. See the
-[persistence contract](../../../people-gator-api/src/people_gator_api/persistence/README.md)
-for bounded candidate search and backend-specific guarantees.
-
-### Creation and change metadata (#128)
+### Who created and changed a record
 
 Entities, sources, text mentions and image occurrences record creation
 (`created_at`, `created_by_user_id`, `created_by_api_key_id`) and their latest
@@ -256,9 +246,9 @@ The API key is set only for key requests. Records stored before these columns
 existed keep null creation and touch values. On sources, mentions and image
 occurrences a `*_touch` check allows either all-null touch fields or a time with
 its user. Missing history must not be invented during repair. See
-[Data maintenance](../deploy-manual/DATA_MAINTENANCE.md).
+[Data maintenance](../deploy-manual/DATABASE_OPERATIONS.md#repair-data-safely).
 
-### Person life dates (#213)
+### Life dates
 
 `birth_date` and `death_date` store the start of their period, with
 `birth_date_precision` and `death_date_precision` on Wikidata's 0–11 scale
@@ -270,7 +260,7 @@ BEFORE INSERT OR UPDATE trigger keeps older writers working: a date stored witho
 a precision, or one that is not its period's start, becomes a day; a cleared date
 clears its precision. Schema validation compares these checks and the trigger.
 
-### Person portraits (#35)
+### Portraits
 
 `thumbnail_face_id` references the person's portrait face (`ON DELETE SET NULL`)
 and `thumbnail_mode` is `automatic` or `manual`. Checks require a face in manual
@@ -278,6 +268,14 @@ mode and keep non-person entities automatic without a face. Triggers fill and
 validate the choice (`select_thumbnail`), repair it after face inserts
 (`thumbnail_face_insert`) and reassignments (`thumbnail_reassignment`), using
 `pg_demo_repair_thumbnail`. See [person portraits](../api-manual/PERSON_THUMBNAILS.md).
+
+### Search indexes
+
+Names, aliases and mention texts are searched with accent-insensitive trigram
+indexes (`demo_unaccent`) and full-text columns. Face vectors use one cosine HNSW
+index per face model. How search uses them is described in the
+[persistence contract](../../../people-gator-api/src/people_gator_api/persistence/README.md)
+and in [Search filters](../api-manual/SEARCH_FILTERS.md).
 
 ## Ingestion order
 
@@ -300,95 +298,8 @@ fields. Use validated schemas instead of ORM shortcuts for ingestion.
 The synthetic seeder follows these same contracts, adds missing fixtures and
 preserves review edits/checkpoints. It needs migrated PostgreSQL and local
 storage, but no inference services. See
-[preview seeding](PREVIEW_SEEDING.md).
+[Sample data](SAMPLE_DATA.md).
 
-## Schema lifecycle
+## Changing the schema
 
-From `people-gator-api`, with the chosen database settings:
-
-```sh
-uv run --locked python -m people_gator_api.cli.database migrate
-uv run --locked python -m people_gator_api.cli.database check
-```
-
-Use `schema_mode=validate` for migration-managed stores. `bootstrap` creates
-missing objects for development but does not upgrade existing columns. Existing
-bootstrap stores require the reviewed `migrate --adopt-bootstrap` procedure in
-[Database migrations](DATABASE_MIGRATIONS.md).
-Never stamp `head` to suppress schema drift. Test migration changes in a separate
-disposable store before applying them to retained data.
-
-Annotation count sorts and minima (#78) reuse the document/page scope used by
-response summaries. Count-aware browse joins one grouped `UNION ALL` projection
-of face and text-mention annotations; conditional aggregates provide all fifteen
-category/state counts without multiplying faces by mentions. The projection
-joins to resources before filtering, total calculation and keyset pagination;
-missing groups coalesce to zero. Ordinary queries without count criteria do not
-build this projection. Search uses a grouped membership predicate and loads sort
-keys only for its bounded candidate IDs. These are live aggregates, so assignment,
-verification, unassignment and deletion immediately affect membership/order.
-No persisted counter, migration or additional index is required; existing source,
-state and library/document relationship indexes serve the scope. Responses retain
-their bounded batch summary queries, independent of result batch size.
-
-### Page and document verification (#149)
-
-`pg_demo_pages.verification_state` (`pg_demo_verification_state`: `not_verified`
-or `verified`) is the only stored review state. Verified pages also record
-`verified_at`, `verified_by_user_id` and, for key requests, `verified_by_api_key_id`;
-a check constraint keeps these empty for not-verified pages. Existing pages
-migrate as not verified. `PATCH /api/v1/pages/{page_source_id}` with
-`verification_state` sets or clears it under the annotate scope; repeating the
-current state changes nothing. Changes touch the page and its document.
-
-Documents store no state. A document is verified when it has at least one
-registered page with the same library/document identity and all such pages are
-verified; `verified_page_count` reports progress. The summary query computes
-both in the existing page window, and `filter.verification_state` uses correlated
-`EXISTS` checks over the page identity index. Page verification is unrelated to
-evidence link states (`pg_demo_entity_link_state`).
-
-### Page sequence metadata
-
-`pg_demo_pages.page_number` is a nullable positive 32-bit integer: a 1-based
-position local to `(library, document_id)`, separate from archive/source UUIDs.
-Legacy records remain NULL. Duplicate positions and gaps are allowed and never
-renumber other records. Repeated create/import calls preserve the first record,
-even when a later payload supplies a different number or null. Correct with
-`PATCH /api/v1/pages/{page_source_id}` under the annotate scope; omission preserves
-and explicit null clears. Changes attribute the real actor and touch the page
-and parent document using the existing annotation conventions.
-
-Typed page list/detail/search responses include `page_number` and
-`registered_page_count`. Counts are batched for the response, independent of
-filters and loaded batches, and include all registered pages with the same
-library/document identity, even without a registered parent Document. They are
-not the original document's authoritative length or the largest number; partial
-imports and gaps can legitimately produce `10/3`. Unknown displays use `–`.
-Batch imports project totals after all inserts, for existing and newly created
-records alike, including repeated page identities within a batch.
-
-Shared `sort=page_number&sort_direction=asc|desc` compares numbers, unknowns last
-in both directions, then canonical source UUID ascending. Cross-document sorting
-compares local positions across documents; it is not one continuous sequence.
-API defaults remain compatible: identity for lists and relevance for searches.
-Document browsing/gallery explicitly default to numeric order, with user sort
-choices taking precedence. Search retains its existing bounded candidate set;
-explicit numeric sort orders that complete set before pagination. Cursor query
-fingerprints include the shared sort. Concurrent edits are not a snapshot;
-after numbering edits the frontend resets affected result chains while retaining
-the current page route, filters and sort settings.
-
-Entity count ranges and sorts derive assigned totals from one grouped
-`UNION ALL` of face occurrences (`occurrence_type = 'face'`) and text mentions,
-keyed by entity UUID. They exclude null owners and generic image occurrences,
-coalesce missing owners to zero, and reuse existing owner indexes. No stored
-counter or schema migration is required. Evidence membership filters remain
-independent of the aggregate; the batched response link statistics use the same
-annotation definition. See [People counts](../api-manual/SEARCH_FILTERS.md#people-assigned-annotation-counts)
-for range, ordering and bounded-search semantics.
-
-Entity count ranges/orderings additionally derive automatic, manual and verified
-buckets from the same assigned evidence union, grouped by entity. Combined state
-counts sum faces and mentions of that state. Ownerless records have no entity
-bucket; no unassigned-person count, stored counter, index or migration is added.
+Change `models.py` and add a migration; see [Database migrations](DATABASE_MIGRATIONS.md).

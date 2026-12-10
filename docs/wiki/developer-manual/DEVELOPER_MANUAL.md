@@ -1,25 +1,43 @@
 # Developer Manual
 
-For contributors to the PeopleGatorApp browser application and API. Read the pages in
-this order the first time; each one links to the code it describes.
+For people who change the PeopleGatorApp code: the browser app, the API or the
+database.
 
-| Page | Read it for |
+PeopleGatorApp lets researchers search digitized library documents for people
+and link the evidence (faces on scanned pages and names in their text) to person
+identities. It has two parts in one repository:
+
+- **`people-gator-app/`**: the browser app (Vue 3, TypeScript).
+- **`people-gator-api/`**: the HTTP API (Python, FastAPI) with a PostgreSQL
+  database and file storage for page images.
+
+Faces and name proposals are produced by the separate
+[PeopleGator](https://github.com/LIBCAS/PeopleGator) processing tool, which sends
+them to the API.
+
+## Read in this order
+
+| Page | You will learn |
 | --- | --- |
-| [Start here](START_HERE.md) | First steps on a synthetic local instance and code navigation |
-| [Contributing](../../../CONTRIBUTING.md) | Issue → branch → commits → pull request, PR template and screenshot evidence |
-| [Development setup](DEVELOPMENT.md) | Dependencies, local PostgreSQL, migrate/seed, API and Vite, test stores |
-| [Vision](VISION.md) | Users, current scope and proposed roadmap |
-| [Architecture](ARCHITECTURE.md) | Modules, access rules, search, annotations and frontend structure |
-| [Database](DATABASE.md) | PostgreSQL tables, relationships and ingestion |
-| [Database migrations](DATABASE_MIGRATIONS.md) | Alembic revisions, adoption and schema checks |
-| [Preview seeding](PREVIEW_SEEDING.md) | The synthetic dataset behind local instances and PR previews |
-| [Testing strategy](TEST.md) | What is tested, which tests to write and how to run them |
-| [Test performance](TEST_PERFORMANCE.md) | Faster backend test runs |
-| [Media upload concurrency](MEDIA_UPLOAD_CONCURRENCY.md) | Reproducing connection starvation during uploads |
-| [Wiki publishing](WIKI_PUBLISHING.md) | How these pages are generated from the repository |
+| [Local setup](LOCAL_SETUP.md) | Run the app on your computer with sample data |
+| [Architecture](ARCHITECTURE.md) | How the parts fit together, following one click from the browser to the database |
+| [Code map](CODE_MAP.md) | Where everything is and which file to open for a given change |
+| [Adding a feature](ADDING_A_FEATURE.md) | The steps for a change that touches the database, API and browser app |
+| [Database](DATABASE.md) | Tables and how they relate, with diagrams |
+| [Database migrations](DATABASE_MIGRATIONS.md) | Changing the database schema safely |
+| [Testing](TESTING.md) | Which tests exist, how to run them and what to add |
+| [Sample data](SAMPLE_DATA.md) | The synthetic data used locally and in PR previews |
+| [Contributing](../../../CONTRIBUTING.md) | Issue → branch → commits → pull request, and the screenshots a PR needs |
 
-The HTTP endpoints, authentication and filters are documented in the
-[API Manual](../api-manual/API_MANUAL.md). The [agent instructions](../../../AGENTS.md) are mandatory for every change, including
-the rules for search and filter panels and for keeping the preview seed current.
-Package overviews: [API](../../../people-gator-api/README.md) and
-[browser application](../../../people-gator-app/README.md).
+## Reference
+
+| Page | Use it for |
+| --- | --- |
+| [Sample data scenarios](SEED_SCENARIOS.md) | Every seeded example and how to explore it |
+| [Vision](VISION.md) | Who the app is for and the proposed roadmap |
+| [Wiki publishing](WIKI_PUBLISHING.md) | How these pages are published |
+
+The HTTP endpoints, authentication and filters are in the
+[API Manual](../api-manual/API_MANUAL.md). The rules every change must follow
+(search and filter panels, keeping sample data current) are in
+[`AGENTS.md`](../../../AGENTS.md).

@@ -4,7 +4,7 @@
 #   v* tag on main       → production
 # Fork PRs are only tested; nothing from them runs on our hosts. Deploy jobs run
 # deploy/people-gator-deploy from this run's own checkout with the GitHub
-# Environment's variables and secrets (see docs/wiki/deploy-manual/DEPLOYMENT_ENTRY_POINTS.md), so a PR deploys with
+# Environment's variables and secrets (see docs/wiki/deploy-manual/GITHUB_SETUP.md), so a PR deploys with
 # its own deploy code and only that PR's preview can break.
 # Every deploy is a GitHub Deployment; only the current one per environment (per
 # PR for previews) stays active. Closed PRs' previews are removed on close and by

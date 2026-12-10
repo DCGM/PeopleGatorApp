@@ -25,7 +25,7 @@ captures enable the existing `.dark` theme. No private data or inference service
 was used. The real seed CLI ran twice against the isolated store and local media.
 
 See the [portrait contract](../../wiki/api-manual/PERSON_THUMBNAILS.md)
-and [preview guide](../../wiki/developer-manual/PREVIEW_SEEDING.md).
+and [preview guide](../../wiki/developer-manual/SEED_SCENARIOS.md).
 
 ## Use as portrait in the bottom action bar
 

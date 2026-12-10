@@ -20,32 +20,30 @@
 **Deploy Manual**
 
 - [Deploy Manual](deploy-manual/DEPLOY_MANUAL.md)
-  - [Deployment](deploy-manual/DEPLOYMENT.md)
-  - [Deployment entry points](deploy-manual/DEPLOYMENT_ENTRY_POINTS.md)
-  - [Deployment setup](deploy-manual/GITHUB_SETUP.md)
-  - [Host prerequisites](deploy-manual/HOST_PREREQUISITES.md)
-  - [Deployment utility](deploy-manual/DEPLOYMENT_UTILITY.md)
-  - [Production startup](deploy-manual/PRODUCTION_STARTUP.md)
-  - [Database backups](deploy-manual/DATABASE_BACKUPS.md)
-  - [Data maintenance](deploy-manual/DATA_MAINTENANCE.md)
-  - [Observability](deploy-manual/OBSERVABILITY.md)
-  - [OpenObserve RUM](deploy-manual/OPENOBSERVE_RUM.md)
+  - [How deployment works](deploy-manual/HOW_DEPLOYMENT_WORKS.md)
+  - [First-time setup](deploy-manual/FIRST_TIME_SETUP.md)
+  - [GitHub variables and secrets](deploy-manual/GITHUB_SETUP.md)
+  - [Operations](deploy-manual/OPERATIONS.md)
+  - [Self-hosted production](deploy-manual/SELF_HOSTED.md)
+  - [API settings](deploy-manual/CONFIGURATION.md)
+  - [Database operations](deploy-manual/DATABASE_OPERATIONS.md)
+  - [Monitoring](deploy-manual/MONITORING.md)
 
 **Developer Manual**
 
 - [Developer Manual](developer-manual/DEVELOPER_MANUAL.md)
-  - [Start here](developer-manual/START_HERE.md)
-  - [Contributing](../../CONTRIBUTING.md)
-  - [Development setup](developer-manual/DEVELOPMENT.md)
-  - [Vision](developer-manual/VISION.md)
+  - [Local setup](developer-manual/LOCAL_SETUP.md)
   - [Architecture](developer-manual/ARCHITECTURE.md)
+  - [Code map](developer-manual/CODE_MAP.md)
+  - [Adding a feature](developer-manual/ADDING_A_FEATURE.md)
   - [Database](developer-manual/DATABASE.md)
   - [Database migrations](developer-manual/DATABASE_MIGRATIONS.md)
-  - [Preview seeding](developer-manual/PREVIEW_SEEDING.md)
-  - [Testing strategy](developer-manual/TEST.md)
-  - [Test performance](developer-manual/TEST_PERFORMANCE.md)
-  - [Media upload concurrency](developer-manual/MEDIA_UPLOAD_CONCURRENCY.md)
-  - [Wiki publishing](developer-manual/WIKI_PUBLISHING.md)
+  - [Testing](developer-manual/TESTING.md)
+  - [Sample data](developer-manual/SAMPLE_DATA.md)
+  - [Contributing](../../CONTRIBUTING.md)
+  - Reference: [Sample data scenarios](developer-manual/SEED_SCENARIOS.md),
+    [Vision](developer-manual/VISION.md),
+    [Wiki publishing](developer-manual/WIKI_PUBLISHING.md)
 
 **API Manual**
 

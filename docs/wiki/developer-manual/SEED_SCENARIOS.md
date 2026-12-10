@@ -1,11 +1,8 @@
-# Preview seeding
+# Sample data scenarios
 
-The synthetic dataset makes a new PR preview immediately usable. Its database
-operations use the public `persistence.contracts.Database` repositories and API
-request schemas. Files use the configured `Filesystem` contract. No real archive
-content, credentials, external downloads or embedding/OCR service are required.
-The seeder currently requires PostgreSQL because its scenarios include the
-API-key registry and transactional last-processing metadata.
+Reference for every example in the synthetic sample data: what it demonstrates
+and how to open it. How the seed works and how to add an example is in
+[Sample data](SAMPLE_DATA.md).
 
 ## Unalignable stored face (#64)
 
@@ -31,40 +28,6 @@ tests read real media and repository records, exercise the crop HTTP endpoint,
 verify failed requests leave processing times unchanged, and preserve an
 assignment on rerun. Interrupted-checkpoint recovery covers both
 new detection keys.
-
-## Run it
-
-From `people-gator-api`, with PostgreSQL and filesystem settings configured for
-your development or preview environment:
-
-```sh
-uv run python -m people_gator_api.cli.database migrate
-uv run python -m people_gator_api.cli.seed
-```
-
-If an older database was created in bootstrap mode, first follow the
-[bootstrap adoption instructions](DATABASE_MIGRATIONS.md). Seeding validates the
-migration head and schema before writing data. It does not create or migrate
-schema itself. In a production-format backend container, use its `seed` command:
-
-```sh
-docker compose --env-file /path/to/pr/compose.env \
-  -f deploy/people-gator-deploy/src/people_gator_deploy/assets/compose.pr.yaml run --rm --no-deps seed
-```
-
-The CLI prints IDs and clickable person/page URLs using the configured JWK issuer
-as the application origin. PR deployments set this to their own preview hostname;
-for local use, set it to your local application URL if you want matching links.
-The public preview opens as its `test` account without the login page; **Sign in** in the top bar switches accounts. Seed actors do not
-add login accounts or usable API-key secrets.
-
-The [staging database runtime test](../../../deploy/people-gator-deploy/tests/test_staging_runtime.py)
-reuses these synthetic fixtures: it runs the seed twice in a disposable source
-database, creates a historical-revision local dump, restores original rows,
-links and vectors, then checks migrations, retained edits and API startup.
-There is no S3 service or media copy in that test. Staging storage/media/auth are
-managed externally; missing objects do not invalidate the database snapshot.
-This does not automatically seed the actual staging environment.
 
 ## What to explore
 
@@ -112,67 +75,6 @@ real archive records. Page JPEGs contain clearly labelled illustrated faces;
 originals, resized images, aligned crops, OCR overlays and mention highlights
 use the normal media services. The two vector models are deliberately named
 synthetic models and their vectors demonstrate similarity, not real recognition.
-
-## Reruns and changes
-
-`peoplegator_api/preview-seed.json` in the configured storage records seeded entity,
-face and mention IDs. Users, API-key registry entries and source identities use
-repository get-or-create methods. Existing seeded records and media are retained:
-review edits, reassigned evidence and processing timestamps survive a redeployment.
-New fixture keys are added on the next run. Checkpointed identities removed by a
-reviewer (including merged people and deleted evidence) stay removed; their saved
-IDs act as tombstones, and the CLI prints links only for surviving records. Keep
-the database and seed checkpoint together; to create a completely fresh dataset,
-use a fresh database and storage pair.
-Explicit upgrades of existing seed records (such as the person portrait upgrade)
-checkpoint their state in `peoplegator_api/preview-seed-upgrades.json`, so seed
-code from an earlier commit can still read the identity checkpoint after a rollback.
-Repository lookups recover entities/faces/mentions created just before a failed
-checkpoint; a corrupt checkpoint is rejected rather than silently discarded.
-Run only one seeder per database/storage pair at a time; the deployment utility
-already serializes preview deployments. The utility does not clear a database.
-
-Fixture definitions live in `seeding/fixtures.py`, media generation in
-`seeding/media.py`, and interface-based orchestration in `seeding/preview.py`.
-When adding behavior to an existing fixture, account for preserved records and
-media; add a new stable scenario key or a targeted additive upgrade when needed.
-The root [agent guidelines](../../../AGENTS.md) require every future feature change
-to keep seed compatibility and add representative examples in the same change.
-
-## CI and deployment
-
-The CI workflow migrates a separate `ci_seed` database, executes the actual seed
-CLI twice, and validates the result, alongside the ordinary backend test suite. It
-uses throwaway local storage. Seed integration tests also run on
-`PEOPLE_GATOR_SCHEMA_TEST_URL`, checking filters, vector discovery, OCR highlights,
-face crops, reruns, review edits, merges/deletions and checkpoint recovery.
-
-Each test run seeds the preview once into a template database and storage
-directory. A test whose body starts with `database, filesystem, ... = seed_target`
-and then `await preview.seed_preview(database, filesystem)` receives a copy of
-that template, and its first seed call returns the template's result; later
-calls run the real seed. Any other test, or one decorated with `@fresh_seed`,
-starts from an empty migrated schema and seeds for real, so upgrade and
-recovery tests that prepare state or patch the seed first keep a real first
-seed automatically. Use `@fresh_seed` when a test must check the fresh seed
-itself or changes seed inputs through a fixture; a copy fails if module-level
-seed inputs such as `preview.PEOPLE` have changed.
-`test_worker_seed_copy_matches_a_fresh_seed` checks that a copy equals a real
-fresh seed. See [test performance](TEST_PERFORMANCE.md#ci-runner-speed-up-156).
-
-The same run's `deploy-preview` job runs the deployment utility from the PR's
-checkout. It removes the selected PR's old containers while retaining its
-database and media volume, then runs `storage-init`, `migrate`, and `seed` from
-the candidate backend image before starting backend/frontend. A failing seed
-command fails the deploy job and leaves the previous deployment
-configuration/version intact for retry, but the preview stays stopped until a
-successful retry. Repository writes may already have committed, so checkpoints are
-used to resume; the seed is not one atomic database/filesystem transaction.
-
-The candidate image supplies the fixture code and the PR branch supplies the
-deploy code; see the [utility guide](../deploy-manual/DEPLOYMENT_UTILITY.md).
-Successful preview state includes a `seeded_version` marker, so rerunning the
-workflow seeds a preview whose earlier deployment did not complete seeding.
 
 ## Documents and scans
 
@@ -349,7 +251,7 @@ exercise repositories and real local media services, including image replacement
 derivative refresh, layout replacement and twice-run preservation. Slow success,
 S3 denial, SDK timeout, pool saturation and same-page synchronization are covered
 by gated regression tests, not by introducing failures into preview data. See
-[media concurrency](MEDIA_UPLOAD_CONCURRENCY.md) for the isolated HTTP diagnostic.
+[media concurrency](../../issues/10/README.md) for the isolated HTTP diagnostic.
 
 ## Scan document-page gallery (issue #40)
 
@@ -1080,7 +982,7 @@ Check both light and dark themes.
 RUM is configured independently of fixture data; never store client tokens or
 exporter credentials in the seed. Existing synthetic Documents, Ada Novak and
 page/media navigation provide the linked requests for the
-[trace-correlation walkthrough](../deploy-manual/OPENOBSERVE_RUM.md#rollout-and-verification).
+[trace-correlation walkthrough](../deploy-manual/MONITORING.md#check-that-it-works).
 Filter OpenObserve by `env=preview`, commit version and `pr_number`, then inspect
 an API resource and its backend trace ID. RUM introduces no database records,
 relationships or media changes; fixture identities/checkpoints and rerun/edit

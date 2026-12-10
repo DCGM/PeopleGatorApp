@@ -109,20 +109,20 @@ viewmodels. See [Architecture](docs/wiki/developer-manual/ARCHITECTURE.md) for t
 
 ## Getting started
 
-Start with [Start here](docs/wiki/developer-manual/START_HERE.md), then follow
-[Development](docs/wiki/developer-manual/DEVELOPMENT.md) to install pinned dependencies, start a local
+Start with the [Developer Manual](docs/wiki/developer-manual/DEVELOPER_MANUAL.md), then follow
+[Local setup](docs/wiki/developer-manual/LOCAL_SETUP.md) to install pinned dependencies, start a local
 pgvector store, migrate and seed it, and run both applications. Node must satisfy
 `^22.18.0 || >=24.12.0`; CI uses Node 24. Python 3.14 is required.
 Synthetic fixtures and the development-only `test` / `test` account let you
 exercise the app without project data or external AI credentials.
 
-For Docker deployments, use [Deployment](docs/wiki/deploy-manual/DEPLOYMENT.md) and the
-[deployment entry point](docs/wiki/deploy-manual/DEPLOYMENT_ENTRY_POINTS.md). The CI workflow type-checks/tests the
+For Docker deployments, use [Deployment](docs/wiki/deploy-manual/DEPLOY_MANUAL.md) and the
+[deployment entry point](docs/wiki/deploy-manual/HOW_DEPLOYMENT_WORKS.md). The CI workflow type-checks/tests the
 frontend, tests backend contracts and migrations, runs the seed twice, validates
 the deployment utility, publishes same-repository builds to GHCR and deploys PR
 previews, staging from `main` and `v*` release tags in the same run with
-[`people-gator-deploy`](docs/wiki/deploy-manual/DEPLOYMENT_UTILITY.md). Read its
-[host prerequisites](docs/wiki/deploy-manual/HOST_PREREQUISITES.md) before enabling them.
+[`people-gator-deploy`](docs/wiki/deploy-manual/HOW_DEPLOYMENT_WORKS.md#the-deploy-utility). Read its
+[host prerequisites](docs/wiki/deploy-manual/FIRST_TIME_SETUP.md) before enabling them.
 
 ## Documentation
 

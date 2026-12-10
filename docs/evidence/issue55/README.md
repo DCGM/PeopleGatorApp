@@ -50,7 +50,7 @@ confirmation, and the **Edit …** buttons on **Details**.
 
 ## Reproduce
 
-Start a fresh instance as in [Development setup](../../wiki/developer-manual/DEVELOPMENT.md), then from
+Start a fresh instance as in [Development setup](../../wiki/developer-manual/LOCAL_SETUP.md), then from
 the repository root:
 
 ```sh

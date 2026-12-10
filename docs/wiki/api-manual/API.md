@@ -92,4 +92,4 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 ```
 
 The browser app uses a TypeScript client generated from this schema; see
-[Development → Updating the API client](../developer-manual/DEVELOPMENT.md#updating-the-api-client).
+[Development → Updating the API client](../developer-manual/ADDING_A_FEATURE.md#6-regenerate-the-browser-apps-api-client).

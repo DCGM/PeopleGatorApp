@@ -1,6 +1,10 @@
 # people-gator-deploy
 
-The deployment utility for PR previews, staging and tagged releases. Its guide is
-[Deployment utility](https://github.com/DCGM/PeopleGatorApp/wiki/Deployment-utility)
-([source](../../docs/wiki/deploy-manual/DEPLOYMENT_UTILITY.md)); host requirements
-are in [Host prerequisites](../../docs/wiki/deploy-manual/HOST_PREREQUISITES.md).
+The deployment utility for PR previews, staging and tagged releases. CI runs it
+as described in
+[How deployment works](https://github.com/DCGM/PeopleGatorApp/wiki/How-deployment-works)
+([source](../../docs/wiki/deploy-manual/HOW_DEPLOYMENT_WORKS.md)). Its commands
+are in [Operations](https://github.com/DCGM/PeopleGatorApp/wiki/Operations)
+([source](../../docs/wiki/deploy-manual/OPERATIONS.md)) and its settings in
+[GitHub variables and secrets](https://github.com/DCGM/PeopleGatorApp/wiki/GitHub-variables-and-secrets)
+([source](../../docs/wiki/deploy-manual/GITHUB_SETUP.md)).

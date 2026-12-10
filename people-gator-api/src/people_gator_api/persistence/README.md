@@ -116,7 +116,7 @@ To select Weaviate, provide only its complete connection object. PostgreSQL
 startup either bootstraps or validates according to `schema_mode`;
 `DatabaseDependency` uses the selected adapter for requests. Shutdown releases
 initialized resources. Alembic and the preview seed require PostgreSQL. See
-[local setup](../../../../docs/wiki/developer-manual/DEVELOPMENT.md) for migrated development stores.
+[local setup](../../../../docs/wiki/developer-manual/LOCAL_SETUP.md) for migrated development stores.
 
 Routes use `DatabaseDependency` for either backend. OCR span rendering is handled
 by `media/text_mention_spans.py` through the persistence contracts.

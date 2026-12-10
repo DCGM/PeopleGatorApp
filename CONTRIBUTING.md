@@ -1,8 +1,8 @@
 # Contributing
 
 Read [AGENTS.md](AGENTS.md) for mandatory workflow, seed maintenance and UI rules.
-Use [Start here](docs/wiki/developer-manual/START_HERE.md) for code navigation and
-[Development](docs/wiki/developer-manual/DEVELOPMENT.md) for local stores and validation. These guides
+Use the [Developer Manual](docs/wiki/developer-manual/DEVELOPER_MANUAL.md) for code
+navigation and [Local setup](docs/wiki/developer-manual/LOCAL_SETUP.md) for a local instance. These guides
 are also published in the GitHub wiki; see [Wiki publishing](docs/wiki/developer-manual/WIKI_PUBLISHING.md).
 
 ## Writing an issue
@@ -62,8 +62,8 @@ Complete the template's short checklist for issue linkage, relevant validation,
 screenshots when required, and applicable seed/contract/documentation updates.
 Describe the final change so reviewers can assess it without reading the
 conversation or reconstructing it from commits. Use the
-[testing strategy](docs/wiki/developer-manual/TEST.md), [seed requirements](AGENTS.md#keeping-pull-request-previews-representative)
-and [seed guide](docs/wiki/developer-manual/PREVIEW_SEEDING.md) for detailed policies.
+[testing strategy](docs/wiki/developer-manual/TESTING.md), [seed requirements](AGENTS.md#keeping-pull-request-previews-representative)
+and [sample data guide](docs/wiki/developer-manual/SAMPLE_DATA.md) for detailed policies.
 
 ### Frontend screenshot evidence
 
@@ -72,7 +72,7 @@ of each major changed screen, component or interaction state in **both desktop
 and mobile views**. An unrelated page or desktop-only evidence is insufficient.
 
 - Capture the actual running application from the PR revision using synthetic
-  seeded data in a [local instance](docs/wiki/developer-manual/DEVELOPMENT.md#readiness-and-first-checks)
+  seeded data in a [local instance](docs/wiki/developer-manual/LOCAL_SETUP.md#check-that-it-works)
   or its PR preview. Use real browser captures, not mockups; exclude private data
   and credentials.
 - Label each capture with the feature/state and viewport dimensions in CSS
@@ -101,7 +101,7 @@ and mobile views**. An unrelated page or desktop-only evidence is insufficient.
 
 ## Checks and contracts
 
-Use the [testing strategy](docs/wiki/developer-manual/TEST.md) to choose test levels, understand current
+Use the [testing strategy](docs/wiki/developer-manual/TESTING.md) to choose test levels, understand current
 coverage and plan future checks. Record planned validation in the issue and
 executed results, skips and limitations in the PR.
 
@@ -142,7 +142,7 @@ before it reaches staging (`main`) and releases (`v*` tags). Keep credentials in
 GitHub Environment secrets and host state directories; infrastructure upgrades
 remain explicit operator actions.
 Review migrations, backup/restore and retained-data repairs before applying them;
-follow [Data maintenance](docs/wiki/deploy-manual/DATA_MAINTENANCE.md).
+follow [Data maintenance](docs/wiki/deploy-manual/DATABASE_OPERATIONS.md#repair-data-safely).
 
 Document current behavior accurately and label proposals. The guides listed in
 [`docs/wiki/SIDEBAR.md`](docs/wiki/SIDEBAR.md) are published to the wiki after each

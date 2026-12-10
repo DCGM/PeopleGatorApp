@@ -9,7 +9,7 @@
 #   docker compose -f compose.prod.yaml --env-file deploy/prod/<env>.env up -d --no-build
 #
 # The frontend is built for same-origin API routing, so one image tag serves every
-# environment. See docs/wiki/deploy-manual/DEPLOYMENT.md#self-contained-production-compose.
+# environment. See docs/wiki/deploy-manual/SELF_HOSTED.md.
 name: ${APP_NAME:-people-gator}
 
 x-logging: &logging

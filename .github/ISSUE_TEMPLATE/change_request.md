@@ -43,7 +43,7 @@ Distinguish requested functionality from future ideas. -->
 
 ## Validation plan
 
-Use the [testing strategy](https://github.com/DCGM/PeopleGatorApp/blob/main/docs/wiki/developer-manual/TEST.md)
+Use the [testing strategy](https://github.com/DCGM/PeopleGatorApp/blob/main/docs/wiki/developer-manual/TESTING.md)
 to select test levels, fixtures and relevant checks.
 Plan applicable desktop/mobile screenshots and actual browser checks using the
 [PR evidence policy](https://github.com/DCGM/PeopleGatorApp/blob/main/CONTRIBUTING.md#writing-a-pull-request).
