@@ -15,7 +15,8 @@ migration.
    ```
 
 3. Watch the run under **Actions**. The `deploy-release` job deploys the images
-   built for that commit.
+   built for that commit. The images are also tagged `v1.2.3` and `latest`, which
+   [self-hosted deployments](SELF_HOSTED.md) pull.
 
 If the release needs a database migration, it first saves a database dump in
 the release state directory, `backups/<UTC time>-before-<tag>.dump`, with a

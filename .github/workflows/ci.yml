@@ -214,14 +214,32 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           COMPONENT: ${{ matrix.component }}
         run: echo "name=ghcr.io/${REPOSITORY,,}-${COMPONENT}" >> "$GITHUB_OUTPUT"
+      # Every image gets sha-<commit>; a v* release tag also gets its version and
+      # latest, so self-hosted servers can pull a release by name.
+      - name: Image tags
+        id: tags
+        env:
+          NAME: ${{ steps.image.outputs.name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          {
+            echo "list<<EOF"
+            echo "${NAME}:sha-${COMMIT_SHA}"
+            if [ "$REF_TYPE" = tag ] && [[ "$REF_NAME" == v* ]]; then
+              echo "${NAME}:${REF_NAME}"
+              echo "${NAME}:latest"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - name: Build and publish image
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
           push: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
           platforms: linux/amd64
-          # Deploy jobs in this run pull the tested commit's tag and pin its digest.
-          tags: ${{ steps.image.outputs.name }}:sha-${{ env.COMMIT_SHA }}
+          # Deploy jobs in this run pull the tested commit's sha- tag and pin its digest.
+          tags: ${{ steps.tags.outputs.list }}
           labels: org.opencontainers.image.revision=${{ env.COMMIT_SHA }}
           # Same-origin requests allow the built frontend to work on any PR hostname.
           build-args: VITE_API_BASE_URL=/

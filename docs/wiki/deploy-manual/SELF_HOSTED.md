@@ -10,8 +10,8 @@ install it; you need no GitHub CI or self-hosted runners.
 - [Traefik](https://doc.traefik.io/traefik/) on the server, attached to a Docker
   network (default `web`), with HTTPS certificates (default resolver
   `tlschallenge`).
-- Somewhere to build the images: the server itself or a build machine with access
-  to an image registry.
+- Internet access to `ghcr.io`, where the images are published. They are public;
+  no login is needed.
 
 ## The Compose stack
 
@@ -34,37 +34,39 @@ Running `up -d` again repeats the migration safely and keeps the
 
 ## Deploy
 
+The stack runs the published images `ghcr.io/dcgm/peoplegatorapp-backend` and
+`ghcr.io/dcgm/peoplegatorapp-frontend`. Their tags:
+
+| Tag | Meaning |
+| --- | --- |
+| `latest` | The newest release (default) |
+| `v0.1.7`, … | A specific release; use one to pin a version |
+| `sha-<commit>` | The build of any commit on `main` or a pull request |
+
 1. Copy [`deploy/prod/example.env`](../../../deploy/prod/example.env) to
    `deploy/prod/<env>.env` (Git ignores it). Set at least `APP_HOST`,
-   `POSTGRES_PASSWORD`, `IMAGE_REGISTRY`, `IMAGE_TAG` and `TRAEFIK_NETWORK`.
+   `POSTGRES_PASSWORD` and `TRAEFIK_NETWORK`, and choose `IMAGE_TAG`.
 2. Create a users file in the format of `people-gator-api/example.users.json`
    and set `USERS_FILE` to it (see [Logins](GITHUB_SETUP.md#logins) for hashing
    passwords).
-3. Build and push the images once, on a build host:
+3. Pull the images and start the stack:
 
    ```sh
    f="-f compose.prod.yaml --env-file deploy/prod/<env>.env"
-   docker compose $f build && docker compose $f push
+   docker compose $f pull && docker compose $f up -d --wait
    ```
 
-4. Pull and start them on the target host:
+4. Open `https://<APP_HOST>` and sign in.
 
-   ```sh
-   f="-f compose.prod.yaml --env-file deploy/prod/<env>.env"
-   docker compose $f pull && docker compose $f up -d --no-build --wait
-   ```
-
-5. Open `https://<APP_HOST>` and sign in.
-
-The frontend is built for same-origin routing, so one image tag serves every
+The frontend uses same-origin routing, so one image tag serves every
 environment.
 
 ## Update to a new version
 
-1. Check out the new version and set a new `IMAGE_TAG` in your env file.
-2. Back up the database ([Database operations](DATABASE_OPERATIONS.md#back-up-and-restore)).
-3. Build and push, then pull and start, as in steps 3 and 4 above. The `migrate`
-   service updates the database before the new API starts.
+1. Back up the database ([Database operations](DATABASE_OPERATIONS.md#back-up-and-restore)).
+2. Set `IMAGE_TAG` to the new release, or keep `latest`.
+3. Run step 3 above again. The `migrate` service updates the database before the
+   new API starts.
 
 ## Settings
 
@@ -72,7 +74,7 @@ environment.
 | --- | --- |
 | `APP_NAME` | Compose project and Traefik router prefix; unique per environment on a host (`people-gator`) |
 | `APP_HOST`, `APP_SCHEME` | Public host name (required) and scheme (`https`); also set CORS and login token issuer and audience |
-| `IMAGE_REGISTRY`, `IMAGE_TAG`, `COMMIT_SHA` | Images `<registry>/people-gator-api:<tag>` and `<registry>/people-gator-app:<tag>`; tag and commit are reported as version and commit |
+| `IMAGE_REGISTRY`, `IMAGE_TAG`, `COMMIT_SHA` | Images `<registry>/peoplegatorapp-backend:<tag>` and `<registry>/peoplegatorapp-frontend:<tag>` (`ghcr.io/dcgm`, `latest`); tag and commit are reported as version and commit |
 | `DEPLOY_ENVIRONMENT` | Reported environment name (`production`) |
 | `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT` | Traefik's Docker network (`web`) and entry point (`websecure`) |
 | `TRAEFIK_TLS`, `TRAEFIK_CERTRESOLVER` | Router TLS (`true`) and certificate resolver (`tlschallenge`); use `false` and empty for HTTP only |
@@ -97,12 +99,16 @@ Back up both volumes. The bundled database is PostgreSQL 16, so the
 
 ## Production images without Compose
 
-You can also run the images with your own tooling. From the repository root:
+You can also run the published images with your own tooling:
 
 ```sh
-docker build -t people-gator-api:release people-gator-api
-docker build --build-arg VITE_API_BASE_URL=/ -t people-gator-app:release people-gator-app
+docker pull ghcr.io/dcgm/peoplegatorapp-backend:latest
+docker pull ghcr.io/dcgm/peoplegatorapp-frontend:latest
 ```
+
+To build them yourself instead, run `docker build -t people-gator-api:release
+people-gator-api` and `docker build --build-arg VITE_API_BASE_URL=/ -t
+people-gator-app:release people-gator-app` from the repository root.
 
 | Image | Details |
 | --- | --- |
@@ -116,10 +122,10 @@ paths to the frontend. Serve the app over HTTPS only.
 Run one migration job, check the result, then start the API:
 
 ```sh
-docker run --rm --network production --env-file migration.env people-gator-api:release migrate
-docker run --rm --network production --env-file runtime.env people-gator-api:release check
+docker run --rm --network production --env-file migration.env ghcr.io/dcgm/peoplegatorapp-backend:latest migrate
+docker run --rm --network production --env-file runtime.env ghcr.io/dcgm/peoplegatorapp-backend:latest check
 docker run -d --name people-gator-api --network production \
-  --env-file runtime.env -v people-gator-storage:/data people-gator-api:release api
+  --env-file runtime.env -v people-gator-storage:/data ghcr.io/dcgm/peoplegatorapp-backend:latest api
 ```
 
 `production`, `migration.env` and `runtime.env` are yours to provide. Use a

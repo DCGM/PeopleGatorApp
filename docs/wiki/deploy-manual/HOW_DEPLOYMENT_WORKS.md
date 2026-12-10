@@ -26,7 +26,7 @@ schedule.
 | --- | --- | --- |
 | `frontend` | GitHub-hosted | Type-checks and tests the Vue app |
 | `backend` | GitHub-hosted | Runs the API tests against PostgreSQL, a migrate-and-seed smoke test and the deploy utility's tests |
-| `images` | GitHub-hosted | Builds the frontend and API images; for events from this repository, pushes them to GHCR as `sha-<commit>` |
+| `images` | GitHub-hosted | Builds the frontend and API images; for events from this repository, pushes them to GHCR as `sha-<commit>`, and for a `v*` tag also as that version and `latest` |
 | `wiki`, `publish-wiki` | GitHub-hosted | Checks the wiki build; on pushes to `main`, publishes it |
 | `deploy-preview` | `people-gator-preview` | `pr preflight`, then `pr update --pr <N> --sha <commit>` |
 | `remove-preview` | `people-gator-preview` | `pr cleanup --pr <N>` when a pull request closes |
