@@ -16,7 +16,7 @@ subtype fields, and shared `Entity*` requests leave those fields unchanged.
 Without an explicit sort, ordinary list operations order records by UUID
 ascending and search operations by final score descending and UUID ascending.
 Requests may name one allowlisted resource sort field and direction
-(`schemas/sorting.py`); see [Sorting](../../../../docs/SEARCH_FILTERS.md#sorting).
+(`schemas/sorting.py`); see [Sorting](../../../../docs/wiki/api-manual/SEARCH_FILTERS.md#sorting).
 Sorting applies to the complete matching set (or, for searches, the complete
 bounded candidate set) before pagination. Unknown values sort last in both
 directions and the canonical UUID ascending breaks ties. Backends that cannot
@@ -116,7 +116,7 @@ To select Weaviate, provide only its complete connection object. PostgreSQL
 startup either bootstraps or validates according to `schema_mode`;
 `DatabaseDependency` uses the selected adapter for requests. Shutdown releases
 initialized resources. Alembic and the preview seed require PostgreSQL. See
-[local setup](../../../../docs/DEVELOPMENT.md) for migrated development stores.
+[local setup](../../../../docs/wiki/developer-manual/LOCAL_SETUP.md) for migrated development stores.
 
 Routes use `DatabaseDependency` for either backend. OCR span rendering is handled
 by `media/text_mention_spans.py` through the persistence contracts.

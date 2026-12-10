@@ -16,7 +16,7 @@ REPOSITORY = Path(__file__).resolve().parents[3]
 WORKFLOWS = REPOSITORY / ".github/workflows"
 WORKFLOW = WORKFLOWS / "ci.yml"
 TOOLS = "./.github/actions/deploy-tools"
-HOSTED = ("frontend", "backend", "images")
+HOSTED = ("frontend", "backend", "images", "wiki", "publish-wiki")
 # job -> (runner label, GitHub Environment, deploy environment of the utility)
 DEPLOY_JOBS = {
     "deploy-preview": ("people-gator-preview", "preview", "pr"),
@@ -90,7 +90,14 @@ class WorkflowStructureTests(unittest.TestCase):
         self.assertEqual(images["permissions"], {"contents": "read", "packages": "write"})
         publish = next(step for step in images["steps"] if step.get("name") == "Build and publish image")
         self.assertIn(FORK_GUARD, publish["with"]["push"])
-        self.assertTrue(publish["with"]["tags"].endswith(":sha-${{ env.COMMIT_SHA }}"))
+        self.assertEqual(publish["with"]["tags"], "${{ steps.tags.outputs.list }}")
+        tags = next(step for step in images["steps"] if step.get("id") == "tags")
+        self.assertIn('echo "${NAME}:sha-${COMMIT_SHA}"', tags["run"])
+        # Only v* release tags move latest; branches and pull requests never do.
+        release = tags["run"].split('if [ "$REF_TYPE" = tag ] && [[ "$REF_NAME" == v* ]]; then', 1)
+        self.assertEqual(len(release), 2)
+        self.assertNotIn(":latest", release[0])
+        self.assertIn('echo "${NAME}:latest"', release[1].split("fi", 1)[0])
         self.assertEqual(publish["with"]["labels"], "org.opencontainers.image.revision=${{ env.COMMIT_SHA }}")
         login = next(step for step in images["steps"] if step.get("name") == "Log into image registry")
         self.assertIn(FORK_GUARD, login["if"])
@@ -105,6 +112,25 @@ class WorkflowStructureTests(unittest.TestCase):
         self.assertIn("pytest tests -n 4 --dist=worksteal --shard=${{ matrix.part }}", backend)
         for opt_in in ("BACKUP_TEST_IMAGE", "STAGING_TEST_IMAGE", "test_roundtrip.py", "test_staging_runtime.py"):
             self.assertNotIn(opt_in, WORKFLOW.read_text())
+
+    def test_wiki_is_checked_on_every_run_and_published_only_from_main(self):
+        jobs = workflow()["jobs"]
+        check, publish = jobs["wiki"], jobs["publish-wiki"]
+        self.assertIn("github.event.action != 'closed'", check["if"])
+        self.assertIn("github.event_name != 'schedule'", check["if"])
+        self.assertNotIn("permissions", check)  # the workflow's read-only token
+        self.assertIn("python3 docs/wiki/publish.py check", scripts(check))
+        self.assertIn("python3 -m unittest discover -s docs/wiki", scripts(check))
+        self.assertEqual(publish["needs"], "wiki")
+        self.assertEqual(publish["if"], "github.ref == 'refs/heads/main' && github.event_name == 'push'")
+        self.assertEqual(publish["permissions"], {"contents": "write"})
+        self.assertEqual(publish["concurrency"]["cancel-in-progress"], False)
+        script = "\n".join(scripts(publish))
+        self.assertIn("publish.py build", script)
+        self.assertIn("${GITHUB_REPOSITORY}.wiki.git", script)
+        for job in (check, publish):
+            checkout = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout"))
+            self.assertEqual(checkout["with"]["persist-credentials"], False)
 
     def test_deploy_jobs_run_on_their_runner_as_github_deployments(self):
         jobs = workflow()["jobs"]

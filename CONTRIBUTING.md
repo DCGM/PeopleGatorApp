@@ -1,8 +1,9 @@
 # Contributing
 
 Read [AGENTS.md](AGENTS.md) for mandatory workflow, seed maintenance and UI rules.
-Use [Start here](docs/START_HERE.md) for code navigation and
-[Development](docs/DEVELOPMENT.md) for local stores and validation.
+Use the [Developer Manual](docs/wiki/developer-manual/DEVELOPER_MANUAL.md) for code
+navigation and [Local setup](docs/wiki/developer-manual/LOCAL_SETUP.md) for a local instance. These guides
+are also published in the GitHub wiki; see [Wiki publishing](docs/wiki/developer-manual/WIKI_PUBLISHING.md).
 
 ## Writing an issue
 
@@ -11,8 +12,8 @@ its description to the [change-request template](.github/ISSUE_TEMPLATE/change_r
 while preserving its requirements and discussion; do not open a duplicate.
 
 For new bugs, features, documentation or maintenance work, select **Change request**
-in GitHub's new-issue chooser. Until the template is merged to `main`, copy its
-contents from the issue branch and omit the YAML front matter.
+in GitHub's new-issue chooser. When creating an issue through the CLI, copy the
+template's contents and omit the YAML front matter.
 
 Complete the summary, problem/current behavior, intended behavior, scope and
 verifiable acceptance criteria. Include reproduction steps and environment
@@ -43,9 +44,8 @@ limitations in the PR.
 
 ## Writing a pull request
 
-Use the [default PR template](.github/pull_request_template.md). Until it is
-available on `main`, copy its contents from the issue branch into the PR body;
-also use it when creating a PR through the CLI. Keep author prompts in HTML
+Use the [default PR template](.github/pull_request_template.md), also when
+creating a PR through the CLI. Keep author prompts in HTML
 comments or remove them after filling the sections. Start every PR description
 with **Solution TL;DR** and keep it current as the implementation changes.
 
@@ -62,8 +62,8 @@ Complete the template's short checklist for issue linkage, relevant validation,
 screenshots when required, and applicable seed/contract/documentation updates.
 Describe the final change so reviewers can assess it without reading the
 conversation or reconstructing it from commits. Use the
-[testing strategy](docs/TEST.md), [seed requirements](AGENTS.md#keeping-pull-request-previews-representative)
-and [seed guide](people-gator-api/docs/PREVIEW-SEEDING.md) for detailed policies.
+[testing strategy](docs/wiki/developer-manual/TESTING.md), [seed requirements](AGENTS.md#keeping-pull-request-previews-representative)
+and [sample data guide](docs/wiki/developer-manual/SAMPLE_DATA.md) for detailed policies.
 
 ### Frontend screenshot evidence
 
@@ -72,13 +72,14 @@ of each major changed screen, component or interaction state in **both desktop
 and mobile views**. An unrelated page or desktop-only evidence is insufficient.
 
 - Capture the actual running application from the PR revision using synthetic
-  seeded data in a [local instance](docs/DEVELOPMENT.md#readiness-and-first-checks)
+  seeded data in a [local instance](docs/wiki/developer-manual/LOCAL_SETUP.md#check-that-it-works)
   or its PR preview. Use real browser captures, not mockups; exclude private data
   and credentials.
 - Label each capture with the feature/state and viewport dimensions in CSS
   pixels. Suggested defaults are desktop **1440 × 900** and mobile **390 × 844**;
   document other dimensions if used. Responsive filter changes must exercise the
-  existing below-640px mobile behavior.
+  existing mobile behavior (collapsed filter panels below 640px; the Documents and
+  People filter drawer below 1024px).
 - Show the resulting UI and important changed states, such as expanded mobile
   filters or an open assignment dialog. For visual bug fixes, add before evidence
   when practical alongside the required after captures. Include light/dark
@@ -100,7 +101,7 @@ and mobile views**. An unrelated page or desktop-only evidence is insufficient.
 
 ## Checks and contracts
 
-Use the [testing strategy](docs/TEST.md) to choose test levels, understand current
+Use the [testing strategy](docs/wiki/developer-manual/TESTING.md) to choose test levels, understand current
 coverage and plan future checks. Record planned validation in the issue and
 executed results, skips and limitations in the PR.
 
@@ -110,19 +111,20 @@ executed results, skips and limitations in the PR.
 | Backend | Focused pytest tests plus `uv run --locked pytest tests` with disposable PostgreSQL URLs for integration coverage |
 | Schema/migrations | Migration tests against a separate empty schema store; migrate, repeat, validate and exercise restricted runtime access |
 | Seed or visible/data behavior | Extend seed fixtures/docs/tests; run seed twice on isolated migrated PostgreSQL and local storage |
-| Deployment utility/Compose/workflow | `python3 -B -m unittest discover -s deploy/people-gator-deploy/tests` with the package on `PYTHONPATH` (needs PyYAML, or run it through `uv run` from `people-gator-api`); enable relevant documented database/image/OTLP checks |
-| Documentation | Verify relative links, source contracts and executable examples; distinguish tested commands from operator-only steps |
+| Deployment utility/Compose/workflow | `python3 -B -m unittest discover -s deploy/people-gator-deploy/tests` with the package on `PYTHONPATH` (needs PyYAML, or run it through `uv run` from `people-gator-api`); enable relevant documented database, snapshot and runtime-image checks |
+| Documentation | `python3 docs/wiki/publish.py check` from the root for files and anchors; verify source contracts and executable examples; distinguish tested commands from operator-only steps |
 
 Run frontend commands in `people-gator-app`, backend commands in
-`people-gator-api`, deployment utility commands from root. CI additionally smoke-tests
-migration/seed/check CLI and builds production images for same-repository PRs.
+`people-gator-api`, deployment utility and wiki commands from root. CI additionally
+smoke-tests the migration/seed/check CLI, checks the wiki build and builds production
+images (published only for same-repository events).
 Skipped optional services are not successful integration checks. Never use project
 or production stores for destructive schema tests.
 
 Keep dependency lockfiles reproducible (`npm ci`, `uv sync --locked`). Export
 OpenAPI from local settings and regenerate `src/client/` for intentional API
 contract changes. Route/service code uses `Database`/`Filesystem` contracts;
-mutation paths carry real actor context. See [Architecture](docs/ARCHITECTURE.md).
+mutation paths carry real actor context. See [Architecture](docs/wiki/developer-manual/ARCHITECTURE.md).
 
 For user-visible behavior, schema, persistence, relationships, vectors, media,
 authentication attribution or filters, update the synthetic preview in the same
@@ -140,9 +142,12 @@ before it reaches staging (`main`) and releases (`v*` tags). Keep credentials in
 GitHub Environment secrets and host state directories; infrastructure upgrades
 remain explicit operator actions.
 Review migrations, backup/restore and retained-data repairs before applying them;
-follow [Data maintenance](docs/DATA_MAINTENANCE.md).
+follow [Data maintenance](docs/wiki/deploy-manual/DATABASE_OPERATIONS.md#repair-data-safely).
 
-Document current behavior accurately and label proposals. When a command fails,
+Document current behavior accurately and label proposals. The guides listed in
+[`docs/wiki/SIDEBAR.md`](docs/wiki/SIDEBAR.md) are published to the wiki after each
+push to `main`; change them in the repository, since wiki edits are overwritten, and
+keep the English and Czech User Manual chapters equivalent. When a command fails,
 diagnose whether the environment or repository contract is wrong before altering
 tests, schema or configuration. Report unresolved access/service prerequisites
 and the exact checks that were not run.

@@ -1,8 +1,11 @@
 # Implementation workflow
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for the `main`-based contribution workflow,
-[docs/START_HERE.md](docs/START_HERE.md) for code navigation and
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for local development and test stores.
+the [Developer Manual](docs/wiki/developer-manual/DEVELOPER_MANUAL.md) for the architecture,
+[code map](docs/wiki/developer-manual/CODE_MAP.md) and
+[steps for adding a feature](docs/wiki/developer-manual/ADDING_A_FEATURE.md), and
+[Local setup](docs/wiki/developer-manual/LOCAL_SETUP.md) and
+[Testing](docs/wiki/developer-manual/TESTING.md) for local development and test stores.
 Do all work in a dedicated Git worktree, as described in [Worktrees](#worktrees).
 
 All future implementation jobs must follow this GitHub workflow:
@@ -115,7 +118,7 @@ relationships, vectors, media formats, authentication attribution, or filters:
    or media services, not just record counts. Retain rerun/edit-preservation and
    interrupted-checkpoint recovery coverage. Run the seed twice against an
    isolated, migrated PostgreSQL database and disposable local storage.
-6. Update `people-gator-api/docs/PREVIEW-SEEDING.md` with the coverage and a way
+6. Update `docs/wiki/developer-manual/SEED_SCENARIOS.md` with the coverage and a way
    to explore it. Preserve PR deployment order: storage initialization, schema
    migration, seed, then backend/frontend startup. Seed failure must prevent the
    candidate deployment from being marked successful.
@@ -126,7 +129,7 @@ integration tests with `PEOPLE_GATOR_SCHEMA_TEST_URL`. Its deploy jobs run
 `deploy/people-gator-deploy` from the checked-out commit (a PR deploys with its
 own branch's deploy code; staging uses `main`, releases the tag) configured by
 a short list of repository variables and secrets per environment (`PREVIEW_*`,
-`STAGING_*`, `PRODUCTION_*`), as described in `deploy/GITHUB-SETUP.md`. Keep that
+`STAGING_*`, `PRODUCTION_*`), as described in `docs/wiki/deploy-manual/GITHUB_SETUP.md`. Keep that
 list to the database, storage, telemetry and users; prefer a convention over a
 new setting. The shared PostgreSQL/Traefik stack is operator-run (`deploy/infrastructure`); the utility only checks it. Deployment lifecycle,
 workflow and runner-guard tests live in `deploy/people-gator-deploy/tests/`;
@@ -188,3 +191,12 @@ screen's filter semantics.
 Use short, familiar labels. Avoid verbose explanations, redundant status text and
 instructions that repeat obvious controls. Add helper text only when needed for
 a decision or error recovery, and keep it to one short sentence.
+
+# Documentation wiki
+
+All documentation lives in `docs/wiki/`, one folder per manual (`user-manual/`,
+`developer-manual/`, `api-manual/`, `deploy-manual/`), and is published as the
+GitHub wiki; never edit the wiki directly. Put a new guide in its manual's
+folder and list it in `docs/wiki/SIDEBAR.md` and on that manual's overview page. When user-visible behavior changes, update the English and Czech User
+Manual pages together, with desktop screenshots of synthetic data, and run
+`python3 docs/wiki/publish.py check`. See [docs/wiki/developer-manual/WIKI_PUBLISHING.md](docs/wiki/developer-manual/WIKI_PUBLISHING.md).
