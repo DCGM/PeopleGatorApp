@@ -64,3 +64,15 @@ def test_user_schema_has_no_polymorphic_or_agent_fields() -> None:
     assert weaviate_schema.USER_COLLECTION == "User"
     assert weaviate_schema.ENTITY_REFERENCES[0].name == "user"
     assert weaviate_schema.FACE_REFERENCES[-1].name == "user"
+
+
+def test_default_face_vector_matches_the_model_peoplegator_sends() -> None:
+    from people_gator_api.schemas.enums import DEFAULT_FACE_EMBEDDING_MODEL
+
+    # Ingest writes model_vector_name(prefix, model_identifier); it must land in
+    # the named vector the Face collection is created with (#215).
+    assert DEFAULT_FACE_EMBEDDING_MODEL == "gaunernst/vit_small_patch8_gap_112.cosface_ms1mv3"
+    assert weaviate_schema.DEFAULT_FACE_VECTOR == weaviate_schema.model_vector_name(
+        weaviate_schema.FACE_VECTOR_PREFIX, DEFAULT_FACE_EMBEDDING_MODEL
+    )
+    assert weaviate_schema.DEFAULT_FACE_VECTOR == "face_gaunernst_vit_small_patch8_gap_112_cosface_ms1mv3"

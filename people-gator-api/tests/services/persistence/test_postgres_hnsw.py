@@ -36,7 +36,7 @@ def test_face_embedding_hnsw_index_uses_cosine_vector_column() -> None:
 
     assert "USING hnsw" in ddl
     assert "CAST(embedding AS VECTOR(512)) vector_cosine_ops" in ddl
-    assert "WHERE model_id = 'vit_small_patch8_gap_112.cosface_ms1mv3'" in ddl
+    assert "WHERE model_id = 'gaunernst/vit_small_patch8_gap_112.cosface_ms1mv3'" in ddl
     assert "m = 16" in ddl
     assert "ef_construction = 64" in ddl
 

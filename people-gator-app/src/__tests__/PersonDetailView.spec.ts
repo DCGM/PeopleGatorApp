@@ -49,8 +49,14 @@ vi.mock('@/viewmodels/person-detail', () => ({
   }),
 }))
 
+const faceModelItems = vi.hoisted(() => ({ value: [] as { model_stub: string }[] }))
+
 vi.mock('@/query/face-models', () => ({
-  useFaceModels: () => ({ data: ref({ items: [] }), error: ref(null), refetch: vi.fn() }),
+  useFaceModels: () => ({
+    data: ref({ items: faceModelItems.value }),
+    error: ref(null),
+    refetch: vi.fn(),
+  }),
 }))
 
 vi.mock('@/viewmodels/person-discovery', () => ({
@@ -181,4 +187,42 @@ it('clears discovery source/model overrides together while keeping search and ev
   ])
   expect(wrapper.getComponent(PersonDiscoveryPanel).props('searchTerm')).toBe('extra')
   wrapper.unmount()
+})
+
+it.each([
+  [
+    ['a-model', 'gaunernst/vit_small_patch8_gap_112.cosface_ms1mv3'],
+    'gaunernst/vit_small_patch8_gap_112.cosface_ms1mv3',
+  ],
+  [['a-model', 'vit_small_patch8_gap_112.cosface_ms1mv3'], 'a-model'],
+])('defaults Found faces and Similar people to the registered face model %j', async (models, expected) => {
+  const { default: PersonDiscoveryPanel } =
+    await import('@/components/custom/PersonDiscoveryPanel.vue')
+  faceModelItems.value = models.map((model_stub) => ({ model_stub }))
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/people/:personId', name: 'person-detail', component: PersonDetailView }],
+  })
+  await router.push('/people/person-ada')
+  await router.isReady()
+  const wrapper = mount(PersonDetailView, {
+    global: {
+      plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient() }]],
+      stubs: {
+        RouterLink: RouterLinkStub,
+        PersonPortrait: true,
+        VerifyEntityLink: true,
+        PersonFacesPanel: true,
+        SharedFilterControls: true,
+        SharedFilterTags: true,
+        PersonDiscoveryPanel: true,
+      },
+    },
+  })
+  const panel = wrapper.getComponent(PersonDiscoveryPanel)
+  expect(panel.props('defaultFaceModel')).toBe(expected)
+  expect(panel.props('faceModel')).toBe(expected)
+  expect(panel.props('peopleFaceModel')).toBe(expected)
+  wrapper.unmount()
+  faceModelItems.value = []
 })

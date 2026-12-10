@@ -22,6 +22,7 @@ import PersonMentionGroups from '@/components/custom/PersonMentionGroups.vue'
 import SortControl from '@/components/custom/SortControl.vue'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useRouteSort } from '@/lib/sorting'
+import { defaultFaceModel } from '@/lib/face-models'
 import {
   DISCOVERY_FACE_SORT_KEYS,
   FACE_DEFAULT,
@@ -140,12 +141,8 @@ const modelOptions = computed(() =>
     label: model.model_stub,
   })),
 )
-const defaultDiscoveryModel = computed(
-  () =>
-    modelOptions.value.find((model) => model.value === 'vit_small_patch8_gap_112.cosface_ms1mv3')
-      ?.value ??
-    modelOptions.value[0]?.value ??
-    '',
+const defaultDiscoveryModel = computed(() =>
+  defaultFaceModel(modelOptions.value.map((model) => model.value)),
 )
 const discoveryModel = computed({
   get: () =>

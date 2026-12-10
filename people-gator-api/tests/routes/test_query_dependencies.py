@@ -14,6 +14,7 @@ from people_gator_api.routes.v1 import router
 from people_gator_api.routes.v1.query_dependencies import (
     FaceListFilterDependency,
     PageListFilterDependency,
+    EntitySearchQueryDependency,
     SearchListRequestDependency,
     SearchQueryDependency,
 )
@@ -242,6 +243,32 @@ def test_dependencies_parse_dotted_parameters_into_typed_models() -> None:
         "return_total_count": True,
         "cursor": "opaque",
     }
+
+
+def test_searches_default_to_the_face_model_peoplegator_sends(openapi: dict[str, Any]) -> None:
+    from people_gator_api.schemas.search import QueryBase
+
+    expected = "gaunernst/vit_small_patch8_gap_112.cosface_ms1mv3"
+    app = FastAPI()
+
+    async def _query(query: SearchQueryDependency) -> str:
+        return query.face_embedding_model
+
+    async def _entity(query: EntitySearchQueryDependency) -> str:
+        return query.face_embedding_model
+
+    app.get("/query")(_query)
+    app.get("/entity")(_entity)
+    client = TestClient(app)
+
+    assert QueryBase(text=["Ada"]).face_embedding_model == expected
+    assert client.get("/query", params={"query.text": "Ada"}).json() == expected
+    assert client.get("/entity", params={"query.text": "Ada"}).json() == expected
+    parameter = next(
+        item for item in openapi["paths"]["/api/v1/search-faces"]["get"]["parameters"]
+        if item["name"] == "query.face_embedding_model"
+    )
+    assert parameter["schema"]["default"] == expected
 
 
 def test_page_dependency_preserves_false_presence_filters() -> None:

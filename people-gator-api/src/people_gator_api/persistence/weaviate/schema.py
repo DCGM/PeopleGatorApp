@@ -31,7 +31,7 @@ FULLTEXT_VECTOR_PREFIX = "fulltext"
 
 MICROSOFT_HARRIER_OSS_V1_0_6B = "harrier-oss-v1-0.6b"
 GAUNERNST_VIT_SMALL_PATCH8_GAP_112_COSFACE_MS1MV3 = (
-    "vit_small_patch8_gap_112.cosface_ms1mv3"
+    FaceEmbeddingModel.gaunernst_vit_small_patch8_gap_112_cosface_ms1mv3.value
 )
 
 

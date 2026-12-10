@@ -37,10 +37,13 @@ class SourceKind(StrEnum):
 
 
 class FaceEmbeddingModel(StrEnum):
-    """Known face embedding models with named vectors in the Face collection."""
+    """Known face embedding models with named vectors in the Face collection.
+
+    Values are the full timm identifiers PeopleGator stores with each vector.
+    """
 
     gaunernst_vit_small_patch8_gap_112_cosface_ms1mv3 = (
-        "vit_small_patch8_gap_112.cosface_ms1mv3"
+        "gaunernst/vit_small_patch8_gap_112.cosface_ms1mv3"
     )
 
 
