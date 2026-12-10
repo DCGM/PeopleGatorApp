@@ -5,10 +5,21 @@ import { useCanAnnotate } from '@/composables/can-annotate'
 import EditableActions from '@/components/custom/EditableActions.vue'
 import { Input } from '@/components/ui/input'
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   formatLifeDate,
   LIFE_DATE_FORMAT_ERROR,
+  LIFE_DATE_PRECISIONS,
+  lifeDatePrecision,
   lifeDatesError,
   normalizeLifeDateInput,
+  truncateLifeDate,
+  type LifeDatePrecision,
 } from '@/lib/life-dates'
 import type { PersonNameDates } from '@/viewmodels/person-detail.types'
 
@@ -21,8 +32,9 @@ const FIELDS = [
   { key: 'surname', label: 'Surname', type: 'text' },
   { key: 'birthDate', label: 'Born', type: 'date' },
   { key: 'deathDate', label: 'Died', type: 'date' },
-  // Date fields are text inputs: YYYY-MM-DD or a year (see normalizeLifeDateInput).
+  // Date fields are text inputs: YYYY, YYYY-MM or YYYY-MM-DD (see normalizeLifeDateInput).
 ] as const
+type DateKey = 'birthDate' | 'deathDate'
 
 const canEdit = useCanAnnotate()
 const editing = ref(false)
@@ -30,6 +42,11 @@ const submitted = ref(false)
 const draft = reactive<PersonNameDates>({ ...props.modelValue })
 const errorId = useId()
 // Dates are typed as text so a partly cleared date is visible, not silently empty.
+// The typed format is the precision (#213): the select shows it and shortens the input.
+function typedPrecision(key: DateKey): LifeDatePrecision | undefined {
+  const value = normalizeLifeDateInput(draft[key])
+  return value ? lifeDatePrecision(value) : undefined
+}
 const normalizedDates = computed(() => ({
   birthDate: normalizeLifeDateInput(draft.birthDate),
   deathDate: normalizeLifeDateInput(draft.deathDate),
@@ -40,6 +57,11 @@ const error = computed(() => {
   if (birthDate === undefined || deathDate === undefined) return LIFE_DATE_FORMAT_ERROR
   return lifeDatesError(birthDate, deathDate)
 })
+
+function choosePrecision(key: DateKey, value: unknown) {
+  const date = normalizeLifeDateInput(draft[key])
+  if (date) draft[key] = truncateLifeDate(date, Number(value) as LifeDatePrecision)
+}
 
 watch(
   () => props.modelValue,
@@ -94,15 +116,48 @@ function cancel() {
           <dt class="shrink-0 text-xs font-semibold uppercase text-muted-foreground">
             {{ field.label }}
           </dt>
-          <dd class="min-w-0">
+          <dd class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <template v-if="editing && field.type === 'date'">
+              <Input
+                v-model="draft[field.key]"
+                type="text"
+                placeholder="YYYY[-MM-DD]"
+                :aria-label="field.label"
+                :aria-invalid="!!error"
+                :aria-describedby="error ? errorId : undefined"
+                class="h-8 w-36 max-w-full"
+                @keydown.enter.prevent="save"
+                @keydown.esc.prevent="cancel"
+              />
+              <Select
+                :model-value="typedPrecision(field.key)"
+                :disabled="!typedPrecision(field.key)"
+                @update:model-value="choosePrecision(field.key, $event)"
+              >
+                <SelectTrigger
+                  :aria-label="`${field.label} precision`"
+                  size="sm"
+                  class="max-w-full"
+                >
+                  <SelectValue placeholder="—" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="precision in LIFE_DATE_PRECISIONS"
+                    :key="precision.value"
+                    :value="precision.value"
+                    :disabled="precision.value > (typedPrecision(field.key) ?? 11)"
+                  >
+                    {{ precision.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </template>
             <Input
-              v-if="editing"
+              v-else-if="editing"
               v-model="draft[field.key]"
               type="text"
-              :placeholder="field.type === 'date' ? 'YYYY-MM-DD' : undefined"
               :aria-label="field.label"
-              :aria-invalid="field.type === 'date' && !!error"
-              :aria-describedby="field.type === 'date' && error ? errorId : undefined"
               class="h-8 w-auto max-w-full"
               @keydown.enter.prevent="save"
               @keydown.esc.prevent="cancel"

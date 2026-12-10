@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
     Field,
     field_validator,
+    WithJsonSchema,
 )
 from people_gator_api.schemas.entity_links import SharedFilter, EntityLinkStats
 from people_gator_api.settings import settings
@@ -27,6 +28,14 @@ from people_gator_api.schemas.common import (
 )
 from people_gator_api.schemas.enums import EntityType
 from people_gator_api.schemas.missing import MISSING, MissingType, is_missing, missing_to_none
+from people_gator_api.schemas.life_dates import (
+    LIFE_DATE_PATTERN,
+    MIN_STORED_PRECISION,
+    PERSON_DATES_MESSAGE,
+    format_life_dates,
+    normalize_life_dates,
+    validate_life_dates,
+)
 
 # ---------------------------------------------------------------------------
 # Entity
@@ -35,8 +44,9 @@ from people_gator_api.schemas.missing import MISSING, MissingType, is_missing, m
 MAX_ENTITY_BATCH_SIZE = settings.batch.max_entity_batch_size
 
 PERSON_NAME_FIELDS = ("first_name", "middle_names", "surname")
-PERSON_FIELDS = (*PERSON_NAME_FIELDS, "birth_date", "death_date")
-PERSON_DATES_MESSAGE = "death_date must not be earlier than birth_date"
+PERSON_FIELDS = (
+    *PERSON_NAME_FIELDS, "birth_date", "birth_date_precision", "death_date", "death_date_precision",
+)
 
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -53,18 +63,20 @@ def strict_iso_date(value: object) -> object:
 IsoDate = Annotated[date, BeforeValidator(strict_iso_date)]
 """A full calendar date written as YYYY-MM-DD, from 0001-01-01."""
 
+_LIFE_DATE_SCHEMA = {"type": "string", "pattern": LIFE_DATE_PATTERN}
+
+LifeDate = Annotated[IsoDate, WithJsonSchema(_LIFE_DATE_SCHEMA)]
+"""A submitted life date: YYYY, YYYY-MM or YYYY-MM-DD, stored as its period start (#213)."""
+
+LifeDatePrecision = Literal[9, 10, 11]
+"""Wikidata time precision a request may set: 9 year, 10 month, 11 day."""
+
 
 def normalize_person_name(value: str | None | MissingType) -> str | None | MissingType:
     """Collapse repeated and surrounding whitespace; a blank name clears the field."""
     if isinstance(value, str):
         return " ".join(value.split()) or None
     return value
-
-
-def validate_life_dates(birth_date: date | None, death_date: date | None) -> None:
-    """Reject a death date before the birth date when both are known."""
-    if birth_date is not None and death_date is not None and death_date < birth_date:
-        raise ValueError(PERSON_DATES_MESSAGE)
 
 
 class PersonFields(BaseModel):
@@ -80,21 +92,39 @@ class PersonFields(BaseModel):
     surname: str | None | MissingType = Field(
         default=MISSING, description="Person only: family name."
     )
-    birth_date: IsoDate | None | MissingType = Field(
-        default=MISSING, description="Person only: full date of birth (YYYY-MM-DD)."
-    )
-    death_date: IsoDate | None | MissingType = Field(
+    birth_date: LifeDate | None | MissingType = Field(
         default=MISSING,
-        description="Person only: full date of death (YYYY-MM-DD); not earlier than birth_date.",
+        description="Person only: date of birth as YYYY, YYYY-MM or YYYY-MM-DD; its format sets birth_date_precision unless that is given.",
+    )
+    birth_date_precision: LifeDatePrecision | None | MissingType = Field(
+        default=MISSING,
+        description="Person only: Wikidata precision of birth_date, 9 (year), 10 (month) or 11 (day), sent with birth_date and no finer than its format; omit or null to use the format's precision.",
+    )
+    death_date: LifeDate | None | MissingType = Field(
+        default=MISSING,
+        description="Person only: date of death as YYYY, YYYY-MM or YYYY-MM-DD; its period must not end before the birth period starts.",
+    )
+    death_date_precision: LifeDatePrecision | None | MissingType = Field(
+        default=MISSING,
+        description="Person only: Wikidata precision of death_date, 9 (year), 10 (month) or 11 (day), sent with death_date and no finer than its format; omit or null to use the format's precision.",
     )
 
     _normalize_names = field_validator(*PERSON_NAME_FIELDS)(
         classmethod(lambda cls, value: normalize_person_name(value))
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def resolve_date_precisions(cls, data: object) -> object:
+        """Store each date as its period start with an explicit or derived precision (#213)."""
+        if isinstance(data, dict):
+            data = dict(data)
+            normalize_life_dates(data)
+        return data
+
     @model_validator(mode="after")
     def validate_dates(self) -> Self:
-        validate_life_dates(missing_to_none(self.birth_date), missing_to_none(self.death_date))
+        validate_life_dates({name: missing_to_none(getattr(self, name)) for name in PERSON_FIELDS})
         return self
 
     def person_values(self) -> dict[str, object]:
@@ -392,8 +422,31 @@ class PersonResponseFields(BaseModel):
     first_name: str | None = Field(default=None, description="Given name.")
     middle_names: str | None = Field(default=None, description="Space-separated middle names.")
     surname: str | None = Field(default=None, description="Family name.")
-    birth_date: date | None = Field(default=None, description="Date of birth.")
-    death_date: date | None = Field(default=None, description="Date of death.")
+    birth_date: str | None = Field(
+        default=None, description="Date of birth at its precision: YYYY, YYYY-MM or YYYY-MM-DD.",
+        json_schema_extra={"pattern": LIFE_DATE_PATTERN},
+    )
+    birth_date_precision: int | None = Field(
+        default=None, ge=MIN_STORED_PRECISION, le=11,
+        description="Wikidata precision of birth_date (9 year, 10 month, 11 day); null exactly when birth_date is.",
+    )
+    death_date: str | None = Field(
+        default=None, description="Date of death at its precision: YYYY, YYYY-MM or YYYY-MM-DD.",
+        json_schema_extra={"pattern": LIFE_DATE_PATTERN},
+    )
+    death_date_precision: int | None = Field(
+        default=None, ge=MIN_STORED_PRECISION, le=11,
+        description="Wikidata precision of death_date (9 year, 10 month, 11 day); null exactly when death_date is.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def render_life_dates(cls, data: object) -> object:
+        """Render stored period starts at their precision (#213)."""
+        if isinstance(data, dict) and ("birth_date" in data or "death_date" in data):
+            data = dict(data)
+            format_life_dates(data)
+        return data
 
 
 class LifeDateFilter(BaseModel):
@@ -635,6 +688,8 @@ __all__ = [
     "PersonPatchRequest",
     "PersonResponse",
     "PersonResponseFields",
+    "LifeDate",
+    "LifeDatePrecision",
     "person_values_of",
     "PERSON_FIELDS",
     "PERSON_DATES_MESSAGE",

@@ -106,7 +106,7 @@ class EnvironmentTests(unittest.TestCase):
                 cli.main(["staging", operation])
             self.assertEqual(raised.exception.code, 1)
             self.assertIn("STAGING_HOST: is required", stderr.getvalue())
-            self.assertIn("deploy/GITHUB-SETUP.md", stderr.getvalue())
+            self.assertIn("docs/wiki/deploy-manual/GITHUB_SETUP.md", stderr.getvalue())
             self.assertNotIn("Traceback", stderr.getvalue())
             self.assertNotIn("admin-pw", stderr.getvalue())
         self.assertFalse((self.root / "state").exists())

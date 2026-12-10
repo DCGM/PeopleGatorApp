@@ -62,7 +62,7 @@ class Staging(Host):
             return snapshots.read_source(self.config["snapshot_source_file"])
         if "snapshot" not in self.config:
             raise StagingConfigurationError("snapshot-init/refresh need the STAGING_BACKUP_S3_* settings "
-                                           "(deploy/GITHUB-SETUP.md)")
+                                           "(docs/wiki/deploy-manual/GITHUB_SETUP.md)")
         return validate_snapshot(self.config["snapshot"], inputs=True)
 
     def runtime_environment(self, values):

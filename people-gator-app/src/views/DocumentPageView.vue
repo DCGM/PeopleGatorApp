@@ -96,6 +96,7 @@ import { GALLERY_DEFAULT, GALLERY_SORT_KEYS, GALLERY_SORTS } from '@/viewmodels/
 import {
   effectivePeopleOrder,
   effectivePeopleScope,
+  hasPeopleSearch,
   PAGE_LINK_STATE_KEY,
   resolveSearchModel,
   scanSettingsQuery,
@@ -458,9 +459,7 @@ watch(
       sidebar.update({ searchFaceId: null }, 'replace')
   },
 )
-const peopleScored = computed(
-  () => Boolean(sidebarState.value.peopleText.trim()) || Boolean(searchFaceId.value),
-)
+const peopleScored = computed(() => hasPeopleSearch(sidebarState.value))
 const peopleOrder = computed({
   get: () => effectivePeopleOrder(sidebarState.value.peopleOrder, peopleScored.value),
   set: (value) => sidebar.update({ peopleOrder: value }),
@@ -470,7 +469,11 @@ const people = reactive(
     sources,
     scope: () => effectivePeopleScope(sidebarState.value.peopleScope, peopleScored.value),
     order: peopleOrder,
-    search: () => ({ text: sidebarState.value.peopleText, face: searchFace.value }),
+    search: () => ({
+      text: sidebarState.value.peopleText,
+      texts: sidebarState.value.searchTexts,
+      face: searchFace.value,
+    }),
     searchPending: () => Boolean(searchFaceId.value) && searchFaceQuery.isPending.value,
     enabled: () => sidebarState.value.tab === 'people',
     pageFaces: faces,
@@ -505,6 +508,26 @@ function removeSearchFace(history: 'push' | 'replace' = 'push') {
     },
     history,
   )
+}
+// The People context menu adds to the search: typed text and other attachments stay (#205).
+function attachSearchFace(face: Face) {
+  sidebar.update({ searchFaceId: face.id, searchModel: null })
+}
+/** Distinct mention texts without surrounding space or blanks, in order. */
+function distinctTexts(texts: readonly string[]) {
+  return [...new Set(texts.map((text) => text.trim()).filter(Boolean))]
+}
+function attachSelectedMentionTexts() {
+  const texts = selectedMentionList.value.map((mention) => mention.text)
+  sidebar.update({ searchTexts: distinctTexts([...sidebarState.value.searchTexts, ...texts]) })
+}
+function removeSearchText(text: string) {
+  sidebar.update({
+    searchTexts: sidebarState.value.searchTexts.filter((item) => item !== text),
+  })
+}
+function clearSearchAttachments() {
+  sidebar.update({ searchFaceId: null, searchModel: null, searchTexts: [] })
 }
 const focusPeopleRequested = ref(false)
 function applyPeopleFocus() {
@@ -1088,16 +1111,19 @@ async function deleteSelectedMentions() {
     // Keep the mentions and confirmation available for retry.
   }
 }
-// Search by name: the distinct selected names fill People search, which gets focus.
+// Search by name starts a new People search, which gets focus. One name fills
+// the field; several become attachments, each a search term of its own (#205).
 function searchByMentionNames() {
-  const text = mentionCard.value?.texts.join(' ')
-  if (!text) return
+  const texts = distinctTexts(mentionCard.value?.texts ?? [])
+  if (!texts.length) return
+  const several = texts.length > 1
   sidebarVisible.value = true
   focusPeopleRequested.value = true
   sidebar.update({
     tab: 'people',
-    peopleText: text,
+    peopleText: several ? '' : texts[0]!,
     searchFaceId: null,
+    searchTexts: several ? texts : [],
     searchModel: null,
     peopleScope: 'all',
     peopleOrder: 'relevance',
@@ -1643,6 +1669,7 @@ onBeforeUnmount(() => {
               :is-fetching="people.isFetching"
               :error="people.error"
               :search-face-id="searchFaceId"
+              :search-texts="sidebarState.searchTexts"
               :face-models="searchFaceModels"
               :face-model="searchModel"
               @update:face-model="(model) => sidebar.update({ searchModel: model })"
@@ -1654,7 +1681,10 @@ onBeforeUnmount(() => {
               :load-more="people.loadMore"
               :retry="people.retry"
               @remove-face="removeSearchFace()"
-              @attach-selected-face="selectedFace && searchByFace(selectedFace)"
+              @attach-selected-face="selectedFace && attachSearchFace(selectedFace)"
+              @attach-selected-mentions="attachSelectedMentionTexts"
+              @remove-text="removeSearchText"
+              @clear-attachments="clearSearchAttachments"
               @preview="previewSimilarPerson"
               @assign="assignSimilarPerson"
               @assign-mentions="assignSimilarPersonToMentions"

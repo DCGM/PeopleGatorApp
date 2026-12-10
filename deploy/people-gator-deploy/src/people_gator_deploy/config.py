@@ -22,7 +22,7 @@ from .core import DeployError, atomic
 ENVIRONMENTS = ("pr", "staging", "release")
 GITHUB_PREFIX = {"pr": "PREVIEW", "staging": "STAGING", "release": "PRODUCTION"}
 
-# Conventions shared by every environment (see deploy/GITHUB-SETUP.md).
+# Conventions shared by every environment (see docs/wiki/deploy-manual/GITHUB_SETUP.md).
 WEB_NETWORK = "web"
 DATABASE_NETWORK = "db"
 OTEL_NETWORK = "logging"
@@ -66,7 +66,7 @@ def default_state_root() -> Path:
 
 
 def problem(environment, name, reason):
-    return DeployError(f"{GITHUB_PREFIX[environment]}_{name}: {reason}; see deploy/GITHUB-SETUP.md")
+    return DeployError(f"{GITHUB_PREFIX[environment]}_{name}: {reason}; see docs/wiki/deploy-manual/GITHUB_SETUP.md")
 
 
 def private_file(path: Path):

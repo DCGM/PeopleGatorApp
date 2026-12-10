@@ -235,7 +235,7 @@ class Host:
         except DeployError:
             raise DeployError(f"Cannot connect to {where} from the {self.config.get('database_network', 'db')} "
                               f"network; check the database URL and that the server joins that network "
-                              "(deploy/GITHUB-SETUP.md)") from None
+                              "(docs/wiki/deploy-manual/GITHUB_SETUP.md)") from None
         return {"database": where, "network": self.config.get("database_network", "db")}
 
     def image(self, component: str, run: dict) -> str:

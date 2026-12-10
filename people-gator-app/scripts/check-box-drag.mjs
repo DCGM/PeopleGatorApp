@@ -1,4 +1,4 @@
-// Run against a migrated, twice-seeded local application; see docs/TEST.md.
+// Run against a migrated, twice-seeded local application; see docs/wiki/developer-manual/TESTING.md.
 // BOX_DRAG_SEED_LOG is the output of the second seed CLI run.
 import assert from 'node:assert/strict'
 import { mkdir, readFile } from 'node:fs/promises'

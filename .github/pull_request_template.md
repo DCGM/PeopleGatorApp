@@ -18,7 +18,7 @@ choice/tradeoff needed for review, rather than a chronological work log. -->
 <!-- Record exact checks actually run and outcomes, plus actual manual/browser
 checks. Identify skipped/blocked checks and reasons; keep plans separate from
 executed passes. Link CI evidence where useful. See the testing strategy:
-https://github.com/DCGM/PeopleGatorApp/blob/main/docs/TEST.md -->
+https://github.com/DCGM/PeopleGatorApp/blob/main/docs/wiki/developer-manual/TESTING.md -->
 
 ## Screenshots
 
@@ -39,7 +39,7 @@ impact may use "Not applicable" with a brief reason. Visible frontend changes
 cannot. Screenshots supplement tests and actual keyboard/responsive checks;
 they do not prove interactions or accessibility. Full policy and local setup:
 https://github.com/DCGM/PeopleGatorApp/blob/main/CONTRIBUTING.md#writing-a-pull-request
-https://github.com/DCGM/PeopleGatorApp/blob/main/docs/DEVELOPMENT.md#readiness-and-first-checks
+https://github.com/DCGM/PeopleGatorApp/blob/main/docs/wiki/developer-manual/LOCAL_SETUP.md#check-that-it-works
 -->
 
 ### [Feature/state shown]
@@ -54,7 +54,7 @@ https://github.com/DCGM/PeopleGatorApp/blob/main/docs/DEVELOPMENT.md#readiness-a
 scenario and documentation updates, rollout/operator steps and limitations.
 Use brief, explained "Not applicable" responses for conditional items.
 Seed requirements: https://github.com/DCGM/PeopleGatorApp/blob/main/AGENTS.md#keeping-pull-request-previews-representative
-Seed scenarios: https://github.com/DCGM/PeopleGatorApp/blob/main/people-gator-api/docs/PREVIEW-SEEDING.md -->
+Seed scenarios: https://github.com/DCGM/PeopleGatorApp/blob/main/docs/wiki/developer-manual/SEED_SCENARIOS.md -->
 
 ## Completion checklist
 

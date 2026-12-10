@@ -76,7 +76,7 @@ class Environment:
                 self.docker.run(["docker", "network", "inspect", self.settings[key]], timeout=30)
             except DeployError:
                 raise DeployError(f"{self.name}: Docker network {self.settings[key]!r} does not exist in context "
-                                  f"{self.docker.context!r}; create it (deploy/GITHUB-SETUP.md)") from None
+                                  f"{self.docker.context!r}; create it (docs/wiki/deploy-manual/GITHUB_SETUP.md)") from None
         controller = self.controller()
         host = self.settings.get("domain") or self.settings["host"]
         result = {"environment": self.name, "state_dir": str(self.root), "host": host, "configured": True,
