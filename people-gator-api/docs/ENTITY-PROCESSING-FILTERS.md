@@ -1,6 +1,7 @@
 # Entity processing filters
 
-PostgreSQL entity lists and searches accept the same optional query parameters:
+PostgreSQL person and entity lists and searches (`/people`, `/search-people`,
+`/entities`, `/search-entities`) accept the same optional query parameters:
 
 | Parameter | Value |
 | --- | --- |
@@ -20,8 +21,8 @@ A document matches assigned faces or text mentions on any page identified by the
 same `(library, document_id)`. Pass the document's internal `source_id`, rather
 than its archive `document_id`. Repeated occurrences do not duplicate identities.
 
-Entity responses expose `last_touched_at`, `last_touched_by_user_id` and nullable
-`last_touched_by_api_key_id`. `user_id` remains the original owner. Entity creation,
+Entity and person responses expose `last_touched_at`, `last_touched_by_user_id`
+and nullable `last_touched_by_api_key_id`. `user_id` remains the original owner. Entity creation,
 actual field/alias changes, evidence creation/reassignment/removal, source cascade
 deletions and merges update touch in the same transaction. Reassignment touches
 both identities; merge touches the result. Reads, identical assignments, empty
@@ -34,20 +35,21 @@ The transactional implementation and migrations target PostgreSQL. The legacy
 Weaviate adapter already lacks atomic merge support and is not a transactional
 alternative for this feature.
 
-The people search screen stores filters in `touched_from`, `touched_to`, repeated
-`document`, `touched_by` and `api_key` URL parameters. URL timestamps are UTC; the
+The People list's **Modified** group (Modified by, Modified via key, Modified
+from, Modified to) stores these filters in repeated `touched_by` and `api_key` and
+single `touched_from` and `touched_to` URL parameters; its **Source** group stores
+repeated `library`, `document` and `page`. URL timestamps are UTC; the
 controls use the browser's local timezone. Filter changes select a new query
-cache entry and start from its first page. Individual chips and Clear all filters
-remove filters while preserving the text query.
+cache entry and start from its first page. Individual tags and **Clear all
+filters** remove filters while preserving the search text.
 
-Person details include an expanded Last processed row in the statistics sidebar.
-It shows the timestamp in the browser's local timezone (including seconds
-and timezone), the last user's display name,
-and the API-key name/identifier when present. Hovering the timestamp shows its
-original UTC value; actor labels expose their IDs on hover and fall back to IDs
-when lookup data is unavailable. Historical records show No processing recorded.
-Saving a changed profile field updates the information immediately; its refresh
-button reloads metadata after external processing without changing the record itself.
+A person's **Statistics** tab ends with **Last change**: "modified just now",
+minutes or hours ago within a day, otherwise "modified on" the browser-local date.
+Hovering it shows the exact local time. **Modified by** shows the last user's
+display name and **API key** the key's name or "No API key"; both expose their IDs
+on hover and fall back to IDs when lookup data is unavailable. Records without
+recorded history show "Not recorded". Saving a changed profile field updates the
+information.
 
 To regenerate the TypeScript client from a local schema, use the application's
 normal environment/settings and run from `people-gator-api`:
@@ -69,21 +71,22 @@ Documents, pages, entities, faces and mentions share `library`,
 The latest-modification criteria always describe the records returned by that
 collection. Selecting user U in People filters the entity's own latest modifier;
 it does not mean an entity with a face/mention edited by U. Selections are local
-to each view; application navigation does not transfer them (#109). Faces and mentions apply these same fields to their own metadata. Creation,
+to each view; application navigation does not transfer them (#109). Faces and
+mentions apply these same fields to their own metadata. Creation (#128),
 ownership, verification and historical edits remain independent.
 
 Scope follows real source relationships. A registered document includes its
-pages in the same library/archive document; a page scope returns its registered
-parent in Documents, that page in Scans, and linked annotations/entities on that
+pages in the same library/archive document; a page scope returns that page from
+`/pages`, no documents from `/documents`, and linked annotations/entities on that
 page elsewhere. Source-only browsing includes unannotated documents/pages.
 Repeated values OR and different fields AND. Linked criteria must match the same
 annotation. Counts and filters precede pagination. Unknown history never matches
 a time or actor criterion. No migration invents historical attribution.
 
-The former `filter.evidence_*` HTTP parameters now fail with 422 and a replacement
-name. They must not silently change meaning. The browser migrates same-meaning
-scope names, removes obsolete origin context and shows a notice when it drops
-annotation-edit criteria on a resource list. See the complete
+`filter.evidence_*` HTTP parameters fail with 422 `unsupported_filter` and a
+replacement name. They must not silently change meaning. The browser renames
+same-meaning `evidence_*` URL keys, removes obsolete origin context and shows a
+notice when it drops annotation-edit criteria on a resource list. See the complete
 [filter reference and URL compatibility policy](../../docs/SEARCH_FILTERS.md).
 
 Material annotation changes, including merges, unassignments and embedding edits,

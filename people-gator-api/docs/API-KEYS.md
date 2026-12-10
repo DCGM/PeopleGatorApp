@@ -2,7 +2,7 @@
 
 Protected routes accept either `Authorization: Bearer <JWT>` or `X-API-Key: <key>`.
 Both headers return 400; missing or invalid credentials return 401; insufficient
-endpoint scopes return 403. Login and refresh continue to issue JWTs. Swagger's
+endpoint scopes, and an API key whose user is inactive, return 403. Login and refresh continue to issue JWTs. Swagger's
 Authorize dialog offers both methods; supply one at a time.
 
 Set `PEOPLE_GATOR_API__API_KEYS__KEYS_PATH` to a JSON object in the configured
@@ -24,7 +24,8 @@ Store the secret in the integration client's secret store. Object keys are stabl
 identifiers; never reuse an identifier for a different identity. The username is
 a service account under the configured JWT issuer, so matching JWT and API-key
 users share the same database identity. Allowed scopes are browse, annotate,
-ingest and admin, each prefixed with `people-gator:`.
+ingest and admin, each prefixed with `people-gator:`. Entries accept only these
+four fields.
 
 The file is validated on every API-key request. Remove an entry to revoke a key
 on its next use; `{}` revokes all keys. Missing, malformed or unreadable files are
@@ -33,15 +34,19 @@ a database unique constraint preserves the same ID under concurrent requests.
 Display-name changes preserve that identity. Secrets and hashes are never stored
 in the registry or returned by the API.
 
-`GET /api/v1/api-keys` lists registered IDs, identifiers, display names and account
-IDs, including revoked keys for historical filtering. It requires browse access
-and supports cursor pagination and case-insensitive `q` searches by name, identifier or ID. `GET /api/v1/user-filter-options` provides user
-IDs and names without granting access to user administration; `q` searches names or IDs across all records.
+`GET /api/v1/api-keys` lists registered keys (`api_key_id`, `identifier`,
+`display_name`, `user_id`), including revoked keys for historical filtering. It
+requires browse access and supports cursor pagination and case-insensitive `q`
+searches by name, identifier or ID. `GET /api/v1/user-filter-options` provides
+`user_id` and `display_name` without granting access to user administration; `q`
+searches names or IDs across all records. These lists feed the **Modified via
+key**, **Created via key**, **Modified by** and **Created by** filters.
 
 Run `uv run alembic upgrade head` before starting in schema validation mode. The
-migration extends the complete-schema revision `c82e7f4a901d`. If the database was
-created in bootstrap mode and already has these tables, follow the
-[bootstrap adoption instructions](DATABASE-MIGRATIONS.md) first.
+registry table comes from migration `d34a021b0001`, which extends the
+complete-schema revision `c82e7f4a901d`. If the database was created in bootstrap
+mode and already has these tables, follow the
+[bootstrap adoption instructions](DATABASE-MIGRATIONS.md#adopting-a-database-created-in-bootstrap-mode) first.
 
 For the generated TypeScript client, select the method in the authentication
 callback because each operation lists both available schemes:

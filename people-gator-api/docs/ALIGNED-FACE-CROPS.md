@@ -3,11 +3,18 @@
 `GET /api/v1/faces/{detection_id}/aligned_crop` requires browse authentication
 and returns a JPEG aligned to the five-point ArcFace template. It preserves
 the source's pixel scale and optionally downscales to `max_width`; it never
-upscales to that width. Successful responses retain `X-Cache: HIT` / `MISS`
-and content-addressed cache keys, including the stored landmark coordinates.
+upscales to that width. Successful responses carry `X-Cache: HIT` / `MISS`.
+Cached crops use content-addressed keys under
+`aligned_face_crop.cache_key_prefix` (default `cache/aligned-face-crops`),
+including the stored landmark coordinates. Unknown faces or face sources return
+404 `not_found`.
+
+The `PEOPLE_GATOR_API__ALIGNED_FACE_CROP__*` settings control rendering:
+`MAX_OUTPUT_WIDTH` (default 4096), `JPEG_QUALITY` (92), `REFERENCE_WIDTH` and
+`REFERENCE_HEIGHT` (112) and `CACHE_ENABLED` (true).
 
 Stored faces whose landmarks cannot produce a usable alignment return HTTP
-**422** with this existing structured media-error shape:
+**422** with the structured media-error shape:
 
 ```json
 {
@@ -30,13 +37,12 @@ make an unusable native canvas valid.
 
 The request neither changes stored detections, assignments or processing times,
 nor writes a failed crop to the cache. Clients can handle this isolated media
-failure with their existing unavailable-image state. No fallback geometry is
-invented. Image decoding and storage errors keep their existing handling.
+failure with their unavailable-image state. No fallback geometry is invented.
+Image decoding and storage errors use the general media error handling.
 
-Missing landmark types retain `insufficient_keypoints`, source mismatches retain
-`source_mismatch`, and widths above the configured request limit retain
-`invalid_max_width` (all HTTP 422). Non-positive widths retain HTTP request
-validation. No migration or request/success-payload schema change is required.
+Missing landmark types return `insufficient_keypoints`, source mismatches
+`source_mismatch`, and widths above `MAX_OUTPUT_WIDTH` `invalid_max_width` (all
+HTTP 422). Non-positive widths fail HTTP request validation.
 
 See the [synthetic preview scenario](PREVIEW-SEEDING.md#unalignable-stored-face-64)
 for a repeatable local example alongside a valid control.

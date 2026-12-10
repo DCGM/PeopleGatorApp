@@ -1,15 +1,18 @@
 # Search and configurable filters
 
-The standalone Scans search UI is retired (#141). Browse pages through Documents,
-the viewer's Document pages strip or its expanded grid. Older scan-search examples
-below describe retained backend filter contracts and compatibility URLs; global
-`/scans` URLs return to Documents and document-scoped URLs open that browser.
+The application filters in four places: the **Documents** and **People** lists
+(filter sidebar, or a drawer below 1024px), the **Person evidence** panel on a
+person's Faces and Mentions tabs, and the page editor's own scan, page-strip and
+right-panel settings. Page browsing goes through Documents and the page editor's
+**Document pages** strip or its expanded grid.
 
-The API exposes GET `/api/v1/search-entities`, `/search-faces`, `/search-pages`
-and `/search-documents`. Ordinary resource lists use the same resource filter
-schemas without requiring a search modality. Filter configuration is typed in
-`schemas/` and exposed by `routes/v1/query_dependencies.py`; there is no separate
-runtime filter-definition file or saved search-profile service.
+The API exposes GET `/api/v1/search-people`, `/search-entities`, `/search-faces`,
+`/search-pages` and `/search-documents`. Ordinary lists (`/people`, `/entities`,
+`/faces`, `/text-mentions`, `/text-mention-groups`, `/documents`, `/pages`,
+`/images`, `/sources`) use the same resource filter schemas without requiring a
+search modality. Filter configuration is typed in `schemas/` and exposed by
+`routes/v1/query_dependencies.py`; there is no separate runtime filter-definition
+file or saved search-profile service.
 
 ## Queries, ranking and pagination
 
@@ -28,9 +31,10 @@ use higher-is-better semantics. Modalities rank independently after aggregation;
 RRF sums `1 / (60 + rank)` using one-based ranks and equal modality weights.
 Final order is score descending, then object UUID ascending. Raw text scores
 are backend-specific; final scores are rank signals, not identity probabilities.
-For `/search-faces` and `/search-entities` only, `query.entity_id=<UUID>`
-resolves reference inputs on the server. Repeat `query.entity_annotations=faces`,
-`aliases`, or `name` to select any combination; omission equals all three. Faces
+For `/search-people`, `/search-entities` and `/search-faces` only,
+`query.entity_id=<UUID>` resolves reference inputs on the server. Repeat
+`query.entity_annotations=faces`, `aliases`, or `name` to select any combination;
+omission equals all three. Faces
 use every linked, compatible finite nonzero vector for the selected model,
 independently of frontend pagination and result filters. Aliases and name use the
 recorded reference text. Alias selection does not restrict candidate matching to
@@ -55,40 +59,41 @@ failures are server errors, not malformed-query errors. No scores are fabricated
 
 With default reference exclusion, entity search excludes the reference entity;
 face search excludes all of its linked faces, also for name/alias-only searches.
-`query.exclude_reference_face_id=false` includes them. Explicit queries retain
-their existing face-ID exclusion behavior. Scoring, sorting, RRF fusion and
-bounded HNSW retrieval (at most eight representatives, 200 candidates each) are
-unchanged. Face text retrieval uses three separate trigram GIN predicates on
+`query.exclude_reference_face_id=false` includes them. Face similarity uses
+bounded HNSW retrieval (at most eight representatives, 200 candidates each).
+Face text retrieval uses three separate trigram GIN predicates on
 identifier, normalized entity name and normalized alias. Each branch applies
 face/evidence filters before taking at most 200 candidates per term, with UUID
-tie-breaking, then only those candidates enter the existing similarity scoring
+tie-breaking, then only those candidates enter similarity scoring
 and aggregation. PostgreSQL's `pg_trgm.similarity_threshold` (default 0.3)
-gates text candidates; weak incidental overlaps no longer expand the face pool.
-The identifier index is added by migration `d34a021b0012`. Cursors bind the original entity and canonical annotation selection;
+gates text candidates. The identifier index is added by migration
+`d34a021b0012`. Cursors bind the original entity and canonical annotation selection;
 changing either rejects reuse. Equivalent omitted/all or reordered selections
 share the same fingerprint. Stored-input edits can change subsequent rankings.
 Entity references require PostgreSQL; Weaviate returns 501 unsupported_operation
-instead of silently ignoring them. Other explicit Weaviate behavior is unchanged.
+instead of silently ignoring them.
 
-Found faces uses only stored face vectors and exposes **Face model**, then
-**Assignment** and sorting. It has no modality selector or text filter.
-`discovery_model` selects its model; legacy `discovery_annotations` and
-`discovery_text` do not affect face requests. Similar people retains **Modalities**,
-**Face model** and search through `people_annotations`, `people_model` and
-`people_text`; legacy modality/text values only seed that section when its own
-settings are absent.
+A person's Faces tab ends with two discovery sections that use these references.
+**Found faces** (`/search-faces`) uses only stored face vectors and exposes
+**Face model**, then **Assignment** and sorting. It has no modality selector or
+text filter. `discovery_model` selects its model and
+`discovery_assignment=assigned|unassigned` its assignment; `discovery_annotations`
+and `discovery_text` do not affect face requests. **Similar people**
+(`/search-entities`) has **Modalities**, **Face model** and a search field stored in
+`people_annotations`, `people_model` and `people_text`; `discovery_annotations`
+and `discovery_text` only seed that section when its own settings are absent.
 Changing a section's settings restarts its pagination without changing the other
-section or shared evidence filters. Active tags remain accessible when mobile
-controls are collapsed; Clear filters preserves the people search text.
+section or the evidence filters. Clear filters preserves the people search text.
 
 Found faces initially occupies two rows with the same card dimensions as linked
-faces. Its final plus tile reveals two more rows, fetching another 14-record
-cursor page only when needed. Assignment is evaluated by the repository before
-pagination: face lists/searches accept `filter.is_assigned=true` for assigned
-records, `false` for unassigned records, or omission for both. Counts cover the
-complete filtered search result set. Failed loads retain existing cards and
-selection; Retry appears on the same tile. Assignment and merge failures retain
-their selections and use the corresponding action for recovery.
+faces. Its final **Show more** tile reveals two more rows, fetching another
+14-record cursor page only when needed. Assignment is evaluated by the repository
+before pagination: face lists/searches accept `filter.is_assigned=true` for
+assigned records, `false` for unassigned records, or omission for both. Counts
+cover the complete filtered search result set. Failed loads retain existing cards
+and selection; Retry appears on the same tile. Assignment and merge failures
+retain their selections and use the corresponding action for recovery. Similar
+people shows the first 40 results.
 
 Reference vectors are already stored; this search does not require an inference
 service. Large reference sets use bounded representative/candidate retrieval as
@@ -104,7 +109,7 @@ pagination. Lists default to 50 items, searches to 20.
 
 Every browsable list accepts `sort` (a resource-allowlisted field, never a
 column name) and `sort_direction` (`asc`/`desc`, requires `sort`). Unknown fields
-or directions, Relevance on an ordinary list and `sort_direction` alone return
+or directions, `relevance` on an ordinary list and `sort_direction` alone return
 422. A field without a direction uses its natural one: descending for
 relevance, times and counts, otherwise ascending. The order applies to the
 complete matching set **before** pagination and `total_count` is unaffected.
@@ -115,10 +120,11 @@ Semantics shared by every resource:
   exact recorded text, so `Ada`/`ADA`/`Áda` sort together but stay distinct.
 - Counts compare numerically, times chronologically and IDs by UUID value.
 - Assignment state orders `verified`, `manual`, `automatic`, then unassigned.
-- Unknown values (no edit time, no source context, unassigned) sort last in
-  **both** directions. Unknown document names compare as empty strings instead:
-  first ascending, last descending, with source UUID ascending breaking ties.
-  The displayed `Document <UUID>` fallback is not used for name sorting.
+- Unknown values (no edit time, no source context, unassigned, no life date)
+  sort last in **both** directions. Unknown document names compare as empty
+  strings instead: first ascending, last descending, with source UUID ascending
+  breaking ties. The displayed `Document <UUID>` fallback is not used for name
+  sorting.
 - The canonical UUID ascending is the final tie-breaker; an ID sort may be
   descending and is its own tie-breaker.
 - PostgreSQL list cursors carry every key value and are bound to the query,
@@ -128,61 +134,62 @@ Semantics shared by every resource:
   similarity is bounded (200 HNSW neighbours per representative reference face,
   at most 8 representatives); people/document/page text retrieval keeps about
   200 candidates per term and signal. A non-relevance sort orders that whole
-  set; it is not an exhaustive corpus-wide similarity scan. Discover shows the
-  first 40 results of the sorted set.
+  set; it is not an exhaustive corpus-wide similarity scan.
 - Weaviate keeps only the default orders. It accepts an explicit request for
   identity ascending (lists) or relevance descending (searches) and rejects
   other sorts (501). It also rejects exact text-mention `filter.name` (501).
 
 | Collection (endpoint) | Fields | API default | UI default |
 | --- | --- | --- | --- |
-| People browse/search, Discover people, scan candidates (`/entities`, `/search-entities`) | `relevance` (search), `name`, `last_touched_at`, `created_at`, `entity_id` | UUID / relevance | Name A–Z; Relevance while a query or face signal exists |
-| Documents (`/documents`, `/search-documents`) | `relevance` (search), `name`, `library` (then archive ID), `document_id`, `page_count` (registered pages with the same library/archive ID), `last_touched_at` (document processing), `created_at` | UUID / relevance | Name A–Z (unknown names first); Relevance while searching |
-| Scans (`/pages`, `/search-pages`) | `relevance` (search), `library` (then document, page ID), `document_id` (then page ID), `page_id`, `page_number`, `last_touched_at`, `created_at` | UUID / relevance | Library A–Z; Relevance while searching |
-| Document page gallery and scan lists (`/pages`) | `page_number`, `page_id`, `last_touched_at`, `created_at` | UUID | Stored page number ascending, unknowns last; explicit user choices take precedence |
-| Person faces, scan page faces, Discover similar faces (`/faces`, `/search-faces`) | `relevance` (similarity, search), `last_touched_at`, `link_state`, `confidence`, `source` (library, document, page), `detection_id` | UUID / relevance | Face ID; Similarity in Discover. Scan page faces omit Source |
-| Person mentions, group occurrences (`/text-mentions`) | `text`, `last_touched_at`, `link_state`, `source`, `mention_id` | UUID | Text A–Z |
-| Exact appearance groups (`/text-mention-groups`) | `text`, `count`, `last_touched_at` (latest edit in the group) | Text A–Z | Text A–Z; groups and occurrences sort independently |
-| Scan Activity (client grouping of the page's complete collection) | Day groups newest/oldest, user groups by label A–Z/Z–A; edits newest/oldest | — | Newest day / user A–Z; newest edit. Unknown day/user groups and unknown times stay last |
+| People (`/people`, `/search-people`) | `relevance` (search), `name`, `surname`, `birth_date`, `death_date`, `last_touched_at`, `created_at`, `entity_id`, [assigned counts](#people-assigned-annotation-counts) | UUID / relevance | Name A–Z; Relevance while searching |
+| Entities (`/entities`, `/search-entities`): Similar people, page-editor People | People fields except `surname`, `birth_date`, `death_date` | UUID / relevance | Similar people: Relevance; page editor: see [Page editor panels](#page-editor-panels) |
+| Documents (`/documents`, `/search-documents`) | `relevance` (search), `name`, `library` (then archive ID), `document_id`, `page_count` (registered pages with the same library/archive ID), `verified_page_count`, `verified_page_percentage` (documents without pages last), `last_touched_at` (document processing), `created_at`, [count fields](#annotation-count-ordering-and-minima-78) | UUID / relevance | Name A–Z (unknown names first); Relevance while searching |
+| Pages (`/pages`, `/search-pages`) | `relevance` (search), `library` (then document, page ID), `document_id` (then page ID), `page_id`, `page_number`, `last_touched_at`, `created_at`, count fields | UUID / relevance | Page strip: page number ascending, unknowns last |
+| Faces (`/faces`, `/search-faces`) | `relevance` (similarity, search), `last_touched_at`, `link_state`, `confidence`, `source` (library, document, page), `person` (assigned person's name, then identity), `detection_id` | UUID / relevance | Profile Faces: Face ID; Found faces: Similarity. The page editor's Faces tab omits Similarity and Source |
+| Text mentions (`/text-mentions`) | `text`, `last_touched_at`, `link_state`, `source`, `person`, `mention_id` | UUID | Text A–Z |
+| Mention groups (`/text-mention-groups`) | `text`, `count`, `last_touched_at` (latest edit in the group) | Text A–Z | Text A–Z; groups and occurrences sort independently |
 
-Fixed-order exceptions: filter option lists (users, API keys, libraries,
-documents) keep their predictable label order; static navigation, statistics
-and batch-mutation responses are not browsable result lists.
+`person` orders each person's annotations contiguously, with unassigned ones
+last; the page editor's **Group by person** views use it. Fixed-order exceptions:
+filter option lists (users, API keys, libraries, documents) keep their predictable
+label order; static navigation, statistics and batch-mutation responses are not
+browsable result lists.
 
-`GET /text-mention-groups` takes the mention filters and returns `name`,
-`occurrence_count` and `last_touched_at` for every exact recorded text in the
-complete filtered set, never normalizing spelling, case, accents or punctuation.
-`filter.name` on `/text-mentions` selects one group's occurrences.
+`GET /text-mention-groups` takes the mention filters and
+`group_by=mention|document|page` (default `mention`). Mention groups return
+`name`, `occurrence_count` and `last_touched_at` for every exact recorded text in
+the complete filtered set, never normalizing spelling, case, accents or
+punctuation. Document and page groups also return `source_id`, `source_kind`,
+`library`, `document_id` and `page_id`, with the source's display label as
+`name`. `filter.name` on `/text-mentions` selects one mention group's occurrences.
 
 Each panel has one standard **Sort** select whose options are complete
 strategies: every field in both directions, natural direction first (for
-example *Name · A–Z*, *Name · Z–A*, *Last change · Newest first*). Activity's
-select combines its two keys, group order and edit order, into four strategies
-(for example *Days newest first · Edits oldest first*).
+example *Name · A–Z*, *Name · Z–A*, *Last change · Newest first*).
 
 Browser URLs keep one independent choice per panel, omitting defaults:
 
 | Panel | URL keys |
 | --- | --- |
-| People, Documents, Scans | `sort`, `dir` |
-| Person faces / scan page faces | `face_sort`, `face_dir` |
-| Person mentions and group occurrences | `mention_sort`, `mention_dir`; `mention_view=groups|document|page`; `mention_density=compact` |
-| Exact appearance groups | `group_sort`, `group_dir` |
-| Discover similar faces / people | `similar_sort`, `similar_dir` / `people_sort`, `people_dir` |
-| Scan gallery / candidates | `gallery_sort`, `gallery_dir` / `candidate_sort`, `candidate_dir` |
-| Activity | `activity_order`, `activity_items` |
+| People, Documents | `sort`, `dir` |
+| Profile faces; page-editor Faces tab | `face_sort`, `face_dir` |
+| Profile mentions and occurrences; page-editor Mentions tab | `mention_sort`, `mention_dir` |
+| Mention groups (profile and page editor) | `group_sort`, `group_dir` |
+| Found faces / Similar people | `similar_sort`, `similar_dir` / `people_sort`, `people_dir` |
+| Page strip | `gallery_sort`, `gallery_dir` |
+| Page-editor People | `candidate_sort` (no direction) |
+| Page-editor Latest changes | `activity_dir=asc` |
 
 Sort values are part of each query key, so a new order starts at the first page.
 Invalid or inapplicable values recover to the panel default with truthful
 controls; an explicit choice that remains applicable survives switching between
 browse and search. Filter tag removal and **Clear all filters** keep search and
-sort. Related navigation to another resource carries no sort or cursor; links to
-another page of the same document keep the workspace's face, gallery and
-candidate orders. Switching pages inside the scan editor (Previous/Next, the
-page strip, sidebar face and mention links) also keeps its line, highlight and
-link-state filters and the sidebar's tab and settings; the selected face, line
-and mention stay behind. Profile witnesses from an originating face search are pinned
-first and labelled **Search hit**; the remaining faces follow the selected order.
+sort. Related navigation to another resource carries no sort or cursor. Switching
+pages inside the page editor (Previous/Next, the page strip, sidebar face and
+mention links) keeps its scan filters, the right panel's tab and settings, and
+the page strip's settings; the selected face, line and mention stay behind
+(#193). Profile witnesses from an originating face search are pinned first and
+labelled **Search hit**; the remaining faces follow the selected order.
 
 ## Filter reference
 
@@ -190,10 +197,10 @@ Prefix each field with `filter.` in HTTP requests. Different fields combine with
 AND, repeated values within one field with OR. Omit inactive list fields instead
 of sending empty lists. Unknown IDs do not mean unassigned annotations.
 
-Every document, page/scan, entity, face and text-mention list/search uses the
-same shared criteria. The API applies modification fields to the **returned
-record's own latest recorded change**, never to its owner, creator/importer,
-verifier, an earlier editor or a linked annotation.
+Every document, page, image, source, person/entity, face and text-mention
+list/search uses the same shared criteria. The API applies modification fields to
+the **returned record's own latest recorded change**, never to its owner,
+creator/importer, verifier, an earlier editor or a linked annotation.
 
 | Shared API field | Meaning |
 | --- | --- |
@@ -204,12 +211,13 @@ verifier, an earlier editor or a linked annotation.
 | `last_touched_by_user_id` | Users responsible for the record's latest recorded change |
 | `last_touched_by_api_key_id` | Registered API keys used for that latest change |
 | `last_touched_from`, `last_touched_to` | Inclusive, timezone-aware modification bounds, normalized to UTC |
+| `created_by_user_id`, `created_by_api_key_id`, `created_from`, `created_to` | The record's creation; see [Creation date and creator](#creation-date-and-creator) |
 
 Library/document/page scope on sources does not require annotations: unannotated
 sources remain browsable. Page scope does not expand to containing documents:
-Documents returns no matches while a page selection is active. Library and archive
-IDs are paired, so an archive UUID reused in another library cannot leak results.
-On entities, scope and link state
+`/documents` returns no matches while a page selection is active. Library and
+archive IDs are paired, so an archive UUID reused in another library cannot leak
+results. On entities, scope and link state
 must match one assigned face or mention. On documents, an explicit link criterion
 must match an annotation within the selected document scope. Predicates
 cannot combine unrelated links to manufacture a match. Faces and mentions apply
@@ -220,36 +228,40 @@ cursors include the criteria and must be discarded when they change.
 
 | Resource | Additional applicable criteria |
 | --- | --- |
-| Entities | `entity_id`, `entity_type`, `wikidata_id`, `nlcr_authority_id`, related `source_id`, `detection_id`, `mention_id`, `has_mentions`, `has_detections` |
-| Faces | `entity_id`, exact `source_id`, `detection_id`; face-similarity search remains a separate modality |
-| Text mentions | `entity_id`, exact `source_id`, exact recorded `name` |
-| Documents | `url`, archive `document_id`, exact internal `source_id`, linked `entity_id`, `detection_id`, `mention_id`, `has_unassigned_faces`, derived `verification_state`, count maxima `max_<field>`, `min_linked_entity_count`/`max_linked_entity_count` |
-| Pages | `url`, archive `document_id`, archive `page_id`, exact `source_id`, linked `entity_id`, `detection_id`, `mention_id`, `has_mentions`, `has_faces`, `has_entities`, `verification_state` |
+| People (`/people`, `/search-people`) | The entity criteria below except `entity_type`, plus `birth_date_from`, `birth_date_to`, `death_date_from`, `death_date_to` ([life dates](#people-names-and-life-dates-123)) |
+| Entities (`/entities`, `/search-entities`) | `entity_id`, `entity_type`, `wikidata_id`, `nlcr_authority_id`, related `source_id`, `detection_id`, `mention_id`, `has_mentions`, `has_detections`, [count ranges](#people-assigned-annotation-counts) |
+| Faces | `entity_id`, exact `source_id`, `detection_id`, `is_assigned`; face-similarity search remains a separate modality |
+| Text mentions and mention groups | `entity_id`, exact `source_id`, exact recorded `name` |
+| Documents | `url`, archive `document_id`, exact internal `source_id`, linked `entity_id`, `detection_id`, `mention_id`, `has_unassigned_faces`, derived `verification_state`, count minima `min_<field>` and maxima `max_<field>`, `min_linked_entity_count`/`max_linked_entity_count` |
+| Pages | `url`, archive `document_id`, archive `page_id`, exact `source_id`, linked `entity_id`, `detection_id`, `mention_id`, `has_mentions`, `has_faces`, `has_entities`, `verification_state`, count minima `min_<field>` |
 | Images | `url`, exact `source_id`, linked `entity_id`, `detection_id`, `mention_id` |
+| Sources (`/sources`) | `source_type`, `url`, exact `source_id`, linked `entity_id`, `detection_id`, `mention_id` |
 
 `verification_state` takes `verified` and/or `not_verified` (#149). Pages match
 their stored state. Documents match their derived state: verified when they have
 registered pages and all are verified, so documents without pages are not
-verified. Documents also sort by `verified_page_count`. The Documents panel
-offers **Verification** (URL `verification=verified|not_verified`), and the page
-strip's **Not verified only** toggle sets `gallery_not_verified=on`. The viewer
-toolbar keeps verification and previous/next page available with the page list
-expanded. Previous and next follow page-number order and preserve gallery
-settings. The page list shows a verification progress ring before the document
-title and overlays a **Verified** badge at the top of each verified thumbnail.
+verified. The Documents sidebar's **Review** group offers **Verification**
+(URL `verification=verified|not_verified`), and the page strip's **Not verified
+only** toggle sets `gallery_not_verified=on`. The page editor keeps **Verify
+page** and Previous/Next page available with the page list expanded; a verified
+page shows a **Verified** menu with **Remove verification**. Previous and next
+follow page-number order and preserve page-strip settings. The page strip shows a
+verification progress ring before the document title and overlays a **Verified**
+badge at the top of each verified thumbnail.
 
 `has_unassigned_faces=false` includes documents without faces; text-mention
-assignment never satisfies this face-specific condition. Link statistics describe
-the full record scope independently of pagination and current filters. See
+assignment never satisfies this face-specific condition. Documents reads it from
+the URL key `unassigned=yes|no` and shows a removable tag; the sidebar has no
+control for it. Link statistics describe the full record scope independently of
+pagination and current filters. See
 [modification metadata](../people-gator-api/docs/ENTITY-PROCESSING-FILTERS.md).
 
 With `$TOKEN` supplied securely, a text/assignment search looks like:
 
 ```sh
-curl --fail --get http://127.0.0.1:8000/api/v1/search-entities \
+curl --fail --get http://127.0.0.1:8000/api/v1/search-people \
   -H "Authorization: Bearer $TOKEN" \
   --data-urlencode 'query.text=Ada' \
-  --data-urlencode 'filter.entity_type=person' \
   --data-urlencode 'filter.entity_link_state=manual' \
   --data-urlencode 'filter.entity_link_state=verified' \
   --data-urlencode 'return_total_count=true'
@@ -257,13 +269,23 @@ curl --fail --get http://127.0.0.1:8000/api/v1/search-entities \
 
 Use the token-in-memory [smoke example](START_HERE.md#check-the-api-without-printing-credentials)
 for a credential-safe first request. For document search, text can match document
-names, archive identifiers or evidence-linked entity names/aliases; ordinary
-`/documents` lists do not accept `query.text`.
+names, exact URLs, libraries or archive document IDs, and evidence-linked entity
+names/aliases; ordinary `/documents` lists do not accept `query.text`.
 
 ## View-local filters with shared controls (#52, #109)
 
-All panels use `SharedFilterControls`, `SharedFilterTags` and `shared-filters.ts`.
-There are no separate evidence-library/document or annotation actor/date facets.
+Documents, People and the profile's **Person evidence** panel use
+`SharedFilterControls`, `SharedFilterTags` and `shared-filters.ts`. Each screen
+shows a subset of the controls; a shared value copied into the URL still applies
+when its control is hidden. There are no separate evidence-library/document or
+annotation actor/date facets.
+
+| Screen | Filter groups and controls |
+| --- | --- |
+| Documents | **Source**: Libraries. **Review**: Verification. **Counts**: All annotations, Faces, Text mentions, People. **Created**: Created by, Created via key, Created from, Created to. **Modified**: Modified by, Modified via key, Modified from, Modified to |
+| People | **Source**: Libraries, Documents, Pages. **Evidence**: link states, Assignment. **Counts**: All annotations, Faces, Text mentions. **Life dates**: Born from, Born to, Died from, Died to. **Created** and **Modified** as in Documents |
+| Person evidence (profile Faces and Mentions tabs) | Every shared control |
+| Page editor | None; see [Page editor panels](#page-editor-panels) |
 
 | Browser URL | Shared API field |
 | --- | --- |
@@ -273,84 +295,113 @@ There are no separate evidence-library/document or annotation actor/date facets.
 | `link_state` | `filter.entity_link_state` |
 | `touched_by`, `api_key` | `filter.last_touched_by_user_id`, `filter.last_touched_by_api_key_id` |
 | `touched_from`, `touched_to` | `filter.last_touched_from`, `filter.last_touched_to` |
+| `created_by`, `created_key` | `filter.created_by_user_id`, `filter.created_by_api_key_id` |
+| `created_from`, `created_to` | `filter.created_from`, `filter.created_to` |
+
+People's **Assignment** (`assignment=faces|mentions`) sets `filter.has_detections`
+or `filter.has_mentions`. Search text is `q` on Documents and People.
 
 Times are UTC in URLs and browser-local in controls. Different fields AND;
-multi-select values OR. Filters apply only in the current view. Top-level
-Documents, Scans and People links, including the active section, open their
-default listings. The logo and home breadcrumb open default Documents. Related
-cards, profile tabs and page-gallery navigation do not copy filters, search text,
-sort or cursors. Returning through application links never restores old filters.
-An explicit document-to-pages action or source breadcrumb sets only its named
-document/library context; record links retain their person/page identity and
-explicit face/person selection.
+multi-select values OR. Filters apply only in the current view. The top bar's
+Documents and People sections, including the active one, open their default
+listings; the logo and the **PeopleGator** breadcrumb open default Documents.
+Related cards, profile tabs and page-strip navigation do not copy filters, search
+text, sort or cursors. Returning through application links never restores old
+filters. Explicit source links set only their named context: a Library cell or
+the page editor's library breadcrumb opens Documents with `library=<name>`, and
+the document breadcrumb opens that document's expanded page grid. Document name
+and ID links open the document's first page. Record links retain their
+person/page identity and explicit face/person selection.
 
 In Documents, **Modified by U** filters documents; in People it filters entities;
-on profile Faces/Mentions it filters each annotation's own change. Scan page
-panels ignore these predicates. A profile identity remains visible even when
-none of its annotations match. Discover searches similar faces and people across
-all accessible data and ignores surrounding source, modifier, date and assignment
-predicates. Reference inputs,
-face model, discovery text and each result list’s sort remain explicit discovery
+on profile Faces/Mentions it filters each annotation's own change. A profile
+identity remains visible even when none of its annotations match. Found faces and
+Similar people search all accessible data and ignore the evidence filters' source,
+modifier, date and link-state predicates. Their reference inputs, face model,
+people search text and each result list's sort remain explicit discovery
 choices; only changes to those effective criteria change the discovery cache key
-and restart pagination. Invalid shared filters do not block global discovery.
+and restart pagination. Invalid evidence filters do not block discovery.
 
 Individual tag removal updates controls, URL and results immediately. Clear all
 removes shared and the screen's specific filters while preserving search and sort.
 Search clearing is separate. Copied links, reload and Back/Forward restore effective
 state. New criteria restart pagination. Related navigation transfers no cursor,
 sort or text modality: a person's name never becomes a literal face-image query.
-Assignment/page-content/unassigned-face and discovery choices stay on their
-applicable view. Similarity witnesses (`origin_matched_face`, `origin_reference_face`)
+Similarity witnesses (`origin_matched_face`, `origin_reference_face`)
 identify real detections; they are not hidden filters. Witness faces are loaded
 inside the current person and shared scope, independently of the first result page.
 
-A document table name/identity link explicitly selects that document's internal
-source UUID for its scan list. Opening a page drops the source view's filters. Page document breadcrumbs use a scans-only
-`archive_document` scope, resolved to the registered internal document when one
-exists. Without a registered document it remains an explicit, removable archive
-scope alongside its library on Scans; it does not restrict unrelated resources.
-
-Below 640px, filters start collapsed beside the search/sliders row. Tags remain
-visible and settings survive collapse. Invalid copied UUIDs or bounds remain
-visible as removable tags and block list requests until corrected or removed.
-Controls use standard shadcn-vue components and the layout in [AGENTS.md](../AGENTS.md).
+From 1024px, Documents and People show their filters in a left sidebar; below
+that, **Show filters** opens them in a drawer. Applied filters are listed under
+**Applied filters** after the selectors. The Person evidence panel follows the
+panel rules in [AGENTS.md](../AGENTS.md): below 640px its filters start collapsed
+behind a sliders button, tags remain visible and settings survive collapse.
+Invalid copied UUIDs or bounds remain visible as removable tags and block list
+requests until corrected or removed.
 
 ### Legacy URL and API compatibility
 
-The router replaces copied #31 URL names deliberately:
-
-- `evidence_library`, `evidence_document`, `evidence_source` become `library`,
-  `document`, `page`. Same-meaning multi-selections are combined.
-- `evidence_user/key/from/to` become the canonical modification keys only on
-  profiles and page workspaces, where the returned records are annotations.
-  On Documents, People and scan search they are removed with a visible notice;
-  applying them to those resources would change their meaning. Current date
-  bounds take precedence when a link contains both old and new bounds.
-- Existing resource `touched_*`/`api_key` criteria remain active canonical criteria.
-  Obsolete `origin_person_*`, `origin_source_*`, `origin_discovery_*`,
-  `origin_text` and `origin_return` context is removed. It never silently filters
-  results or restores stale selections on return navigation.
-- Old Scans `library` + archive `document` links resolve to internal registered
-  document UUIDs before querying. A missing/unresolvable UUID is not treated as
-  an unrestricted scope. Explicit archive breadcrumbs support pages registered
-  before their parent document. Lookup failures are reported with Retry.
-- HTTP `filter.evidence_*` parameters return 422 naming the replacement, rather
-  than silently broadening results or reinterpreting annotation edits. API callers
-  must migrate intentionally. The schemas reject obsolete filter properties.
-  No historical attribution is backfilled and no schema migration is needed.
+- `/scans` is an entry redirect: `document=<source UUID>` opens that document,
+  `library` with `archive_document=<archive ID>` opens the archive document,
+  `page=<UUID>` opens that page, and anything else opens Documents. Document
+  entries open the expanded page grid. No Scans list remains.
+- The router renames `evidence_library`, `evidence_document` and
+  `evidence_source` to `library`, `document` and `page`. `evidence_user/key/from/to`
+  become `touched_by`, `api_key`, `touched_from` and `touched_to` only on
+  person and page-editor routes; elsewhere they are removed and the filter tags
+  show "Removed unsupported filters from this link". Current date bounds take
+  precedence over old ones. Obsolete `origin_person_*`, `origin_source_*`,
+  `origin_discovery_*`, `origin_text` and `origin_return` keys are removed.
+- HTTP `filter.evidence_*` parameters return 422 `unsupported_filter` naming the
+  replacement, rather than silently broadening results or reinterpreting
+  annotation edits. The schemas reject obsolete filter properties.
 
 PostgreSQL implements the shared predicates. Weaviate rejects unsupported shared
 scope/modification criteria instead of pretending to evaluate them.
 
-## Page workspace activity
+## Page editor panels
 
-Faces, Activity and Statistics tabs replace the sidebar pane while preserving
-selection and candidate settings. `panel=activity|statistics` chooses the pane;
-`activity_group=user` groups edits by latest user instead of local day. Activity
-loads the page's complete faces/mentions independently of workspace filters.
-Day/user headings summarize the recorded edits without workspace-filter actions
-or selected workspace groups. Unknown history is shown explicitly. Activity
-entries display their own annotation times. `#link-statistics` still opens Statistics.
+The right panel has **People**, **Faces**, **Mentions** and **Info** tabs
+(`panel=faces|mentions|info`; People is the default). `panel=activity`,
+`panel=statistics` and `#link-statistics` open Info. Each tab keeps its own URL
+settings while another is open:
+
+| Tab | Settings (URL keys) |
+| --- | --- |
+| People | Search text `candidate_text`, attached face `candidate_face` and model `face_model`, attached mention texts `candidate_mention` (repeated), scope `people_scope=all|document|page`, order `candidate_sort=context|relevance|name|last_touched_at` |
+| Faces | Scope `face_scope=document` (default this page), view `face_view=person` (default Flat), `face_sort`/`face_dir` |
+| Mentions | Scope `mention_scope=document`, view `mention_view=person|flat` (default Group by text), `mention_sort`/`mention_dir`, `group_sort`/`group_dir` |
+| Info | `activity_dir=asc` for **Latest changes** oldest first |
+
+The People tab defaults to **This document** with order **Page, document,
+others**: current-page people first, then the rest of the document (names A–Z
+within each tier). Membership comes from either a linked face or text mention,
+including direct document evidence; unrelated database people are excluded.
+Entering search text, **Search people by this face** or attaching mention texts
+switches to **All people** / **Similarity** across accessible data, ranked before
+pagination; several texts are separate `query.text` terms combined with
+`query.score_aggregation=max` (#205). Clearing the final input restores the
+document scope and context order. Whitespace-only text is not a search. A copied
+active-search URL defaults to all/similarity; explicit `people_scope` and
+`candidate_sort` values still restore. Manual scope/order changes remain usable
+while refining a search; starting a new face search resets to global similarity.
+Ordinary face selection leaves the search attachment alone. The tab uses
+`/entities` and `/search-entities` with `filter.entity_type=person`.
+
+The scan toolbar's state toggles (Automatic, Manual, Verified, Unassigned) use
+`page_link_state` and narrow faces only, on the scan and in the Faces tab;
+pressed states combine as a union and none pressed shows every face. Link states
+chosen together with Unassigned list linked faces first, then unassigned ones,
+each in the chosen order. Mentions follow the transcription's own state toggles
+(`highlight`), and `lines` controls which transcription lines show. These
+settings do not change the page's identity membership or People search.
+Switching pages inside the editor keeps them (#193); leaving the editor drops
+them.
+
+Info shows the page's face and mention statistics and **Latest changes**: the
+page's faces and mentions merged by their own `last_touched_at`, loaded with
+`sort=last_touched_at` in batches of 25 and grouped by local day. Unknown times
+stay last. The page editor has no shared, creation or modification filters.
 
 ## Extending filters
 
@@ -360,37 +411,14 @@ tags and query keys. Test actual AND/OR results, same-link restrictions, own-rec
 modification, unknown metadata and cursor reset. Extend the synthetic preview and
 its preservation tests; follow [AGENTS.md](../AGENTS.md).
 
-The scan editor's People panel defaults to this document's people, with current-page
-people first and the rest of the document next (names A–Z within each tier).
-Membership comes from either a linked face or text mention, including direct
-document evidence; unrelated database people are excluded. Starting text search
-or explicit face Search switches to **All people / Similarity** across accessible
-data, ranked before pagination. Clearing the final text/reference restores
-**This document / Page, document, others** (the context order ends at the document).
-Whitespace-only text is not a search. A copied active-search URL defaults to
-all/relevance; explicit `people_scope` and `candidate_sort` values still restore.
-Manual scope/sort changes remain usable while refining a search; starting a new
-explicit face Search resets to global similarity. Ordinary face selection leaves
-the search attachment alone. It does not inherit workspace source,
-assignment, actor/date or API key predicates, and shows no workspace tags or
-validation messages. Copied workspace URL values are not forwarded to other views. Invalid workspace values cannot block page entities or
-search. Text lookup works without selecting a face. The scan toolbar's
-state toggles (Automatic, Manual, Verified, Unassigned) use `page_link_state`
-and narrow faces only, on the scan and in the Faces tab; pressed states combine
-as a union and none pressed shows every face. Link states chosen together with
-Unassigned list linked faces first, then unassigned ones, each in the chosen
-order. Mentions follow the transcription's own state toggles (`highlight`). The
-setting does not change
-the page's identity membership or global candidates. The workspace's
-`link_state` remains separate. Switching pages inside the editor keeps the
-setting (#193); leaving the editor drops it.
-
 ### Person mention display and selection
 
-`mention_view` chooses Flat, Document, Page or Mention (`groups`). Mentions are
-expanded by default. `mention_density=compact` selects the whole-view Compact
-option; removing it restores Expand. Changing density preserves selection, while
-changing evidence filters, grouping or sorting clears it.
+`mention_view` chooses Flat (default), Document, Page or Mention (`groups`); the
+grouped views use `/text-mention-groups` with `group_by=document`, `page` or
+`mention`. Mentions are expanded by default. `mention_density=compact` selects
+the **Compact** option; removing it restores **Expand**. Changing density
+preserves selection, while changing evidence filters, grouping or sorting clears
+it.
 
 Each group has a tri-state checkbox: unchecked selects its complete filtered
 scope, mixed selects all, and checked clears it. Individual checkboxes update
@@ -443,22 +471,20 @@ Count minima constrain candidate retrieval; explicit count sorting orders the
 supported candidate set before search pagination. It does not perform an
 unbounded archive search.
 
-Scan search has a compact **Minimum annotations** control with
-category/state selectors and a whole-number minimum. Documents instead shows
-**All annotations**, **Faces**, **Text mentions** and **People** range controls
-in its filter sidebar (a drawer below 1024px): choose a state where offered,
-then Min and/or Max. Documents URL keys are `min_<field>`, `max_<field>`,
-`min_linked_entity_count` and `max_linked_entity_count`. Each applied minimum has
-an individually removable tag, even with mobile filters collapsed. Clear all
-preserves search and sort; clear search preserves minima. URL keys are
-`min_<field>` plus the existing `sort`/`dir`; reload and Back/Forward restore them.
-Invalid copied minima remain visible and block requests until corrected or
-removed. Showing a document count column never changes the active query; clicking
-its header selects the corresponding server sort.
+The Documents sidebar's **Counts** group has **All annotations**, **Faces**,
+**Text mentions** and **People** range controls: choose a state where offered
+(All, Automatic, Manual, Verified, Unassigned), then Min and/or Max. URL keys are
+`min_<field>`, `max_<field>`, `min_linked_entity_count` and
+`max_linked_entity_count`, alongside `sort`/`dir`. Each applied bound has an
+individually removable tag. Clear all preserves search and sort; clear search
+preserves bounds. Reload and Back/Forward restore them. Invalid copied bounds
+remain visible and block requests until corrected or removed. Showing a document
+count column never changes the active query; clicking its header selects the
+corresponding server sort. The page strip's Sort offers the count fields too.
 
 ## People: assigned annotation counts
 
-Entity browse and search accept `filter.min_faces_total_count`,
+Entity and person browse and search accept `filter.min_faces_total_count`,
 `filter.max_faces_total_count`, `filter.min_mentions_total_count` and
 `filter.max_mentions_total_count`. Bounds are independent, inclusive integers
 from **0 through 9007199254740991**. Omission is unbounded, minimum zero imposes
@@ -486,8 +512,8 @@ count constraints participate in retrieval and explicit sorts order the complete
 supported candidate set before pagination, without promising unbounded retrieval.
 Cursors are bound to filters and sort; incompatible cursors are rejected.
 
-People controls use URL keys `min_faces_total_count`, `max_faces_total_count`,
-`min_mentions_total_count`, `max_mentions_total_count` plus shared `sort`/`dir`.
+People's **Counts** controls use URL keys `min_<field>` and `max_<field>` (for
+example `min_faces_total_count`) plus shared `sort`/`dir`.
 Blank control values omit a bound. Tags remove individual bounds, so exact zero
 appears as both ≥ 0 and ≤ 0. Clear all preserves search and sort; history and
 reload restore bounds. Invalid URLs show an error and suspend fetching until
@@ -507,10 +533,9 @@ Faces, Text mentions and All annotations. For example,
 two person-wide ranges, while `sort=annotations_verified_count` sorts by the sum
 of verified faces and mentions. `annotations_total_count` supports ranges too.
 All twelve category/state fields accept independent inclusive minimum/maximum
-bounds with the same strict integer and cursor rules as total counts. Existing
-`faces_total_count` and `mentions_total_count` URLs retain their meaning.
+bounds with the same strict integer and cursor rules as total counts.
 
-Each category's range popover selects All, Verified, Manual or Automatic. Several
+Each category's range control selects All, Verified, Manual or Automatic. Several
 states can be constrained together; tags identify and remove each bound. Result
 cards show the state counts used by the active filters/sort from batched entity
 statistics. Verification moves a link between state buckets without changing
@@ -520,11 +545,11 @@ Unassigned is intentionally absent: ownerless evidence cannot belong to a person
 
 ## Creation date and creator
 
-Creation criteria are shared by source/document/page/image, entity, face and
-text-mention lists and applicable searches/grouped mentions. They always describe
-the returned record's creation. A face's creator is independent of its source's
-creator and its latest editor. Criteria combine with AND; repeated creator IDs
-within one criterion combine with OR.
+Creation criteria are shared by source/document/page/image, person/entity, face
+and text-mention lists and applicable searches/grouped mentions. They always
+describe the returned record's creation. A face's creator is independent of its
+source's creator and its latest editor. Criteria combine with AND; repeated
+creator IDs within one criterion combine with OR.
 
 | API query parameter | Browser URL key | Control |
 | --- | --- | --- |
@@ -537,14 +562,15 @@ Date bounds are inclusive; one bound or equal bounds are valid. The API requires
 an offset or UTC `Z` and rejects reversed intervals, invalid dates and empty
 creator lists. Controls show local time and preserve UTC timestamps, including
 microseconds, in copied URLs. Unknown creation fails an active creation criterion;
-user-only registrations do not match a creation API-key filter. Existing
-modification filters retain their separate meanings.
+user-only registrations do not match a creation API-key filter. Modification
+filters keep their separate meanings.
 
-These controls use the shared panel and active tags, including mobile collapse,
-individual removal, clear-all that preserves search, Back/Forward restoration
-and pagination reset. The scan editor sidebar has no creation filters. The legacy Weaviate adapter explicitly rejects
-creation filters with an unsupported-operation response rather than ignoring them.
-Creation sorting is unchanged.
+Documents and People show these controls in their **Created** group and the
+Person evidence panel includes them, with the shared active tags, individual
+removal, clear-all that preserves search, Back/Forward restoration and pagination
+reset (#128). The page editor has no creation filters. The Weaviate adapter
+rejects creation filters with an unsupported-operation response rather than
+ignoring them. People, documents and pages also sort by `created_at`.
 
 
 ### Viewer bottom page strip (#131)
@@ -554,27 +580,29 @@ selected in the right panel a single orange outer border, with no inner UI
 border. The current page keeps its double orange border, including when it also
 contains that person. The strip shows no per-page face or mention counters.
 
-Select a person in the viewer's right panel, then enable **[Person name] only**
+Select a person in the right panel, then enable **[Person name] only**
 in the strip header to show pages with an assigned face **or** a linked text
-mention for that person. The sidebar owns the identity; the strip has no person
-selector or active-filter tags. While enabled, the toggle follows changes to the
-selected person. Turn it off to restore all pages. Without a selected person it
-is disabled.
+mention for that person. The right panel owns the identity; the strip has no
+person selector or active-filter tags. While enabled, the toggle follows changes
+to the selected person. Turn it off to restore all pages. Without a selected
+person it reads **Person only** and is disabled. **Not verified only** limits the
+strip to pages that are not verified.
 
-The header stays on one line: document name, current/total page position,
-face and mention verification progress, then the person-only toggle and Sort.
-The name opens the document, and the position the current page, in the digital
-library in a new tab. It scrolls horizontally in narrow panes
-instead of wrapping or adding mobile filter rows. The position uses the stored
-page number and complete registered-page count, even while filtering.
+The header shows the page verification ring, the document name, the
+current/total page position and face and mention verification progress, then
+the person-only and Not verified only toggles and **Sort pages**; **Expand
+pages** sits at the end. The name opens the document, and the position the
+current page, in the digital library in a new tab. The header wraps in narrow
+panes. The position uses the stored page number and complete registered-page
+count, even while filtering.
 
 The filter stays within the current library/document and runs before pagination
-and counting. `selectedPerson` identifies the sidebar selection and
+and counting. `selectedPerson` identifies the right-panel selection and
 `gallery_person_only=on` enables the strip scope; both survive page-strip
-navigation, reload and history alongside `gallery_sort` / `gallery_dir`.
-Earlier `gallery_person=<id>` links restore that person in the sidebar with the
-scope enabled. A filtered-out current scan stays open; the strip does not fetch
-every batch trying to find it.
+navigation, reload and history alongside `gallery_not_verified`, `gallery_sort` and
+`gallery_dir`. A `gallery_person=<id>` link restores that person in the right
+panel with the scope enabled. A filtered-out current page stays open; the strip
+does not fetch every batch trying to find it.
 
 
 ### Expanded document pages (#140)
@@ -583,8 +611,8 @@ The bottom strip's **Expand pages** action switches the central viewer to a
 row-first thumbnail grid with vertical scrolling; **Collapse pages** restores
 the scan. Expansion is URL state (`pages_view=expanded`) and works through
 canonical page URLs and page-source redirects. Selecting a thumbnail returns
-to the viewer while preserving selected-person, person-only and gallery sort
-settings. Compact and expanded modes use the same document-scoped query,
+to the viewer while preserving selected-person, person-only, not-verified and
+page sort settings. Compact and expanded modes use the same document-scoped query,
 face-or-mention predicate, page totals, orange highlights and automatic
 pagination described above; expansion adds no new filters or counters.
 
@@ -592,28 +620,42 @@ pagination described above; expansion adds no new filters or counters.
 
 `Person` is a subtype of `Entity`, served like documents and pages over sources:
 the typed routes `/api/v1/people`, `/people/{entity_id}`, `/people:batch`,
-`/people/{entity_id}:merge(-batch)` and `/search-people` read and write only
-people and expose optional `first_name`, `middle_names`, `surname`, `birth_date`
-and `death_date` (full dates from `0001-01-01`, written strictly as
-`YYYY-MM-DD`; numbers, timestamps, date-times and bare years return 422). `/entities` and
-`/search-entities` keep the shared entity fields, filters and sorts; shared
-writes leave person fields unchanged.
+`/people/{target_entity_id}:merge(-batch)` and `/search-people` read and write
+only people and expose optional `first_name`, `middle_names`, `surname`,
+`birth_date`, `birth_date_precision`, `death_date` and `death_date_precision`.
+`/entities` and `/search-entities` keep the shared entity fields, filters and
+sorts; shared writes leave person fields unchanged.
+
+Life dates have a precision on Wikidata's scale (#213): 9 year, 10 month, 11 day.
+Requests write a date as `YYYY`, `YYYY-MM` or `YYYY-MM-DD` (from year 1); its
+format sets the precision unless `*_precision` gives a coarser one, never a finer
+one. Numbers, timestamps and date-times return 422, and a precision without its
+date is invalid. A date is stored as the first day of its period with its
+precision; responses render it at that precision (for example `1890` with
+`birth_date_precision: 9`), and both fields are null together. Death before
+birth returns 422 on create, patch, replace and merge, including against stored
+values; a death known only to its year or month fails only when that whole period
+precedes the birth.
 
 `/people` and `/search-people` accept inclusive `filter.birth_date_from`,
-`filter.birth_date_to`, `filter.death_date_from` and `filter.death_date_to`. A
-range never matches an unknown date, combines with other filters using AND, and
-a reversed or invalid range returns 422. `sort=surname` orders by surname, first
-name and then middle names, comparing all three case- and accent-insensitively
-before their exact text; `sort=birth_date` and `sort=death_date` compare
+`filter.birth_date_to`, `filter.death_date_from` and `filter.death_date_to` as
+full `YYYY-MM-DD` dates. They compare the stored period start, so a birth known
+only as `1890` matches a range that includes `1890-01-01`. A range never matches
+an unknown date, combines with other filters using AND, and a reversed or invalid
+range returns 422. `sort=surname` orders by surname, first name and then middle
+names, comparing all three case- and accent-insensitively before their exact
+text; `sort=birth_date` and `sort=death_date` compare the stored period starts
 chronologically and default to ascending. Unknown values sort last in both
 directions and the entity UUID breaks ties. `sort=name` keeps ordering by the
-display name. Death before birth returns 422 on create, patch, replace and
-merge, including against stored values.
+display name.
 
-The person editor accepts a full `YYYY-MM-DD` date or a bare year, which it
-sends as 1 January of that year; any other entry, such as a partly deleted
-date, shows an error and sends nothing. People shows the ranges as **Born from**, **Born to**, **Died from** and **Died
-to** date-only pickers (URL `born_from`, `born_to`, `died_from`, `died_to`, as
-`YYYY-MM-DD`, never converted to UTC times), with removable tags, and offers
-**Surname**, **Birth date** and **Death date** sorts. Weaviate stores the fields
-but rejects the date filters and these sorts.
+The profile's **Details** tab edits First name, Middle names, Surname, Born and
+Died. Each date takes `YYYY`, `YYYY-MM` or `YYYY-MM-DD` (a bare year of up to
+four digits is padded) with a **Year**/**Month**/**Day** precision select;
+precisions finer than the typed date are disabled, and choosing a coarser one
+shortens the date. Any other entry, such as a partly deleted date, shows an error
+and sends nothing. People's **Life dates** group shows **Born from**, **Born to**,
+**Died from** and **Died to** date-only pickers (URL `born_from`, `born_to`,
+`died_from`, `died_to`, as `YYYY-MM-DD`, never converted to UTC times), with
+removable tags, and Sort offers **Surname**, **Birth date** and **Death date**.
+Weaviate stores the fields but rejects the date filters and these sorts.
