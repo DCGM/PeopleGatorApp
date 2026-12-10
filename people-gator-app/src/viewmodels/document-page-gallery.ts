@@ -35,7 +35,8 @@ export function pageGalleryLabel(pageId: string, number?: number | null) {
 /**
  * Registered pages of exactly one library/document in the selected API order:
  * stored page number (default), unknowns last. Sidebar evidence filters do not
- * apply; only the explicit strip person setting narrows the registered pages.
+ * apply; only the strip's person, not-verified and with-annotations settings
+ * narrow the registered pages.
  */
 export function useDocumentPageGallery(
   library: MaybeRefOrGetter<string>,

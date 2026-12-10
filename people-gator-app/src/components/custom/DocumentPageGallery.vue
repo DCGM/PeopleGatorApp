@@ -86,10 +86,38 @@ const personLabel = computed(() =>
 const personHint = computed(() =>
   props.selectedPersonId ? personLabel.value : 'Select a person in the right panel to filter pages',
 )
-const personActive = computed(() => personOnly.value && Boolean(props.selectedPersonId))
-const activeFilterCount = computed(
-  () => [personActive.value, notVerifiedOnly.value, annotatedOnly.value].filter(Boolean).length,
-)
+// One definition per filter, rendered as inline toggles or as menu items.
+const filters = computed(() => [
+  {
+    key: 'person',
+    label: personLabel.value,
+    // The disabled state explains itself through the name and tooltip.
+    name: personHint.value,
+    hint: personHint.value,
+    icon: User,
+    class: 'min-w-0 max-w-36',
+    disabled: !props.selectedPersonId,
+    // Without a selected person the scope narrows nothing.
+    active: personOnly.value && Boolean(props.selectedPersonId),
+    set: (value: boolean) => (personOnly.value = value),
+  },
+  {
+    key: 'not-verified',
+    label: 'Not verified only',
+    icon: CircleDashed,
+    active: notVerifiedOnly.value,
+    set: (value: boolean) => (notVerifiedOnly.value = value),
+  },
+  {
+    key: 'annotated',
+    label: 'With annotations',
+    hint: 'Pages with a face or text mention',
+    icon: Highlighter,
+    active: annotatedOnly.value,
+    set: (value: boolean) => (annotatedOnly.value = value),
+  },
+])
+const activeFilterCount = computed(() => filters.value.filter((filter) => filter.active).length)
 
 watch(
   [list, expanded],
@@ -224,29 +252,20 @@ useAutomaticPagination({
             <!-- Wide header: filters inline. Narrow header: one menu holds them. -->
             <div class="hidden @[58rem]:contents" data-slot="page-filters-inline">
               <Toggle
-                :model-value="personActive"
+                v-for="filter in filters"
+                :key="filter.key"
+                :model-value="filter.active"
                 variant="outline"
                 size="sm"
-                class="min-w-0 max-w-36"
-                :disabled="!selectedPersonId"
-                :aria-label="personHint"
-                :title="personHint"
-                @update:model-value="personOnly = $event"
-                ><User aria-hidden="true" /><span class="truncate">{{ personLabel }}</span></Toggle
+                :class="filter.class"
+                :disabled="filter.disabled"
+                :aria-label="filter.name"
+                :title="filter.hint"
+                @update:model-value="filter.set"
+                ><component :is="filter.icon" aria-hidden="true" /><span class="truncate">{{
+                  filter.label
+                }}</span></Toggle
               >
-              <Toggle v-model="notVerifiedOnly" variant="outline" size="sm">
-                <CircleDashed aria-hidden="true" />
-                Not verified only
-              </Toggle>
-              <Toggle
-                v-model="annotatedOnly"
-                variant="outline"
-                size="sm"
-                title="Pages with a face or text mention"
-              >
-                <Highlighter aria-hidden="true" />
-                With annotations
-              </Toggle>
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
@@ -269,23 +288,18 @@ useAutomaticPagination({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" class="max-w-64">
                 <DropdownMenuCheckboxItem
-                  :model-value="personActive"
-                  :disabled="!selectedPersonId"
-                  :aria-label="personHint"
-                  @update:model-value="personOnly = $event"
+                  v-for="filter in filters"
+                  :key="filter.key"
+                  :model-value="filter.active"
+                  :disabled="filter.disabled"
+                  :aria-label="filter.name"
+                  :title="filter.hint"
+                  @update:model-value="filter.set"
                   @select.prevent
-                  ><User aria-hidden="true" /><span class="truncate">{{
-                    personLabel
+                  ><component :is="filter.icon" aria-hidden="true" /><span class="truncate">{{
+                    filter.label
                   }}</span></DropdownMenuCheckboxItem
                 >
-                <DropdownMenuCheckboxItem v-model="notVerifiedOnly" @select.prevent>
-                  <CircleDashed aria-hidden="true" />
-                  Not verified only
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuCheckboxItem v-model="annotatedOnly" @select.prevent>
-                  <Highlighter aria-hidden="true" />
-                  With annotations
-                </DropdownMenuCheckboxItem>
               </DropdownMenuContent>
             </DropdownMenu>
             <div v-if="sort && sortOptions" class="min-w-0 max-w-full sm:max-w-44">
