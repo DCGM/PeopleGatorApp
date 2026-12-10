@@ -7346,6 +7346,38 @@ export type RegisterFaceModelRouteApiV1FaceModelsPostResponses = {
 
 export type RegisterFaceModelRouteApiV1FaceModelsPostResponse = RegisterFaceModelRouteApiV1FaceModelsPostResponses[keyof RegisterFaceModelRouteApiV1FaceModelsPostResponses];
 
+export type DeleteFaceModelRouteApiV1FaceModelsModelStubDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Model Stub
+         *
+         * Registered stub; it may contain '/'.
+         */
+        model_stub: string;
+    };
+    query?: never;
+    url: '/api/v1/face-models/{model_stub}';
+};
+
+export type DeleteFaceModelRouteApiV1FaceModelsModelStubDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteFaceModelRouteApiV1FaceModelsModelStubDeleteError = DeleteFaceModelRouteApiV1FaceModelsModelStubDeleteErrors[keyof DeleteFaceModelRouteApiV1FaceModelsModelStubDeleteErrors];
+
+export type DeleteFaceModelRouteApiV1FaceModelsModelStubDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteFaceModelRouteApiV1FaceModelsModelStubDeleteResponse = DeleteFaceModelRouteApiV1FaceModelsModelStubDeleteResponses[keyof DeleteFaceModelRouteApiV1FaceModelsModelStubDeleteResponses];
+
 export type ListTextMentionsRouteApiV1TextMentionsGetData = {
     body?: never;
     path?: never;
