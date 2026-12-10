@@ -44,8 +44,8 @@ confirmation, and the **Edit …** buttons on **Details**.
 - Without an embedding service, Ada Novak's **Found faces** shows
   *Search failed. Check the modalities and model.* locally, so `24-merge-selection`
   is cropped to **Similar people**, and similar-face assignment uses Zora Cartographer.
-- The shared live demo currently runs an older build; its screens differ from the
-  manual until it is updated. Its `/scans?library=…&document=…` links work in both.
+- The manual points readers to the release at peoplegator.dev (guest browsing,
+  checked read-only) without links to particular documents, which change there.
 - Merging from the People list was not exercised; its labels come from the source.
 
 ## Reproduce

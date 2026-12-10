@@ -9,7 +9,7 @@ documents and link faces and text mentions to their identities.
 | [Deploy Manual](DEPLOY_MANUAL.md) | Operators who run previews, staging and production |
 | [Development Manual](DEVELOPMENT_MANUAL.md) | Contributors to the application and API |
 
-Try the [live demo](https://live-preview.peoplegator.dev) or browse the
+Try the current release at [peoplegator.dev](https://peoplegator.dev) or browse the
 [source code](../../README.md).
 
 These pages are generated from the repository's `docs/wiki/` and other Markdown

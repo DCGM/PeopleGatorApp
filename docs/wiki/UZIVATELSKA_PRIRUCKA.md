@@ -20,23 +20,15 @@ jak se zobrazují.
 | [Podobné tváře a slučování](user-manual/cs/PODOBNE_TVARE_A_SLUCOVANI.md) | Přiřadit podobné tváře a sloučit duplicitní osoby |
 | [Ověřování a opravy](user-manual/cs/OVEROVANI_A_OPRAVY.md) | Rozumět stavům přiřazení a ověřovat tváře, zmínky a stránky |
 
-## Vyzkoušejte živou ukázku
+## Vyzkoušejte si to
 
-Sdílená [živá ukázka](https://live-preview.peoplegator.dev) obsahuje sedm
-zpracovaných dokumentů. Otevřete některý z nich:
+Otevřete [peoplegator.dev](https://peoplegator.dev), aktuální vydání. Otevře se
+pro hosta, který může vyhledávat a prohlížet dokumenty, stránky a osoby.
+Pro přiřazování nebo ověřování dokladů klikněte vpravo nahoře na **Sign in**
+a přihlaste se vlastním účtem.
 
-| Knihovna | Dokument |
-| --- | --- |
-| svkhk | [6c50c29e-1994-46e6-b2ac-0289006fb764](https://live-preview.peoplegator.dev/scans?library=svkhk&document=6c50c29e-1994-46e6-b2ac-0289006fb764) |
-| knav | [2e31b2f2-7936-4234-bede-a6a2f9c452b5](https://live-preview.peoplegator.dev/scans?library=knav&document=2e31b2f2-7936-4234-bede-a6a2f9c452b5) |
-| svkhk | [6c466752-a299-4bde-a8b0-92a560976826](https://live-preview.peoplegator.dev/scans?library=svkhk&document=6c466752-a299-4bde-a8b0-92a560976826) |
-| svkhk | [1faae15d-13ed-4ca5-ac61-6a085a48de33](https://live-preview.peoplegator.dev/scans?library=svkhk&document=1faae15d-13ed-4ca5-ac61-6a085a48de33) |
-| svkhk | [e5acee37-b093-41aa-9656-d7477f8c2730](https://live-preview.peoplegator.dev/scans?library=svkhk&document=e5acee37-b093-41aa-9656-d7477f8c2730) |
-| knav | [3aa8d947-24a8-40b0-981c-a3b9cea401e6](https://live-preview.peoplegator.dev/scans?library=knav&document=3aa8d947-24a8-40b0-981c-a3b9cea401e6) |
-| knav | [b67494e1-4eb3-4ecd-bc99-405721f778e9](https://live-preview.peoplegator.dev/scans?library=knav&document=b67494e1-4eb3-4ecd-bc99-405721f778e9) |
-
-Ukázková anotovaná stránka:
-[svkhk · 6c50c29e… · stránka 2a484f45…](https://live-preview.peoplegator.dev/libraries/svkhk/documents/6c50c29e-1994-46e6-b2ac-0289006fb764/pages/2a484f45-2393-11ed-afbf-00155d01210b).
+Dokumenty se tam s pokračujícím zpracováním mění, proto příručka neodkazuje
+na konkrétní dokumenty; najdete je hledáním v **Documents**.
 
 Snímky obrazovky v příručce používají smyšlená ukázková data, například osoby
 Ada Novak a Zora Cartographer a knihovnu `preview-mzk`.

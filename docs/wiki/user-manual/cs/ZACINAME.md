@@ -2,8 +2,9 @@
 
 ## Přihlášení
 
-Sdílená živá ukázka se otevře bez přihlášení. Jiné instalace mohou nejprve
-zobrazit **Sign in to PeopleGator**:
+[peoplegator.dev](https://peoplegator.dev) se otevře pro hosta, který může jen
+prohlížet. Pro úpravy klikněte vpravo nahoře na **Sign in**. Jiné instalace se
+mohou rovnou otevřít na stránce **Sign in to PeopleGator**:
 
 1. Zadejte **Username** a **Password**, které jste dostali od správce.
 2. Klikněte na **Sign in**. Otevře se seznam **Documents**.

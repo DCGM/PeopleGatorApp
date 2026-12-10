@@ -2,8 +2,9 @@
 
 ## Sign in
 
-The shared live demo opens without signing in. Other installations may first show
-**Sign in to PeopleGator**:
+[peoplegator.dev](https://peoplegator.dev) opens as a guest, who can only browse.
+To edit, click **Sign in** at the top right. Other installations may open
+directly on **Sign in to PeopleGator**:
 
 1. Enter your **Username** and **Password** from the administrator.
 2. Click **Sign in**. The **Documents** list opens.

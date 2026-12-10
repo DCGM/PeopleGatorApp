@@ -16,23 +16,14 @@ link it to the right person and confirm the result.
 | [Similar faces and merging](user-manual/en/SIMILAR_FACES_AND_MERGING.md) | Assign look-alike faces and merge duplicate people |
 | [Verifying and correcting](user-manual/en/VERIFYING_AND_CORRECTING.md) | Understand link states and verify faces, mentions and pages |
 
-## Try it in the live demo
+## Try it
 
-The shared [live demo](https://live-preview.peoplegator.dev) contains seven
-processed documents. Open one:
+Open [peoplegator.dev](https://peoplegator.dev), the current release. It opens as
+a guest, who can search and browse documents, pages and people. To link or verify
+evidence, click **Sign in** at the top right and use your own account.
 
-| Library | Document |
-| --- | --- |
-| svkhk | [6c50c29e-1994-46e6-b2ac-0289006fb764](https://live-preview.peoplegator.dev/scans?library=svkhk&document=6c50c29e-1994-46e6-b2ac-0289006fb764) |
-| knav | [2e31b2f2-7936-4234-bede-a6a2f9c452b5](https://live-preview.peoplegator.dev/scans?library=knav&document=2e31b2f2-7936-4234-bede-a6a2f9c452b5) |
-| svkhk | [6c466752-a299-4bde-a8b0-92a560976826](https://live-preview.peoplegator.dev/scans?library=svkhk&document=6c466752-a299-4bde-a8b0-92a560976826) |
-| svkhk | [1faae15d-13ed-4ca5-ac61-6a085a48de33](https://live-preview.peoplegator.dev/scans?library=svkhk&document=1faae15d-13ed-4ca5-ac61-6a085a48de33) |
-| svkhk | [e5acee37-b093-41aa-9656-d7477f8c2730](https://live-preview.peoplegator.dev/scans?library=svkhk&document=e5acee37-b093-41aa-9656-d7477f8c2730) |
-| knav | [3aa8d947-24a8-40b0-981c-a3b9cea401e6](https://live-preview.peoplegator.dev/scans?library=knav&document=3aa8d947-24a8-40b0-981c-a3b9cea401e6) |
-| knav | [b67494e1-4eb3-4ecd-bc99-405721f778e9](https://live-preview.peoplegator.dev/scans?library=knav&document=b67494e1-4eb3-4ecd-bc99-405721f778e9) |
-
-An annotated example page:
-[svkhk · 6c50c29e… · page 2a484f45…](https://live-preview.peoplegator.dev/libraries/svkhk/documents/6c50c29e-1994-46e6-b2ac-0289006fb764/pages/2a484f45-2393-11ed-afbf-00155d01210b).
+The documents there change as processing continues, so this manual does not link
+to particular ones; find them with **Documents** search.
 
 The screenshots in this manual use synthetic sample data, such as the people
 Ada Novak and Zora Cartographer and the library `preview-mzk`.
