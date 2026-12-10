@@ -1,7 +1,17 @@
-# Self-hosted production
+# Self-hosted deployment
 
-This page is for operators who run PeopleGatorApp on their own server with Docker
-Compose, without the CI deployments.
+Run PeopleGatorApp on your own server with Docker Compose. This is the main way to
+install it; you need no GitHub CI or self-hosted runners.
+
+## What you need
+
+- A Linux server with Docker and Docker Compose.
+- A domain name pointing to the server.
+- [Traefik](https://doc.traefik.io/traefik/) on the server, attached to a Docker
+  network (default `web`), with HTTPS certificates (default resolver
+  `tlschallenge`).
+- Somewhere to build the images: the server itself or a build machine with access
+  to an image registry.
 
 ## The Compose stack
 
@@ -48,6 +58,13 @@ Running `up -d` again repeats the migration safely and keeps the
 
 The frontend is built for same-origin routing, so one image tag serves every
 environment.
+
+## Update to a new version
+
+1. Check out the new version and set a new `IMAGE_TAG` in your env file.
+2. Back up the database ([Database operations](DATABASE_OPERATIONS.md#back-up-and-restore)).
+3. Build and push, then pull and start, as in steps 3 and 4 above. The `migrate`
+   service updates the database before the new API starts.
 
 ## Settings
 

@@ -124,13 +124,12 @@ docker compose --project-directory . -p people-gator-production-backup \
 Set `BACKUP_PUBLISHER_CONFIG` (private file path), `BACKUP_DATABASE_NETWORK`
 and `BACKUP_AT_UTC` before the command. Other settings: `BACKUP_RETRY_SECONDS`
 (300), `BACKUP_TEMP_SIZE` (`2g`), `BACKUP_RUN_UID` and `BACKUP_RUN_GID` (0,
-which is your own user on rootless Docker). For the live preview host, add
-`-f compose.live-preview.yaml` before the agent file and omit `-p`.
+which is your own user on rootless Docker).
 
 To run one backup by hand, stop the agent, run it once, then start it again:
 
 ```sh
-a="-f compose.live-preview.yaml -f deploy/backup/compose.agent.yaml --profile backups"
+a="--project-directory . -p people-gator-production-backup -f deploy/backup/compose.agent.yaml --profile backups"
 docker compose $a stop backup-agent
 docker compose $a run --rm --no-deps backup-agent \
   publish --config /run/backup-publisher.json --lock-file /state/agent/controller.lock

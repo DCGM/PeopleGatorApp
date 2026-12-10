@@ -83,4 +83,4 @@ The `ci.yml` workflow runs, in parallel: the browser app's type check and tests;
 the API tests in six parts against PostgreSQL; a smoke test that migrates and
 seeds a fresh database twice; the deployment utility and wiki tests. It then
 builds the Docker images and deploys the PR preview
-([How deployment works](../deploy-manual/HOW_DEPLOYMENT_WORKS.md)).
+([Previews and releases](../deploy-manual/HOW_DEPLOYMENT_WORKS.md)).

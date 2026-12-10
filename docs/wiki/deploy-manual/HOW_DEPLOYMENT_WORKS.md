@@ -1,7 +1,9 @@
-# How deployment works
+# Previews and releases (CI/CD)
 
-This page is for operators who want to know what CI does after a push: which
-jobs run, where they run and in what order a deployment happens.
+How the project's own CI deploys pull request previews, staging and production
+releases: which jobs run, where they run and in what order a deployment happens.
+You need this only for the project's servers; your own installation uses
+[Self-hosted deployment](SELF_HOSTED.md).
 
 ## CI/CD deployments
 

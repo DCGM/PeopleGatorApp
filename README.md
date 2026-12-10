@@ -84,7 +84,6 @@ deploy/                    Deployment entry points and operator files
 .github/workflows/         CI: tests, image publication, preview/staging/release deploys
 .github/actions/           Deploy-tools setup action
 compose.dev.yaml           Development stack with Compose Watch
-compose.live-preview.yaml  Existing shared live-preview deployment
 compose.prod.yaml          Production stack (API, frontend, database) behind external Traefik
 AGENTS.md                  Required implementation workflow and feature conventions
 ```

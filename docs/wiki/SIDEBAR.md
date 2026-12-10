@@ -20,11 +20,12 @@
 **Deploy Manual**
 
 - [Deploy Manual](deploy-manual/DEPLOY_MANUAL.md)
-  - [How deployment works](deploy-manual/HOW_DEPLOYMENT_WORKS.md)
+  - [Self-hosted deployment](deploy-manual/SELF_HOSTED.md)
+  - [Local deployment](deploy-manual/LOCAL_DEPLOYMENT.md)
+  - [Previews and releases](deploy-manual/HOW_DEPLOYMENT_WORKS.md)
   - [First-time setup](deploy-manual/FIRST_TIME_SETUP.md)
   - [GitHub variables and secrets](deploy-manual/GITHUB_SETUP.md)
   - [Operations](deploy-manual/OPERATIONS.md)
-  - [Self-hosted production](deploy-manual/SELF_HOSTED.md)
   - [API settings](deploy-manual/CONFIGURATION.md)
   - [Database operations](deploy-manual/DATABASE_OPERATIONS.md)
   - [Monitoring](deploy-manual/MONITORING.md)

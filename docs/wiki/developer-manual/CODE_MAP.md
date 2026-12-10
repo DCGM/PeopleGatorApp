@@ -10,7 +10,7 @@ people-gator-api/        HTTP API (Python, FastAPI), migrations and backend test
 deploy/                  Deployment utility, shared infrastructure, runners, backup worker
 docs/wiki/               All documentation (this wiki)
 docs/evidence/           Screenshot evidence for pull requests
-compose.*.yaml           Docker Compose stacks: development, live preview, production
+compose.*.yaml           Docker Compose stacks for development and production
 .github/workflows/ci.yml The single CI/CD workflow
 AGENTS.md                Rules every change must follow
 CONTRIBUTING.md          How to work on an issue and open a pull request
