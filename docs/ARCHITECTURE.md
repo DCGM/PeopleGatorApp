@@ -3,6 +3,50 @@
 This guide describes the checked-in implementation. The deployed environment's
 data, credentials and enabled optional services can differ.
 
+## System overview
+
+```mermaid
+flowchart LR
+  subgraph clients [Clients]
+    Browser["Browser<br/>reviewers and annotators"]
+    Pipelines["Ingestion clients<br/>OCR, face detection, imports"]
+  end
+  Proxy["Traefik<br/>HTTP routing"]
+  subgraph app [PeopleGator]
+    Frontend["Frontend<br/>Vue app, static files"]
+    API["API<br/>FastAPI"]
+  end
+  DB[("PostgreSQL + pgvector<br/>identities, evidence, vectors")]
+  Storage[("Object storage, local or S3<br/>page images, layouts, face crops, users file")]
+  Embed["Embedding service"]
+  Translate["OpenRouter translation"]
+  Telemetry["OpenTelemetry backend"]
+  RUM["OpenObserve RUM"]
+  Backup["Backup worker"]
+  BackupStore[("S3 backup bucket")]
+
+  Browser --> Proxy
+  Pipelines -- "API key" --> Proxy
+  Proxy -- "app pages" --> Frontend
+  Proxy -- "/api, /token, /docs" --> API
+  API --> DB
+  API --> Storage
+  API -.-> Embed
+  API -.-> Translate
+  API -.-> Telemetry
+  Browser -.-> RUM
+  Backup -.-> DB
+  Backup -.-> BackupStore
+```
+
+The browser loads the Vue app and calls the API on the same host; ingestion
+clients call the API directly with API keys. PostgreSQL holds identities,
+evidence, links and face vectors; files such as page images, layouts, cached face
+crops and the users file live in object storage. Dashed lines are optional: the
+embedding and translation services, telemetry, browser monitoring and the
+scheduled backup worker. In local development Vite serves the app and the API
+runs as a native process (see [Development](DEVELOPMENT.md)).
+
 ## Modules and request flow
 
 The API entry point is
@@ -23,6 +67,49 @@ refresh (`/token/login`, `/token/refresh`) and JWK/OpenID discovery
 | `persistence/weaviate/` | Optional adapter, collections and backend queries |
 | `filesystem/`, `media/` | Storage interface, local/S3 adapters, page layouts, images, OCR spans and face crops |
 | `seeding/`, `cli/`, `alembic/`, `backup/` | Synthetic fixtures, operator commands, reviewed migrations and the standalone PostgreSQL backup worker |
+
+```mermaid
+flowchart TB
+  subgraph entry [Entry points]
+    direction LR
+    app["app.py<br/>API server"]
+    cli["cli<br/>migrate, check, seed"]
+  end
+  subgraph http [HTTP]
+    routes["routes/v1<br/>endpoints, scopes, errors"]
+  end
+  subgraph logic [Application logic]
+    direction LR
+    media["media<br/>images, layouts, OCR spans, face crops"]
+    services["services<br/>sign-in, shared clients, external services"]
+    seeding["seeding<br/>synthetic fixtures"]
+  end
+  subgraph contracts [Contracts]
+    direction LR
+    db["persistence/contracts.py<br/>Database and repositories"]
+    fs["filesystem<br/>Filesystem contract"]
+  end
+  subgraph adapters [Adapters]
+    direction LR
+    postgres[("PostgreSQL")]
+    weaviate[("Weaviate, optional")]
+    local[("Local files")]
+    s3[("S3")]
+  end
+  app --> routes
+  cli --> seeding
+  routes --> logic
+  routes --> contracts
+  logic --> contracts
+  contracts -. implemented by .-> adapters
+  cli -- "migrations (alembic)" --> postgres
+```
+
+Each layer uses the ones below it. Routes, media and seeds reach data only
+through the two contracts; `services` creates the configured adapters, and only
+it and the database CLI import an adapter directly. `schemas/`, `settings.py` and
+`utils/` are shared by every layer. `backup/` is a separate worker that imports
+nothing from the application.
 
 Routes receive `DatabaseDependency`; services and seeds use repositories rather
 than exposing SQLAlchemy sessions or backend clients across that boundary.
@@ -120,6 +207,22 @@ from OpenAPI;
 `src/viewmodels/` owns screen state, filters, assignment and presentation logic.
 Views compose `components/custom/` and shadcn-vue primitives in `components/ui/`.
 
+```mermaid
+flowchart TB
+  router["router<br/>routes and sign-in guard"] --> views["views<br/>screens"]
+  views --> components["components/custom<br/>application components"]
+  components --> ui["components/ui<br/>shadcn-vue primitives"]
+  views --> viewmodels["viewmodels<br/>screen state, filters, annotation logic"]
+  components --> viewmodels
+  viewmodels --> query["query<br/>transport, sign-in, queries, mutations"]
+  components --> query
+  query --> client["client<br/>generated OpenAPI SDK"]
+  client --> API(["PeopleGator API"])
+```
+
+Arrows show the main direction of use; `lib/` and `composables/` hold helpers
+shared by every layer.
+
 TanStack Vue Query caches server state. Filters and searches are synchronized
 with router query parameters; changes reset cursor pagination and select a new
 cache entry. Page media uses managed object URLs. Mutations refresh dependent
@@ -139,5 +242,19 @@ use one database and storage volume per PR and immutable image digests. The
 deployed commit's checkout with GitHub Environment settings, also runs staging
 and tagged releases. Secrets stay in GitHub Environments and host state
 directories.
+```mermaid
+flowchart LR
+  PR["Pull request"] --> CI
+  Main["Push to main"] --> CI
+  Tag["v* tag"] --> CI
+  CI["GitHub Actions ci.yml<br/>tests, images, wiki check"] --> GHCR[("GHCR images")]
+  CI -- "main only" --> Wiki["GitHub wiki"]
+  CI --> Runners["Self-hosted runners<br/>people-gator-deploy"]
+  GHCR --> Runners
+  Runners --> Preview["PR preview<br/>synthetic seed"]
+  Runners --> Staging["Staging<br/>staging.peoplegator.dev"]
+  Runners --> Production["Production<br/>peoplegator.dev"]
+```
+
 See [Deployment](DEPLOYMENT.md) and
 [Observability](OBSERVABILITY.md).
