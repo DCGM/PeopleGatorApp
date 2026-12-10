@@ -9,12 +9,12 @@ link it to the right person and confirm the result.
 
 | Chapter | You will learn to |
 | --- | --- |
-| [Getting started](user-manual/en/GETTING_STARTED.md) | Sign in, move between Documents and People, read the top bar |
-| [Documents and pages](user-manual/en/DOCUMENTS_AND_PAGES.md) | Find a document, filter the list and work in the page editor |
-| [People and profiles](user-manual/en/PEOPLE_AND_PROFILES.md) | Find a person and read their faces, mentions, details and statistics |
-| [Linking faces and mentions](user-manual/en/LINKING_FACES_AND_MENTIONS.md) | Link, reassign, unassign or delete evidence and create a new person |
-| [Similar faces and merging](user-manual/en/SIMILAR_FACES_AND_MERGING.md) | Assign look-alike faces and merge duplicate people |
-| [Verifying and correcting](user-manual/en/VERIFYING_AND_CORRECTING.md) | Understand link states and verify faces, mentions and pages |
+| [Getting started](en/GETTING_STARTED.md) | Sign in, move between Documents and People, read the top bar |
+| [Documents and pages](en/DOCUMENTS_AND_PAGES.md) | Find a document, filter the list and work in the page editor |
+| [People and profiles](en/PEOPLE_AND_PROFILES.md) | Find a person and read their faces, mentions, details and statistics |
+| [Linking faces and mentions](en/LINKING_FACES_AND_MENTIONS.md) | Link, reassign, unassign or delete evidence and create a new person |
+| [Similar faces and merging](en/SIMILAR_FACES_AND_MERGING.md) | Assign look-alike faces and merge duplicate people |
+| [Verifying and correcting](en/VERIFYING_AND_CORRECTING.md) | Understand link states and verify faces, mentions and pages |
 
 ## Try it
 

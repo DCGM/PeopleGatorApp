@@ -116,7 +116,7 @@ reassignment and cascade deletion. Run the normal migrate/check commands before
 starting this application revision; bootstrap alone cannot upgrade retained tables.
 Back up the retained database and matching storage first. Downgrade discards
 portrait preferences but preserves people and evidence. See
-[person portraits](PERSON_THUMBNAILS.md) for PATCH, selection and lifecycle details.
+[person portraits](../api-manual/PERSON_THUMBNAILS.md) for PATCH, selection and lifecycle details.
 
 Later revisions change retained data as follows; all preserve record identities:
 

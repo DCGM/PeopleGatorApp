@@ -3,7 +3,7 @@
 This guide explains what the repository tests today, how to run those checks,
 which tests to write for a change and where future coverage would be useful.
 Use [Development](DEVELOPMENT.md#test-stores-and-validation) for environment and
-disposable-store setup, and [Contributing](../CONTRIBUTING.md) for the issue and
+disposable-store setup, and [Contributing](../../../CONTRIBUTING.md) for the issue and
 pull-request workflow.
 
 ## Goals and boundaries
@@ -29,15 +29,15 @@ every endpoint, browser journey or deployment works.
 
 | Area | What is tested and how | Representative sources |
 | --- | --- | --- |
-| Frontend state and transport | Vitest exercises filters, URL serialization, cursor pagination, assignment state and generated-client credential selection. Query tests use fake responses or mocked transport; they do not contact a live API. | [Document filters](../people-gator-app/src/__tests__/document-filters.spec.ts), [client authentication](../people-gator-app/src/__tests__/client-auth-methods.spec.ts), [cursor query](../people-gator-app/src/__tests__/search-cursor-query.spec.ts) |
-| Frontend interactions and media | Vue Test Utils mounts components in jsdom. Tests exercise active tags, mobile collapse state, keyboard selection, navigation links and object-URL cleanup. Query/viewmodel data, viewport signals or browser APIs are mocked where needed. | [Filter view](../people-gator-app/src/__tests__/PeopleProcessingFiltersView.spec.ts), [person detail](../people-gator-app/src/__tests__/PersonDetailView.spec.ts), [object URLs](../people-gator-app/src/__tests__/ObjectUrl.spec.ts), [Vitest configuration](../people-gator-app/vitest.config.ts) |
-| Schemas and HTTP contracts | pytest validates request/response rules, OpenAPI routes and query parameters. In-process FastAPI clients exercise selected validation and upload behavior with dependency overrides. Some route tests inspect OpenAPI without executing a request. | [Schema contracts](../people-gator-api/tests/services/persistence/test_schema_contracts.py), [media routes](../people-gator-api/tests/routes/test_media_routes.py), [query dependencies](../people-gator-api/tests/routes/test_query_dependencies.py) |
-| Authentication and scopes | Service tests use temporary credential files and real token signing/verification for login, refresh and failure cases. HTTP API-key tests exercise credential selection, revocation and scope failures with fake repositories. Bearer HTTP tests sign real tokens and fail on any database access. | [JWT service](../people-gator-api/tests/services/test_auth_service.py), [HTTP authentication](../people-gator-api/tests/services/test_api_key_auth.py), [bearer HTTP](../people-gator-api/tests/services/test_bearer_auth_http.py) |
-| PostgreSQL behavior | Opt-in integration tests exercise real repositories, search, filters, cursors, evidence changes, processing metadata and transaction rollback. Concurrency examples include API-key registration and annotation updates. Separate SQL-shape tests use mocked sessions to inspect bounded search/HNSW queries; those are not performance benchmarks. | [Repository round trip](../people-gator-api/tests/services/persistence/test_postgres_integration.py), [processing metadata](../people-gator-api/tests/services/persistence/test_entity_touch_integration.py), [merge rollback](../people-gator-api/tests/services/persistence/test_postgres_entity_merge.py), [HNSW query tests](../people-gator-api/tests/services/persistence/test_postgres_hnsw.py) |
-| Migrations and schema validation | Opt-in tests migrate disposable PostgreSQL stores, repeat migration, detect drift, preserve bootstrap data and exercise rollback. Schema validation is also tested with a restricted runtime role. | [Schema validation](../people-gator-api/tests/services/persistence/test_postgres_schema_validation.py), [bootstrap adoption](../people-gator-api/tests/services/persistence/test_bootstrap_adoption.py) |
-| Synthetic preview and media | Seed tests migrate isolated schemas, use real local files and query repositories/media services. They cover vectors, filters, OCR spans, crops, rerun/edit preservation and interrupted checkpoints. Selected HTTP tests use real PostgreSQL with an overridden authentication context. Media unit tests use generated image bytes and fake storage to exercise cache/error paths. | [Preview seed suite](../people-gator-api/tests/services/persistence/test_preview_seed.py), [page images](../people-gator-api/tests/services/media/test_page_image.py), [OCR spans](../people-gator-api/tests/services/media/test_text_mention_span_service.py), [seed guide](PREVIEW_SEEDING.md) |
-| Storage and optional adapters | Local filesystem tests use temporary files; S3 tests use mocked clients. Weaviate repository/client tests use fakes, with a separate opt-in test against a disposable live Weaviate server. Passing mock tests does not establish live S3 or Weaviate compatibility. | [Local storage](../people-gator-api/tests/services/filesystem/test_local.py), [S3 adapter](../people-gator-api/tests/services/filesystem/test_s3.py), [live Weaviate](../people-gator-api/tests/services/persistence/test_weaviate_link_integration.py) |
-| Deployment utility and observability | unittest checks PR/staging/release lifecycles with scripted GitHub responses and recording Docker adapters, real files, locks and ordering. Configuration tests cover the `DEPLOY_*` settings and the private files generated from secrets. Workflow tests parse `ci.yml`, execute every deploy step against a stub executable and parse the recorded commands with the real CLI; runner-guard tests run the job-started hook against a disposable Git origin; adapter tests use a fake Docker binary for context, credential and cancellation cleanup. Compose files, including the operator-run `deploy/infrastructure` stack, are rendered by the real CLI. Database isolation, the shared-PostgreSQL prerequisite check against a real daemon and database-only snapshot preservation run in CI. S3 snapshot restore and the database runtime image gate are local opt-in Docker checks; CI uses no secrets or external services. No tests deploy to a real host. | [Package tests](../deploy/people-gator-deploy/tests/), [utility guide](../deploy/people-gator-deploy/README.md#development) |
+| Frontend state and transport | Vitest exercises filters, URL serialization, cursor pagination, assignment state and generated-client credential selection. Query tests use fake responses or mocked transport; they do not contact a live API. | [Document filters](../../../people-gator-app/src/__tests__/document-filters.spec.ts), [client authentication](../../../people-gator-app/src/__tests__/client-auth-methods.spec.ts), [cursor query](../../../people-gator-app/src/__tests__/search-cursor-query.spec.ts) |
+| Frontend interactions and media | Vue Test Utils mounts components in jsdom. Tests exercise active tags, mobile collapse state, keyboard selection, navigation links and object-URL cleanup. Query/viewmodel data, viewport signals or browser APIs are mocked where needed. | [Filter view](../../../people-gator-app/src/__tests__/PeopleProcessingFiltersView.spec.ts), [person detail](../../../people-gator-app/src/__tests__/PersonDetailView.spec.ts), [object URLs](../../../people-gator-app/src/__tests__/ObjectUrl.spec.ts), [Vitest configuration](../../../people-gator-app/vitest.config.ts) |
+| Schemas and HTTP contracts | pytest validates request/response rules, OpenAPI routes and query parameters. In-process FastAPI clients exercise selected validation and upload behavior with dependency overrides. Some route tests inspect OpenAPI without executing a request. | [Schema contracts](../../../people-gator-api/tests/services/persistence/test_schema_contracts.py), [media routes](../../../people-gator-api/tests/routes/test_media_routes.py), [query dependencies](../../../people-gator-api/tests/routes/test_query_dependencies.py) |
+| Authentication and scopes | Service tests use temporary credential files and real token signing/verification for login, refresh and failure cases. HTTP API-key tests exercise credential selection, revocation and scope failures with fake repositories. Bearer HTTP tests sign real tokens and fail on any database access. | [JWT service](../../../people-gator-api/tests/services/test_auth_service.py), [HTTP authentication](../../../people-gator-api/tests/services/test_api_key_auth.py), [bearer HTTP](../../../people-gator-api/tests/services/test_bearer_auth_http.py) |
+| PostgreSQL behavior | Opt-in integration tests exercise real repositories, search, filters, cursors, evidence changes, processing metadata and transaction rollback. Concurrency examples include API-key registration and annotation updates. Separate SQL-shape tests use mocked sessions to inspect bounded search/HNSW queries; those are not performance benchmarks. | [Repository round trip](../../../people-gator-api/tests/services/persistence/test_postgres_integration.py), [processing metadata](../../../people-gator-api/tests/services/persistence/test_entity_touch_integration.py), [merge rollback](../../../people-gator-api/tests/services/persistence/test_postgres_entity_merge.py), [HNSW query tests](../../../people-gator-api/tests/services/persistence/test_postgres_hnsw.py) |
+| Migrations and schema validation | Opt-in tests migrate disposable PostgreSQL stores, repeat migration, detect drift, preserve bootstrap data and exercise rollback. Schema validation is also tested with a restricted runtime role. | [Schema validation](../../../people-gator-api/tests/services/persistence/test_postgres_schema_validation.py), [bootstrap adoption](../../../people-gator-api/tests/services/persistence/test_bootstrap_adoption.py) |
+| Synthetic preview and media | Seed tests migrate isolated schemas, use real local files and query repositories/media services. They cover vectors, filters, OCR spans, crops, rerun/edit preservation and interrupted checkpoints. Selected HTTP tests use real PostgreSQL with an overridden authentication context. Media unit tests use generated image bytes and fake storage to exercise cache/error paths. | [Preview seed suite](../../../people-gator-api/tests/services/persistence/test_preview_seed.py), [page images](../../../people-gator-api/tests/services/media/test_page_image.py), [OCR spans](../../../people-gator-api/tests/services/media/test_text_mention_span_service.py), [seed guide](PREVIEW_SEEDING.md) |
+| Storage and optional adapters | Local filesystem tests use temporary files; S3 tests use mocked clients. Weaviate repository/client tests use fakes, with a separate opt-in test against a disposable live Weaviate server. Passing mock tests does not establish live S3 or Weaviate compatibility. | [Local storage](../../../people-gator-api/tests/services/filesystem/test_local.py), [S3 adapter](../../../people-gator-api/tests/services/filesystem/test_s3.py), [live Weaviate](../../../people-gator-api/tests/services/persistence/test_weaviate_link_integration.py) |
+| Deployment utility and observability | unittest checks PR/staging/release lifecycles with scripted GitHub responses and recording Docker adapters, real files, locks and ordering. Configuration tests cover the `DEPLOY_*` settings and the private files generated from secrets. Workflow tests parse `ci.yml`, execute every deploy step against a stub executable and parse the recorded commands with the real CLI; runner-guard tests run the job-started hook against a disposable Git origin; adapter tests use a fake Docker binary for context, credential and cancellation cleanup. Compose files, including the operator-run `deploy/infrastructure` stack, are rendered by the real CLI. Database isolation, the shared-PostgreSQL prerequisite check against a real daemon and database-only snapshot preservation run in CI. S3 snapshot restore and the database runtime image gate are local opt-in Docker checks; CI uses no secrets or external services. No tests deploy to a real host. | [Package tests](../../../deploy/people-gator-deploy/tests/), [utility guide](../deploy-manual/DEPLOYMENT_UTILITY.md#development) |
 
 Type checking and compilation catch contract/type/build errors; they are not
 behavioral test suites. The frontend currently has no configured real-browser
@@ -49,7 +49,7 @@ for manual checks until those journeys have browser automation.
 For frontend features or user-visible frontend changes, record actual browser
 checks and embed labeled desktop **and** mobile screenshots of each major changed
 screen/component and relevant state in the PR, following the
-[PR evidence policy](../CONTRIBUTING.md#writing-a-pull-request). Use the running
+[PR evidence policy](../../../CONTRIBUTING.md#writing-a-pull-request). Use the running
 synthetic instance at the PR revision. Screenshots show appearance; they do not
 replace automated tests or establish interaction/accessibility results. Required
 capture blockers keep the PR draft.
@@ -113,7 +113,7 @@ The ordinary S3 adapter tests do not need a real bucket.
 PYTHONPATH=deploy/people-gator-deploy/src python3 -B -m unittest discover -s deploy/people-gator-deploy/tests -v
 ```
 
-The [utility guide](../deploy/people-gator-deploy/README.md#development) explains
+The [utility guide](../deploy-manual/DEPLOYMENT_UTILITY.md#development) explains
 `PREVIEW_TEST_POSTGRES_CONTAINER` for actual database-isolation checks,
 `STAGING_TEST_DATABASE_PORT` (with `STAGING_TEST_POSTGRES_CONTAINER`) for
 database-only snapshot checks and `STAGING_TEST_IMAGE` for the staging runtime
@@ -209,7 +209,7 @@ the CI options.
 
 ### What CI runs
 
-The [CI workflow](../.github/workflows/ci.yml) runs for pull requests, pushes to
+The [CI workflow](../../../.github/workflows/ci.yml) runs for pull requests, pushes to
 `main`, `v*` tags and manual runs (a daily scheduled run only prunes previews):
 
 1. Frontend dependency installation, type checking and the Vitest suite.
@@ -228,7 +228,7 @@ The [CI workflow](../.github/workflows/ci.yml) runs for pull requests, pushes to
 5. The `wiki` job runs the wiki builder's tests and `python3 docs/wiki/publish.py
    check`, which fails on broken files or anchors in the published guides. After
    a push to `main`, `publish-wiki` publishes the build to the GitHub wiki (see
-   [Wiki publishing](wiki/README.md)).
+   [Wiki publishing](WIKI_PUBLISHING.md)).
 6. After frontend/backend checks pass, production image builds; same-repository
    events publish them to GHCR as `sha-<commit>`. Forks receive checks and a
    build without publication.
@@ -238,7 +238,7 @@ The [CI workflow](../.github/workflows/ci.yml) runs for pull requests, pushes to
 There is no automated browser journey, performance threshold or coverage
 percentage gate in that workflow. Image publication and deployment have their
 own failure modes; passing behavioral tests alone does not mean a preview has
-deployed successfully. See [Deployment](DEPLOYMENT.md#cicd-deployments).
+deployed successfully. See [Deployment](../deploy-manual/DEPLOYMENT.md#cicd-deployments).
 
 ## When to write each kind of test
 
@@ -250,7 +250,7 @@ deployed successfully. See [Deployment](DEPLOYMENT.md#cicd-deployments).
 | API requests, responses or access rules | Route/contract tests for schemas, statuses and scope enforcement. Use real HTTP authentication plus persistence integration when correctness spans credential verification and stored actor metadata; explain any dependency override. |
 | Persistence, search or evidence relationships | PostgreSQL integration tests for filters, ranking/order, query-bound cursors, constraints, assignment/verification transitions and rollback. Add concurrent cases when a change depends on locking or conflict handling. |
 | Schema or migrations | Migration/schema tests for fresh stores and supported existing-data upgrades, repeated execution, drift rejection and rollback. Verify restricted runtime access where permissions are affected. |
-| Preview seed or visible/data contracts | Extend the maintained seed scenario and its integration tests in the same change. Query the actual feature/media and retain rerun/edit-preservation and interrupted-checkpoint coverage. Follow [AGENTS.md](../AGENTS.md). |
+| Preview seed or visible/data contracts | Extend the maintained seed scenario and its integration tests in the same change. Query the actual feature/media and retain rerun/edit-preservation and interrupted-checkpoint coverage. Follow [AGENTS.md](../../../AGENTS.md). |
 | Media/storage behavior | Generated-image/local-storage tests for keys, dimensions, cache invalidation, missing assets and resource cleanup. Add live adapter checks when behavior depends on a provider rather than its mocked client. |
 | Controller, Compose or observability behavior | Lifecycle/release tests for source trust, atomic publication, retained settings, ordering, recovery, isolation and cleanup. Enable the relevant disposable live check for database or telemetry changes. One-time host provisioning and shared-infrastructure upgrades remain operator actions; routine bundles publish automatically from reviewed `main`. |
 | Critical journeys across browser, API and storage | A small real-browser end-to-end test when the cross-layer behavior needs protection. Such a suite is future work here; record manual validation until it exists. |
@@ -285,14 +285,14 @@ Before implementation, map the issue's acceptance criteria to test levels and
 record the chosen commands, fixtures and service prerequisites in its Validation
 plan. Plan applicable desktop/mobile screenshot evidence and manual browser
 checks separately from automated tests, using the table above and the
-[PR guidance](../CONTRIBUTING.md#writing-a-pull-request).
+[PR guidance](../../../CONTRIBUTING.md#writing-a-pull-request).
 
 During implementation, run focused checks and add regressions/acceptance coverage
 as each coherent unit is completed. Run relevant broader checks before the PR is
 ready; address test and CI findings with focused commits. Avoid re-running
 unaffected suites solely to produce a longer list of checks.
 
-Use the [default PR template](../.github/pull_request_template.md) to report
+Use the [default PR template](../../../.github/pull_request_template.md) to report
 executed results, skips and limitations, including actual manual browser checks
 and optional services that were unavailable. Include required desktop/mobile
 screenshots as separate visual evidence, or explain an applicable exemption;
@@ -335,7 +335,7 @@ and `DOCUMENT_WIDTHS_EVIDENCE` (default origin port 5193).
 hidden defaults, column add/move/remove and reload persistence,
 creator/API-key labels, local dates and Unknown legacy values. Mobile captures
 scroll the table horizontally to show each new column. See the
-[evidence and reproduction command](evidence/issue128/README.md).
+[evidence and reproduction command](../../evidence/issue128/README.md).
 
 ### Shared creation filtering (#128)
 
@@ -352,4 +352,4 @@ application to exercise Documents, People and person Faces/Mentions at desktop
 1440 × 900 and mobile 390 × 844. It
 checks creator/date controls, URL restoration and backend query parameters,
 multi-select changes, individual removal, date/time editing and evidence reset.
-See [screenshots and reproduction](evidence/issue128/creation-filters/README.md).
+See [screenshots and reproduction](../../evidence/issue128/creation-filters/README.md).

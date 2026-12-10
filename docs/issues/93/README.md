@@ -23,7 +23,7 @@ Vertical separators align across the headers and body cells.
   reached inside the bounded table scroll region.
 
 Reproduce with `npm run test:document-widths` from `people-gator-app`; setup and
-environment overrides are documented in [the testing guide](../../TEST.md).
+environment overrides are documented in [the testing guide](../../wiki/developer-manual/TEST.md).
 The script checks real geometry and interactions in addition to taking captures.
 It verifies pointer dragging, browser TouchEvents, keyboard adjustment/bounds/reset,
 column restoration, grouped headers and media, loading/empty/error recovery,

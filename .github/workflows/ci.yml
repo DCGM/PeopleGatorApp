@@ -4,7 +4,7 @@
 #   v* tag on main       → production
 # Fork PRs are only tested; nothing from them runs on our hosts. Deploy jobs run
 # deploy/people-gator-deploy from this run's own checkout with the GitHub
-# Environment's variables and secrets (see deploy/README.md), so a PR deploys with
+# Environment's variables and secrets (see docs/wiki/deploy-manual/DEPLOYMENT_ENTRY_POINTS.md), so a PR deploys with
 # its own deploy code and only that PR's preview can break.
 # Every deploy is a GitHub Deployment; only the current one per environment (per
 # PR for previews) stays active. Closed PRs' previews are removed on close and by
@@ -230,7 +230,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
 
   # The GitHub wiki is built from docs/wiki/SIDEBAR.md and the files it lists
-  # (docs/wiki/README.md). Every run checks the build; publish-wiki pushes it.
+  # (docs/wiki/developer-manual/WIKI_PUBLISHING.md). Every run checks the build; publish-wiki pushes it.
   wiki:
     if: github.event.action != 'closed' && github.event_name != 'schedule'
     runs-on: ubuntu-24.04

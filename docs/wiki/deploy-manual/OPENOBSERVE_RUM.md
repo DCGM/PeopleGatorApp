@@ -14,7 +14,7 @@ This token is browser-visible by design. Account passwords and server OTLP
 exporter authorization never belong in browser settings, Git, image build args
 or frontend `VITE_*` variables.
 
-Each environment's settings ([GitHub setup](../deploy/GITHUB-SETUP.md)) carry
+Each environment's settings ([GitHub setup](GITHUB_SETUP.md)) carry
 two optional groups, prefixed `PREVIEW_`, `STAGING_` or `PRODUCTION_`:
 
 | Name | Kind | Meaning |

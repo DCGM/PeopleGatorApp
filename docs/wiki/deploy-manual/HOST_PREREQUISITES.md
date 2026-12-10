@@ -1,8 +1,8 @@
 # Host prerequisites
 
 Everything the deploy jobs expect on a host and never create. The GitHub side and
-the configuration variables and secrets are in [GITHUB-SETUP.md](../GITHUB-SETUP.md);
-commands and operations in the [utility guide](README.md).
+the configuration variables and secrets are in [GITHUB-SETUP.md](GITHUB_SETUP.md);
+commands and operations in the [utility guide](DEPLOYMENT_UTILITY.md).
 
 ## Docker, proxy and networks
 
@@ -23,7 +23,7 @@ commands and operations in the [utility guide](README.md).
 
 ## Shared PostgreSQL and Traefik
 
-[`deploy/infrastructure/compose.yaml`](../infrastructure/compose.yaml) runs
+[`deploy/infrastructure/compose.yaml`](../../../deploy/infrastructure/compose.yaml) runs
 PostgreSQL 18 with pgvector as `postgres` on the internal `db` network (no
 published port) and Traefik on `web`. One command, run as the deployment account
 from anywhere, clones the repository shallowly (`ref` selects the branch),
@@ -34,10 +34,10 @@ private files there the first time and starts the stack:
 ref=main; d=~/peoplegator-infra; t=$(mktemp -d) && git clone -q --depth 1 --branch $ref https://github.com/DCGM/PeopleGatorApp.git $t && install -d -m 700 $d && cp $t/deploy/infrastructure/compose.yaml $t/deploy/infrastructure/example.env $t/deploy/infrastructure/traefik.example.yaml $d/ && rm -rf $t && { [ -f $d/infra.env ] || { sed -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 32)|" -e "s|^PGADMIN_PASSWORD=.*|PGADMIN_PASSWORD=$(openssl rand -hex 16)|" -e "s|^TRAEFIK_CONFIG=.*|TRAEFIK_CONFIG=$d/traefik.yaml|" -e "s|^DOCKER_SOCKET=.*|DOCKER_SOCKET=$(docker context inspect -f "{{.Endpoints.docker.Host}}" | sed "s|^unix://||")|" $d/example.env > $d/infra.env && for k in HTTPS_PORT TRAEFIK_DASHBOARD_HOST PGADMIN_HOST COMPOSE_PROFILES; do v=$(printenv $k) && sed -i "s|^#* *$k=.*|$k=$v|" $d/infra.env || true; done; }; } && chmod 600 $d/infra.env && { [ -f $d/traefik.yaml ] || cp $d/traefik.example.yaml $d/traefik.yaml; } && { [ -f $d/dashboard.users ] || { p=$(openssl rand -hex 12); printf "admin:%s\n" "$(openssl passwd -apr1 $p)" > $d/dashboard.users && chmod 600 $d/dashboard.users && echo "Traefik dashboard login: admin / $p"; }; } && docker compose -f $d/compose.yaml --env-file $d/infra.env up -d --wait --remove-orphans
 ```
 
-- `infra.env`, from [`example.env`](../infrastructure/example.env): generated
+- `infra.env`, from [`example.env`](../../../deploy/infrastructure/example.env): generated
   PostgreSQL password, user, `HTTPS_PORT`, the Traefik config path and the
   current Docker context's socket;
-- `traefik.yaml`, from [`traefik.example.yaml`](../infrastructure/traefik.example.yaml):
+- `traefik.yaml`, from [`traefik.example.yaml`](../../../deploy/infrastructure/traefik.example.yaml):
   the HTTPS-only `websecure` entry point, the dashboard, the Docker provider and
   the `letsencrypt` resolver (set the ACME e-mail);
 - optional pgAdmin: `COMPOSE_PROFILES=pgadmin` in `infra.env` starts it at
@@ -45,7 +45,7 @@ ref=main; d=~/peoplegator-infra; t=$(mktemp -d) && git clone -q --depth 1 --bran
   `PGADMIN_EMAIL` / `PGADMIN_PASSWORD` login, with the server `postgres`
   preconfigured. Export `HTTPS_PORT`, `TRAEFIK_DASHBOARD_HOST`, `PGADMIN_HOST` or
   `COMPOSE_PROFILES` before the first run to write them into the new `infra.env`
-  (see [the staging host steps](../GITHUB-SETUP.md#staging-host));
+  (see [the staging host steps](GITHUB_SETUP.md#staging-host));
 - `dashboard.users`: the dashboard's basic-auth login, `admin` with a generated
   password printed once. The dashboard answers only on `TRAEFIK_DASHBOARD_HOST`
   (default `traefik-preview.peoplegator.dev`), behind that login. Add users with
@@ -92,7 +92,7 @@ repository's events for the environments listed for that runner
 `v*` tags whose commit is on `main` for `release`) and refuses fork pull requests
 from the event payload, whatever the workflow says.
 
-[`deploy/runner/install.sh`](../runner/install.sh) sets a runner up as the
+[`deploy/runner/install.sh`](../../../deploy/runner/install.sh) sets a runner up as the
 deployment account, as a `systemctl --user` service that keeps running without a
 login. Enable lingering once as root (`sudo loginctl enable-linger <account>`),
 select the Docker context (`docker context use rootless`), take a registration
@@ -104,7 +104,7 @@ ref=main; t=$(mktemp -d) && git clone -q --depth 1 --branch $ref https://github.
 ```
 
 Use `preview` alone when staging has its own account
-([staging host](../GITHUB-SETUP.md#staging-host)) and `release` on the
+([staging host](GITHUB_SETUP.md#staging-host)) and `release` on the
 production host. The script
 checks the prerequisites (Docker with Compose on the current context, Python with
 venv, git, lingering, a user session), downloads the latest official runner and
@@ -112,7 +112,7 @@ verifies its SHA-256, registers it as `<host>-<environments>` with the matching
 labels, installs the guard as `~/.local/libexec/people-gator/job-started.sh`,
 writes `ACTIONS_RUNNER_HOOK_JOB_STARTED` and `PEOPLE_GATOR_RUNNER_ENVIRONMENT` to
 the runner's `.env` and enables `github-runner@<name>` from
-[`github-runner@.service`](../runner/github-runner@.service). Rerunning it (without
+[`github-runner@.service`](../../../deploy/runner/github-runner@.service). Rerunning it (without
 a token) refreshes the guard, the environment and the service of an existing
 runner. Status and logs: `systemctl --user status github-runner@<name>` and
 `journalctl --user -u github-runner@<name>`. To remove a runner, stop it with
@@ -148,7 +148,7 @@ and deployment jobs cannot reach your files or containers:
 2. In a login session for the account (`sudo machinectl shell gator-deploy@`),
    run `dockerd-rootless-setuptool.sh install` and `docker context use rootless`.
 3. Start the shared stack and install the runner as this account
-   ([setup](../GITHUB-SETUP.md#hosts)).
+   ([setup](GITHUB_SETUP.md#hosts)).
 
 ## Staging and releases
 
@@ -157,7 +157,7 @@ creates its own database there; without a `STAGING_BACKUP_S3_*` source, the firs
 deploy starts it empty. Its media,
 users and keys live in the `STAGING_S3_BUCKET`. The app's login page asks for one of
 the accounts in that bucket's `peoplegator_api/users.json`. Optionally, `snapshot-init`/`refresh` replace the
-database with the latest production backup ([backup gathering](README.md#backup-gathering)).
+database with the latest production backup ([backup gathering](DEPLOYMENT_UTILITY.md#backup-gathering)).
 
 Releases need an external PostgreSQL on `db` (already migrated or
 new) with the application role from `PRODUCTION_DATABASE_URL` and, optionally,
@@ -165,6 +165,6 @@ a separate migration role from `PRODUCTION_MIGRATION_DATABASE_URL`; private
 object storage holding users,
 API keys and JWKs, preserved across releases; and disk space in the state
 directory's `backups/` for the database dump each migrating release takes
-([releases](README.md#environments)). The login page asks for an account from
+([releases](DEPLOYMENT_UTILITY.md#environments)). The login page asks for an account from
 `peoplegator_api/users.json` in `PRODUCTION_S3_BUCKET`; `PRODUCTION_PUBLIC_LOGIN`
-opens the app as one of them for everyone ([Logins](../GITHUB-SETUP.md#logins)).
+opens the app as one of them for everyone ([Logins](GITHUB_SETUP.md#logins)).

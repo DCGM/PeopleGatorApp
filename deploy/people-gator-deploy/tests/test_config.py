@@ -11,7 +11,7 @@ from people_gator_deploy import config
 from people_gator_deploy.core import DeployError
 
 GITHUB_ENVIRONMENT = {"staging": "staging", "release": "production"}
-SETUP_PAGE = Path(__file__).resolve().parents[3] / "deploy/GITHUB-SETUP.md"
+SETUP_PAGE = Path(__file__).resolve().parents[3] / "docs/wiki/deploy-manual/GITHUB_SETUP.md"
 REPOSITORY = {"GITHUB_REPOSITORY": "DCGM/PeopleGatorApp"}
 PREVIEW = {"HOST": "preview.peoplegator.dev", "DATABASE_URL": "postgresql://postgres:SECRET@postgres:5432/postgres",
            "OTEL_ENDPOINT": "http://lgtm:4318", "RUM_CLIENT_TOKEN": "RUM_TOKEN"}
@@ -113,7 +113,7 @@ class ConfigurationTests(unittest.TestCase):
             with self.subTest(message=message), self.assertRaisesRegex(DeployError, re.escape(message)) as raised:
                 self.load("staging", values)
             self.assertNotIn("READ_ONLY_SECRET", str(raised.exception))  # never the configured values
-            self.assertIn("deploy/GITHUB-SETUP.md", str(raised.exception))
+            self.assertIn("docs/wiki/deploy-manual/GITHUB_SETUP.md", str(raised.exception))
         with self.assertRaisesRegex(DeployError, "PREVIEW_USERS_JSON: must map"):
             self.load("pr", {**PREVIEW, "USERS_JSON": json.dumps({"test": "plain"})})
         with self.assertRaisesRegex(DeployError, "PREVIEW_USERS_JSON: is not valid JSON"):

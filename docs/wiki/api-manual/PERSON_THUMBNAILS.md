@@ -53,7 +53,7 @@ Repairs are part of the evidence transaction; existing repository code attribute
 the responsible mutation. Triggers and reads never invent actors or advance touch
 times. Media bytes are neither copied nor stored on entities.
 
-Run migrations before starting this revision. See [migration guidance](DATABASE_MIGRATIONS.md).
+Run migrations before starting this revision. See [migration guidance](../developer-manual/DATABASE_MIGRATIONS.md).
 The migration adds nullable references plus an automatic policy and backfills
 without changing identity IDs, evidence, link verification, creation metadata or
 last-change metadata. Downgrade removes portrait preferences only; back up before

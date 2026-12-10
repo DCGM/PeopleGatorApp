@@ -27,7 +27,7 @@ Sending both returns 400, a missing or invalid credential 401 and a missing scop
 
 Scopes are explicit: `admin` does not include the others. Every change records
 the acting user and, for key requests, the key. More detail:
-[Architecture → Access rules](ARCHITECTURE.md#access-rules).
+[Architecture → Access rules](../developer-manual/ARCHITECTURE.md#access-rules).
 
 ## Resources
 
@@ -79,7 +79,7 @@ for example `unsupported_filter` or `not_found`. Request validation errors retur
 Import in dependency order: register face models, register document, page or
 image sources (keep the returned source IDs), create identities, then faces and
 text mentions, then upload page images and layouts. The full order and rules are
-in [Database → Ingestion order](DATABASE.md#ingestion-order).
+in [Database → Ingestion order](../developer-manual/DATABASE.md#ingestion-order).
 
 ## Example
 
@@ -92,4 +92,4 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 ```
 
 The browser app uses a TypeScript client generated from this schema; see
-[Development → Updating the API client](DEVELOPMENT.md#updating-the-api-client).
+[Development → Updating the API client](../developer-manual/DEVELOPMENT.md#updating-the-api-client).

@@ -97,7 +97,7 @@ people shows the first 40 results.
 
 Reference vectors are already stored; this search does not require an inference
 service. Large reference sets use bounded representative/candidate retrieval as
-documented in the [persistence guide](../people-gator-api/src/people_gator_api/persistence/README.md).
+documented in the [persistence guide](../../../people-gator-api/src/people_gator_api/persistence/README.md).
 
 Without `sort`, ordinary lists sort UUID ascending. See [Sorting](#sorting).
 Responses contain `items`, `limit`, `cursor` and nullable `total_count`. Reuse a
@@ -267,7 +267,7 @@ curl --fail --get http://127.0.0.1:8000/api/v1/search-people \
   --data-urlencode 'return_total_count=true'
 ```
 
-Use the token-in-memory [smoke example](START_HERE.md#check-the-api-without-printing-credentials)
+Use the token-in-memory [smoke example](../developer-manual/START_HERE.md#check-the-api-without-printing-credentials)
 for a credential-safe first request. For document search, text can match document
 names, exact URLs, libraries or archive document IDs, and evidence-linked entity
 names/aliases; ordinary `/documents` lists do not accept `query.text`.
@@ -334,7 +334,7 @@ inside the current person and shared scope, independently of the first result pa
 From 1024px, Documents and People show their filters in a left sidebar; below
 that, **Show filters** opens them in a drawer. Applied filters are listed under
 **Applied filters** after the selectors. The Person evidence panel follows the
-panel rules in [AGENTS.md](../AGENTS.md): below 640px its filters start collapsed
+panel rules in [AGENTS.md](../../../AGENTS.md): below 640px its filters start collapsed
 behind a sliders button, tags remain visible and settings survive collapse.
 Invalid copied UUIDs or bounds remain visible as removable tags and block list
 requests until corrected or removed.
@@ -409,7 +409,7 @@ Update the schema and HTTP dependency, repository predicates/counts/cursors,
 export OpenAPI locally and regenerate the SDK, then update shared state, controls,
 tags and query keys. Test actual AND/OR results, same-link restrictions, own-record
 modification, unknown metadata and cursor reset. Extend the synthetic preview and
-its preservation tests; follow [AGENTS.md](../AGENTS.md).
+its preservation tests; follow [AGENTS.md](../../../AGENTS.md).
 
 ### Person mention display and selection
 

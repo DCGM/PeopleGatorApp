@@ -50,7 +50,7 @@ The external pipeline orchestrates detection, retrieval and any automatic
 matching or information-gathering decisions. Search returns ranked candidates;
 its scores are not identity probabilities, and an automatic assignment remains
 distinct from a verified one. A pipeline should retain uncertainty when evidence
-is insufficient. See [Search filters](SEARCH_FILTERS.md) and
+is insufficient. See [Search filters](../api-manual/SEARCH_FILTERS.md) and
 [Database ingestion](DATABASE.md#ingestion-order) for the current API semantics.
 
 ## What is implemented
@@ -109,5 +109,5 @@ features. Track accepted work in GitHub issues with acceptance criteria.
    dashboards without exposing document text or credentials.
 
 Any change should extend the synthetic preview, tests and documentation alongside
-the behavior it adds. Follow [Contributing](../CONTRIBUTING.md) and
-[AGENTS.md](../AGENTS.md) for that workflow.
+the behavior it adds. Follow [Contributing](../../../CONTRIBUTING.md) and
+[AGENTS.md](../../../AGENTS.md) for that workflow.

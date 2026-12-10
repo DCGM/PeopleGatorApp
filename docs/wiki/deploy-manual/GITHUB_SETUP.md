@@ -69,7 +69,7 @@ gh variable set PRODUCTION_PUBLIC_LOGIN --body '{"username": "guest", "password"
 ## Hosts
 
 - **PostgreSQL and Traefik** on each host, from
-  [`deploy/infrastructure/compose.yaml`](infrastructure/compose.yaml). As the
+  [`deploy/infrastructure/compose.yaml`](../../../deploy/infrastructure/compose.yaml). As the
   deployment account, from anywhere:
 
   ```sh
@@ -78,9 +78,9 @@ gh variable set PRODUCTION_PUBLIC_LOGIN --body '{"username": "guest", "password"
 
   It shallow-clones the repository (`ref` selects the branch), copies
   `compose.yaml` and the examples into `~/peoplegator-infra`, creates `infra.env`
-  (from [`example.env`](infrastructure/example.env), with a generated PostgreSQL
+  (from [`example.env`](../../../deploy/infrastructure/example.env), with a generated PostgreSQL
   password and the current Docker socket) and `traefik.yaml` (from
-  [`traefik.example.yaml`](infrastructure/traefik.example.yaml)) only if they do
+  [`traefik.example.yaml`](../../../deploy/infrastructure/traefik.example.yaml)) only if they do
   not exist yet, then starts the stack. The first run also creates the Traefik
   dashboard login (`dashboard.users`) and prints its password once; the dashboard
   is at `https://traefik-preview.peoplegator.dev` (`TRAEFIK_DASHBOARD_HOST`).
@@ -98,7 +98,7 @@ gh variable set PRODUCTION_PUBLIC_LOGIN --body '{"username": "guest", "password"
   entry.
 - **OTLP collector** on the `logging` network, only when `OTEL_ENDPOINT` is set.
 - **Runners**: one self-hosted runner per host, installed as the deployment
-  account with [`deploy/runner/install.sh`](runner/install.sh) as a lingering
+  account with [`deploy/runner/install.sh`](../../../deploy/runner/install.sh) as a lingering
   `systemctl --user` service with the job-started guard. Once as root:
   `sudo loginctl enable-linger <account>`; once as the account:
   `docker context use rootless`. Then, with a registration token from Settings →

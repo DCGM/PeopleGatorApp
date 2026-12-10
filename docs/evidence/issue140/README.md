@@ -13,7 +13,7 @@ The expanded grid reserves room for the vertical scrollbar so thumbnail
 outlines stay visible. The collapse control stays outside the scrolling header.
 
 Reproduce after `npm ci` / `uv sync --locked` and the local migration → seed →
-seed setup described in `docs/DEVELOPMENT.md`:
+seed setup described in `docs/wiki/developer-manual/DEVELOPMENT.md`:
 
 ```sh
 # The CLI prints a JSON object followed by exploration links. Extract the JSON

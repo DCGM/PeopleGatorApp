@@ -2,8 +2,8 @@
 
 The primary store is PostgreSQL 16 with `vector`, `pg_trgm` and `unaccent`
 extensions. The current relational definition is
-[`persistence/postgres/models.py`](../people-gator-api/src/people_gator_api/persistence/postgres/models.py);
-reviewed schema changes live in [`alembic/versions/`](../people-gator-api/alembic/versions/).
+[`persistence/postgres/models.py`](../../../people-gator-api/src/people_gator_api/persistence/postgres/models.py);
+reviewed schema changes live in [`alembic/versions/`](../../../people-gator-api/alembic/versions/).
 The historical `pg_demo_` table prefix remains in the active application schema.
 
 ## Structure
@@ -244,7 +244,7 @@ and touch columns are indexed. Model registration creates a partial cosine HNSW
 index casting each model's vectors to its fixed dimension. Vectors must be finite
 and match that dimension. Dynamic model indexes are owned by registration, not
 ordinary Alembic autogeneration. See the
-[persistence contract](../people-gator-api/src/people_gator_api/persistence/README.md)
+[persistence contract](../../../people-gator-api/src/people_gator_api/persistence/README.md)
 for bounded candidate search and backend-specific guarantees.
 
 ### Creation and change metadata (#128)
@@ -256,7 +256,7 @@ The API key is set only for key requests. Records stored before these columns
 existed keep null creation and touch values. On sources, mentions and image
 occurrences a `*_touch` check allows either all-null touch fields or a time with
 its user. Missing history must not be invented during repair. See
-[Data maintenance](DATA_MAINTENANCE.md).
+[Data maintenance](../deploy-manual/DATA_MAINTENANCE.md).
 
 ### Person life dates (#213)
 
@@ -277,7 +277,7 @@ and `thumbnail_mode` is `automatic` or `manual`. Checks require a face in manual
 mode and keep non-person entities automatic without a face. Triggers fill and
 validate the choice (`select_thumbnail`), repair it after face inserts
 (`thumbnail_face_insert`) and reassignments (`thumbnail_reassignment`), using
-`pg_demo_repair_thumbnail`. See [person portraits](PERSON_THUMBNAILS.md).
+`pg_demo_repair_thumbnail`. See [person portraits](../api-manual/PERSON_THUMBNAILS.md).
 
 ## Ingestion order
 
@@ -385,7 +385,7 @@ keyed by entity UUID. They exclude null owners and generic image occurrences,
 coalesce missing owners to zero, and reuse existing owner indexes. No stored
 counter or schema migration is required. Evidence membership filters remain
 independent of the aggregate; the batched response link statistics use the same
-annotation definition. See [People counts](SEARCH_FILTERS.md#people-assigned-annotation-counts)
+annotation definition. See [People counts](../api-manual/SEARCH_FILTERS.md#people-assigned-annotation-counts)
 for range, ordering and bounded-search semantics.
 
 Entity count ranges/orderings additionally derive automatic, manual and verified

@@ -34,7 +34,7 @@ docker compose -f compose.dev.yaml logs --tail 100 backend frontend db
 ```
 
 On the preview host, as the deployment account, with the preview configuration
-in a private file ([operator commands](../deploy/people-gator-deploy/README.md#operator-commands)),
+in a private file ([operator commands](DEPLOYMENT_UTILITY.md#operator-commands)),
 use the actual PR number:
 
 ```sh
@@ -98,7 +98,7 @@ priority when both are supplied. There are no base/path or gRPC settings.
 
 FastAPI, aiohttp, asyncpg, SQLAlchemy,
 Weaviate and system metrics instrumentation are initialized in
-[`utils/opentelemetry.py`](../people-gator-api/src/people_gator_api/utils/opentelemetry.py).
+[`utils/opentelemetry.py`](../../../people-gator-api/src/people_gator_api/utils/opentelemetry.py).
 SQLAlchemy instrumentation attaches to the selected async engine. The `trace`
 decorator provides custom async spans.
 

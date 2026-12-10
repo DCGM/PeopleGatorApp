@@ -44,5 +44,5 @@ Missing landmark types return `insufficient_keypoints`, source mismatches
 `source_mismatch`, and widths above `MAX_OUTPUT_WIDTH` `invalid_max_width` (all
 HTTP 422). Non-positive widths fail HTTP request validation.
 
-See the [synthetic preview scenario](PREVIEW_SEEDING.md#unalignable-stored-face-64)
+See the [synthetic preview scenario](../developer-manual/PREVIEW_SEEDING.md#unalignable-stored-face-64)
 for a repeatable local example alongside a valid control.

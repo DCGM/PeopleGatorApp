@@ -50,7 +50,7 @@ runs as a native process (see [Development](DEVELOPMENT.md)).
 ## Modules and request flow
 
 The API entry point is
-[`app.py`](../people-gator-api/src/people_gator_api/app.py). Its lifespan initializes
+[`app.py`](../../../people-gator-api/src/people_gator_api/app.py). Its lifespan initializes
 the selected database and optional embedding/translation clients, then closes
 them on shutdown. Versioned resource routes live under `/api/v1`; token login and
 refresh (`/token/login`, `/token/refresh`) and JWK/OpenID discovery
@@ -135,12 +135,12 @@ flowchart LR
 | `python -m people_gator_api.cli.seed` | Check the schema, then add the synthetic preview data, keeping review edits (see [Preview seeding](PREVIEW_SEEDING.md)) |
 | `people-gator-init-db` | Create the configured backend's schema without migrations (development) |
 | `people-gator-version` | Write the package's build version file |
-| `python -m people_gator_api.backup publish\|restore\|schedule` | Standalone PostgreSQL backup worker; imports nothing from the application (see [Database backups](../deploy/backup/README.md)) |
+| `python -m people_gator_api.backup publish\|restore\|schedule` | Standalone PostgreSQL backup worker; imports nothing from the application (see [Database backups](../deploy-manual/DATABASE_BACKUPS.md)) |
 | `python -m people_gator_api.cli.weaviate_backup` | Create and verify native backups for the optional Weaviate store |
 
 Run them from `people-gator-api` with the same settings as the API; the container
 entry point wraps `migrate`, `seed` and `check` (see
-[Production startup](PRODUCTION_STARTUP.md)).
+[Production startup](../deploy-manual/PRODUCTION_STARTUP.md)).
 
 Routes receive `DatabaseDependency`; services and seeds use repositories rather
 than exposing SQLAlchemy sessions or backend clients across that boundary.
@@ -188,7 +188,7 @@ Scopes are explicit; do not assume admin automatically grants every other scope.
 Consult each route's dependency for the precise requirement. Mutation actors
 carry the database user ID and optional registered API-key ID. API-key hashes and
 secrets stay in the credential file, never in the SQL registry; see
-[API-key authentication](API_KEYS.md).
+[API-key authentication](../api-manual/API_KEYS.md).
 
 The browser signs in without requesting scopes, so its token carries every
 scope the account holds, and hides controls the token's scopes do not allow.
@@ -205,7 +205,7 @@ reference-face vectors rank candidates independently, aggregate within each
 modality and combine ranks with RRF. Results use higher-is-better scores and UUID
 tie-breaking. Ordinary lists use UUID order unless a resource-allowlisted
 `sort`/`sort_direction` is supplied. Opaque cursors belong to their original
-query/filter/sort inputs. See [Search filters](SEARCH_FILTERS.md).
+query/filter/sort inputs. See [Search filters](../api-manual/SEARCH_FILTERS.md).
 
 Faces and text mentions have mandatory source provenance and optional identity
 assignment. Assigned links have an `automatic`, `manual` or `verified` state;
@@ -225,7 +225,7 @@ the PostgreSQL migration, seed or maintenance workflows.
 
 ## Frontend
 
-[`router/index.ts`](../people-gator-app/src/router/index.ts) maps `/documents`,
+[`router/index.ts`](../../../people-gator-app/src/router/index.ts) maps `/documents`,
 `/libraries/:libraryId/documents/:documentId/pages/:pageId` (the page editor),
 `/people`, `/people/:personId` and `/login` to views. `/` and unknown paths
 redirect to Documents. `/documents/:documentSourceId` and
@@ -287,5 +287,5 @@ flowchart LR
   Runners --> Production["Production<br/>peoplegator.dev"]
 ```
 
-See [Deployment](DEPLOYMENT.md) and
-[Observability](OBSERVABILITY.md).
+See [Deployment](../deploy-manual/DEPLOYMENT.md) and
+[Observability](../deploy-manual/OBSERVABILITY.md).

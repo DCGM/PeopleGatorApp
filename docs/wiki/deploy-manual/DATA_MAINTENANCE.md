@@ -13,10 +13,10 @@ scripts should be reviewed as issue changes, not improvised against retained dat
 2. Take a consistent database backup and matching storage backup before a write.
    Preserve migration history, face-model registrations, JWT keys and credential
    files securely. Verify restoration in an isolated environment before relying
-   on that backup. The [backup worker](../deploy/backup/README.md) publishes
+   on that backup. The [backup worker](DATABASE_BACKUPS.md) publishes
    consistent PostgreSQL 16 custom archives using independent backup credentials;
    a migrating release also dumps its database first
-   ([releases](../deploy/people-gator-deploy/README.md#environments)).
+   ([releases](DEPLOYMENT_UTILITY.md#environments)).
 3. Use a read-only session or browse-scoped API to collect evidence. From the API
    project, run `uv run --locked python -m people_gator_api.cli.database check`
    against the selected store; it validates migration/schema readiness without
@@ -97,12 +97,12 @@ the repository. Extend regression coverage and relevant synthetic fixtures.
 
 The seed is additive and preserves review edits and checkpoints. It is not a
 reset or cleanup tool; do not delete checkpoints to force arbitrary rewrites.
-Follow [preview seeding](PREVIEW_SEEDING.md) for supported
+Follow [preview seeding](../developer-manual/PREVIEW_SEEDING.md) for supported
 upgrades. Closing a preview deliberately deletes that PR's data; never use preview
 cleanup as a retained-data repair mechanism.
 
 For bootstrap adoption, back up first and use the checked
-[`migrate --adopt-bootstrap` procedure](DATABASE_MIGRATIONS.md).
+[`migrate --adopt-bootstrap` procedure](../developer-manual/DATABASE_MIGRATIONS.md).
 Unknown or partially matching schemas must be investigated before retrying.
 A failed deployment can retain a previous running API while migrations have
 changed its store; there is no automatic schema rollback. Preserve logs and the

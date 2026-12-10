@@ -43,7 +43,7 @@ layout and authentication storage are independent of filters.
 
 ## Reproduction
 
-Start a synthetic local instance using [Development](../../DEVELOPMENT.md), then
+Start a synthetic local instance using [Development](../../wiki/developer-manual/DEVELOPMENT.md), then
 open `reset-navigation-documents`, `reset-navigation-scans` and
 `reset-navigation-people` from the seed report. Select each main navigation
 control and verify the URL, tags and requests. Use `shared-filters-person-faces`

@@ -14,7 +14,7 @@ Use Python 3.14 and the committed uv lockfile:
 uv sync --locked --python 3.14
 ```
 
-Follow [Development](../docs/DEVELOPMENT.md) for the required PostgreSQL/local
+Follow [Development](../docs/wiki/developer-manual/DEVELOPMENT.md) for the required PostgreSQL/local
 storage `.env`, sample users, migrations, synthetic seed and startup. With those
 settings configured, from this directory:
 
@@ -36,34 +36,34 @@ existing accounts. A missing users file creates an empty object, not a built-in
 account. `PEOPLE_GATOR_API__PUBLIC_LOGIN__USERNAME`/`__PASSWORD` names an
 account the browser app signs in as without its login page; `/api/v1/app-config`
 serves it to every browser. See
-[Architecture](../docs/ARCHITECTURE.md#access-rules) for JWT scopes, refresh
+[Architecture](../docs/wiki/developer-manual/ARCHITECTURE.md#access-rules) for JWT scopes, refresh
 behavior and the browser's sign-in.
 
 Run `uv run --locked pytest tests`. The
-[test-store instructions](../docs/DEVELOPMENT.md#test-stores-and-validation) enable
+[test-store instructions](../docs/wiki/developer-manual/DEVELOPMENT.md#test-stores-and-validation) enable
 PostgreSQL integration/schema coverage using separate disposable databases.
 Never use a retained development or project store for destructive schema tests.
 
 ## Contracts and operator guides
 
-- [Architecture](../docs/ARCHITECTURE.md), [Database](../docs/DATABASE.md) and
-  [Search filters](../docs/SEARCH_FILTERS.md) describe current implementation.
+- [Architecture](../docs/wiki/developer-manual/ARCHITECTURE.md), [Database](../docs/wiki/developer-manual/DATABASE.md) and
+  [Search filters](../docs/wiki/api-manual/SEARCH_FILTERS.md) describe current implementation.
 - [Persistence contracts](src/people_gator_api/persistence/README.md) and
   [Filesystem](src/people_gator_api/filesystem/README.md) describe adapter boundaries.
-- [Database migrations](../docs/DATABASE_MIGRATIONS.md) cover bootstrap adoption;
-  [production startup](../docs/PRODUCTION_STARTUP.md) covers validation and roles.
-- [Preview seeding](../docs/PREVIEW_SEEDING.md) describes repeatable synthetic data
+- [Database migrations](../docs/wiki/developer-manual/DATABASE_MIGRATIONS.md) cover bootstrap adoption;
+  [production startup](../docs/wiki/deploy-manual/PRODUCTION_STARTUP.md) covers validation and roles.
+- [Preview seeding](../docs/wiki/developer-manual/PREVIEW_SEEDING.md) describes repeatable synthetic data
   and feature maintenance.
-- [API overview](../docs/API.md) is the entry point for API clients;
-  [API-key authentication](../docs/API_KEYS.md),
-  [processing filters](../docs/ENTITY_PROCESSING_FILTERS.md),
-  [aligned face crops](../docs/ALIGNED_FACE_CROPS.md),
-  [person portraits](../docs/PERSON_THUMBNAILS.md) and
-  [media upload concurrency](../docs/MEDIA_UPLOAD_CONCURRENCY.md) provide focused
+- [API overview](../docs/wiki/api-manual/API.md) is the entry point for API clients;
+  [API-key authentication](../docs/wiki/api-manual/API_KEYS.md),
+  [processing filters](../docs/wiki/api-manual/ENTITY_PROCESSING_FILTERS.md),
+  [aligned face crops](../docs/wiki/api-manual/ALIGNED_FACE_CROPS.md),
+  [person portraits](../docs/wiki/api-manual/PERSON_THUMBNAILS.md) and
+  [media upload concurrency](../docs/wiki/developer-manual/MEDIA_UPLOAD_CONCURRENCY.md) provide focused
   references.
-- [Deployment](../docs/DEPLOYMENT.md), [Observability](../docs/OBSERVABILITY.md) and
-  [Data maintenance](../docs/DATA_MAINTENANCE.md) cover operations;
-  [PostgreSQL backups](../deploy/backup/README.md) covers the standalone
+- [Deployment](../docs/wiki/deploy-manual/DEPLOYMENT.md), [Observability](../docs/wiki/deploy-manual/OBSERVABILITY.md) and
+  [Data maintenance](../docs/wiki/deploy-manual/DATA_MAINTENANCE.md) cover operations;
+  [PostgreSQL backups](../docs/wiki/deploy-manual/DATABASE_BACKUPS.md) covers the standalone
   `people_gator_api.backup` worker.
 
 The running API exposes `/docs`, `/redoc` and `/openapi.json`. Export the local

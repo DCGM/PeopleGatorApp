@@ -1,7 +1,7 @@
 # Local development and test stores
 
 Run commands from the directories shown, inside your task's worktree under
-`../PeopleGatorApp-worktrees/` (see [AGENTS.md](../AGENTS.md#worktrees)), never
+`../PeopleGatorApp-worktrees/` (see [AGENTS.md](../../../AGENTS.md#worktrees)), never
 in the main checkout, which stays on the latest `main`.
 Keep credentials, `.env` files, media and disposable databases out of Git.
 
@@ -128,7 +128,7 @@ Codex onboarding supports local HTTP validation, not user-facing localhost links
 
 Use this running synthetic instance or the PR preview to capture required
 desktop/mobile screenshots from the PR revision. Follow the
-[PR evidence policy](../CONTRIBUTING.md#writing-a-pull-request) for changed
+[PR evidence policy](../../../CONTRIBUTING.md#writing-a-pull-request) for changed
 screens/states, viewport labels and embedding images; report actual browser
 checks separately from screenshots and keep blocked required captures in a draft PR.
 
@@ -189,13 +189,13 @@ PYTHONPATH=deploy/people-gator-deploy/src python3 -B -m unittest discover -s dep
 ```
 
 Run it from the repository root with PyYAML available (or through `uv run` from
-`people-gator-api`, as CI does). The [utility guide](../deploy/people-gator-deploy/README.md#development)
+`people-gator-api`, as CI does). The [utility guide](../deploy-manual/DEPLOYMENT_UTILITY.md#development)
 explains the opt-in database-isolation, snapshot and runtime-image checks.
 
-The guides listed in [`docs/wiki/SIDEBAR.md`](wiki/SIDEBAR.md), including this
+The guides listed in [`docs/wiki/SIDEBAR.md`](../SIDEBAR.md), including this
 one, are published to the GitHub wiki. After changing one, run
 `python3 docs/wiki/publish.py check` from the repository root; CI's `wiki` job
-runs the same check (see [Wiki publishing](wiki/README.md)).
+runs the same check (see [Wiki publishing](WIKI_PUBLISHING.md)).
 
 For the disposable media-upload concurrency investigation, see
 [Reproduce media upload connection starvation](MEDIA_UPLOAD_CONCURRENCY.md).

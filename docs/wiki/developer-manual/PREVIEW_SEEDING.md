@@ -22,7 +22,7 @@ The seed report includes each detection UUID and the `alignment-coincident-crop`
 and `alignment-valid-crop` API paths. With browse authentication, request
 `GET /api/v1/faces/{detection_id}/aligned_crop?max_width=256`; use the API origin
 for these paths (the CLI prefixes printed links with the configured app origin).
-See [aligned face crops](ALIGNED_FACE_CROPS.md) for the error and numerical limits.
+See [aligned face crops](../api-manual/ALIGNED_FACE_CROPS.md) for the error and numerical limits.
 
 New stable fixture/checkpoint keys add this scenario to retained previews without
 rewriting existing faces, assignments, media or modification times. Reruns keep
@@ -58,7 +58,7 @@ for local use, set it to your local application URL if you want matching links.
 The public preview opens as its `test` account without the login page; **Sign in** in the top bar switches accounts. Seed actors do not
 add login accounts or usable API-key secrets.
 
-The [staging database runtime test](../deploy/people-gator-deploy/tests/test_staging_runtime.py)
+The [staging database runtime test](../../../deploy/people-gator-deploy/tests/test_staging_runtime.py)
 reuses these synthetic fixtures: it runs the seed twice in a disposable source
 database, creates a historical-revision local dump, restores original rows,
 links and vectors, then checks migrations, retained edits and API startup.
@@ -136,7 +136,7 @@ Fixture definitions live in `seeding/fixtures.py`, media generation in
 `seeding/media.py`, and interface-based orchestration in `seeding/preview.py`.
 When adding behavior to an existing fixture, account for preserved records and
 media; add a new stable scenario key or a targeted additive upgrade when needed.
-The root [agent guidelines](../AGENTS.md) require every future feature change
+The root [agent guidelines](../../../AGENTS.md) require every future feature change
 to keep seed compatibility and add representative examples in the same change.
 
 ## CI and deployment
@@ -170,7 +170,7 @@ successful retry. Repository writes may already have committed, so checkpoints a
 used to resume; the seed is not one atomic database/filesystem transaction.
 
 The candidate image supplies the fixture code and the PR branch supplies the
-deploy code; see the [utility guide](../deploy/people-gator-deploy/README.md).
+deploy code; see the [utility guide](../deploy-manual/DEPLOYMENT_UTILITY.md).
 Successful preview state includes a `seeded_version` marker, so rerunning the
 workflow seeds a preview whose earlier deployment did not complete seeding.
 
@@ -1080,7 +1080,7 @@ Check both light and dark themes.
 RUM is configured independently of fixture data; never store client tokens or
 exporter credentials in the seed. Existing synthetic Documents, Ada Novak and
 page/media navigation provide the linked requests for the
-[trace-correlation walkthrough](OPENOBSERVE_RUM.md#rollout-and-verification).
+[trace-correlation walkthrough](../deploy-manual/OPENOBSERVE_RUM.md#rollout-and-verification).
 Filter OpenObserve by `env=preview`, commit version and `pr_number`, then inspect
 an API resource and its backend trace ID. RUM introduces no database records,
 relationships or media changes; fixture identities/checkpoints and rerun/edit

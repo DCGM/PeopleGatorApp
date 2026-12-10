@@ -72,8 +72,8 @@ people-gator-api/           API package, migrations and backend tests
     ├── seeding/           Deterministic synthetic preview fixtures
     ├── services/          Authentication, shared clients and external services
     └── utils/             Logging, telemetry, hashing and other helpers
-docs/                      All guides: user, developer, API and deployment
-├── wiki/                  Wiki sources: manuals, User Manual pages and publisher
+docs/
+├── wiki/                  All documentation, one folder per manual; published as the GitHub wiki
 └── evidence/              PR screenshot evidence
 deploy/                    Deployment entry points and operator files
 ├── people-gator-deploy/   Deployment utility: PR previews, staging, releases
@@ -105,36 +105,36 @@ flowchart LR
 Routes validate schemas and access scopes. Repositories own queries, identity
 rules and mutations; media services resolve assets through the filesystem
 contract. The frontend uses the generated client through query composables and
-viewmodels. See [Architecture](docs/ARCHITECTURE.md) for the current boundaries.
+viewmodels. See [Architecture](docs/wiki/developer-manual/ARCHITECTURE.md) for the current boundaries.
 
 ## Getting started
 
-Start with [Start here](docs/START_HERE.md), then follow
-[Development](docs/DEVELOPMENT.md) to install pinned dependencies, start a local
+Start with [Start here](docs/wiki/developer-manual/START_HERE.md), then follow
+[Development](docs/wiki/developer-manual/DEVELOPMENT.md) to install pinned dependencies, start a local
 pgvector store, migrate and seed it, and run both applications. Node must satisfy
 `^22.18.0 || >=24.12.0`; CI uses Node 24. Python 3.14 is required.
 Synthetic fixtures and the development-only `test` / `test` account let you
 exercise the app without project data or external AI credentials.
 
-For Docker deployments, use [Deployment](docs/DEPLOYMENT.md) and the
-[deployment entry point](deploy/README.md). The CI workflow type-checks/tests the
+For Docker deployments, use [Deployment](docs/wiki/deploy-manual/DEPLOYMENT.md) and the
+[deployment entry point](docs/wiki/deploy-manual/DEPLOYMENT_ENTRY_POINTS.md). The CI workflow type-checks/tests the
 frontend, tests backend contracts and migrations, runs the seed twice, validates
 the deployment utility, publishes same-repository builds to GHCR and deploys PR
 previews, staging from `main` and `v*` release tags in the same run with
-[`people-gator-deploy`](deploy/people-gator-deploy/README.md). Read its
-[host prerequisites](deploy/people-gator-deploy/HOSTS.md) before enabling them.
+[`people-gator-deploy`](docs/wiki/deploy-manual/DEPLOYMENT_UTILITY.md). Read its
+[host prerequisites](docs/wiki/deploy-manual/HOST_PREREQUISITES.md) before enabling them.
 
 ## Documentation
 
 The [project wiki](https://github.com/DCGM/PeopleGatorApp/wiki) has four manuals.
-Their pages are generated from this repository ([how](docs/wiki/README.md)).
+Their pages are generated from this repository ([how](docs/wiki/developer-manual/WIKI_PUBLISHING.md)).
 
 | Manual | For |
 | --- | --- |
-| [User Manual](docs/wiki/USER_MANUAL.md) · [Uživatelská příručka](docs/wiki/UZIVATELSKA_PRIRUCKA.md) | Searching documents and people, linking faces and mentions, similar faces, merging and verification |
-| [Deploy Manual](docs/wiki/DEPLOY_MANUAL.md) | Deployment, configuration, CI/CD, backups, data maintenance and observability |
-| [Developer Manual](docs/wiki/DEVELOPER_MANUAL.md) | Setup, architecture, database, migrations, seeding, testing and contribution workflow |
-| [API Manual](docs/wiki/API_MANUAL.md) | HTTP API: authentication, resources, search filters, pagination and import order |
+| [User Manual](docs/wiki/user-manual/USER_MANUAL.md) · [Uživatelská příručka](docs/wiki/user-manual/UZIVATELSKA_PRIRUCKA.md) | Searching documents and people, linking faces and mentions, similar faces, merging and verification |
+| [Deploy Manual](docs/wiki/deploy-manual/DEPLOY_MANUAL.md) | Deployment, configuration, CI/CD, backups, data maintenance and observability |
+| [Developer Manual](docs/wiki/developer-manual/DEVELOPER_MANUAL.md) | Setup, architecture, database, migrations, seeding, testing and contribution workflow |
+| [API Manual](docs/wiki/api-manual/API_MANUAL.md) | HTTP API: authentication, resources, search filters, pagination and import order |
 
 Read [Contributing](CONTRIBUTING.md) and the [agent instructions](AGENTS.md) before
 changing anything: issue → branch → commits → PR workflow, PR template and review

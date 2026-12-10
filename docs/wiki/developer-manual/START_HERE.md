@@ -1,10 +1,10 @@
 # Start here
 
-Read the [project overview](../README.md) and [Vision](VISION.md), then use
+Read the [project overview](../../../README.md) and [Vision](VISION.md), then use
 [Development](DEVELOPMENT.md) to install dependencies and run a synthetic local
 instance. No project data or external inference credentials are needed for that
-path. Read [AGENTS.md](../AGENTS.md) before editing and use an issue branch based
-on `main` as described in [Contributing](../CONTRIBUTING.md).
+path. Read [AGENTS.md](../../../AGENTS.md) before editing and use an issue branch based
+on `main` as described in [Contributing](../../../CONTRIBUTING.md).
 
 ## Explore the synthetic instance
 
@@ -66,7 +66,7 @@ PY
 ```
 
 For exact endpoint bodies and parameter names use the running API's `/docs` or
-export OpenAPI locally. See [Search filters](SEARCH_FILTERS.md) for query rules.
+export OpenAPI locally. See [Search filters](../api-manual/SEARCH_FILTERS.md) for query rules.
 
 ## Navigate the code
 
@@ -98,7 +98,7 @@ Do not point destructive schema tests at your seed store or an external dataset.
 For a feature change, run its focused tests during implementation and the relevant
 CI checks before opening the PR. Add a usable synthetic fixture and preservation
 coverage for changed visible/data behavior, following AGENTS.md. Use the
-[PR guidance and template](../CONTRIBUTING.md#writing-a-pull-request) to report
+[PR guidance and template](../../../CONTRIBUTING.md#writing-a-pull-request) to report
 results and applicable desktop/mobile screenshot evidence. Documentation
 changes need link/command/contract checks; do not change application behavior
 merely to make a documentation example appear to work.
@@ -114,7 +114,7 @@ sidebar or drawer. Both panels list applied tags below the groups and scroll
 separately from the results.
 Use several ranges together, remove their tags individually, and sort by the
 same counts. Document count headers offer the same ordering as the selector.
-See [count rules and URL fields](SEARCH_FILTERS.md#annotation-count-ordering-and-minima-78)
+See [count rules and URL fields](../api-manual/SEARCH_FILTERS.md#annotation-count-ordering-and-minima-78)
 and the seed guide's `annotation-count-documents` example.
 
 Documents columns keep fixed widths when sorting, filtering or loading more rows.
