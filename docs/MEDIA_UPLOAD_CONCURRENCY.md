@@ -61,7 +61,7 @@ waiting behind one page image lock without retaining database connections.
 ## Run the minimal setup
 
 Requirements: Docker with a running daemon, uv and Python 3.14, as described in
-[Development](../../docs/DEVELOPMENT.md). From the repository root:
+[Development](DEVELOPMENT.md). From the repository root:
 
 ```sh
 cd people-gator-api

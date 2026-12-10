@@ -254,7 +254,7 @@ assignment never satisfies this face-specific condition. Documents reads it from
 the URL key `unassigned=yes|no` and shows a removable tag; the sidebar has no
 control for it. Link statistics describe the full record scope independently of
 pagination and current filters. See
-[modification metadata](../people-gator-api/docs/ENTITY-PROCESSING-FILTERS.md).
+[modification metadata](ENTITY_PROCESSING_FILTERS.md).
 
 With `$TOKEN` supplied securely, a text/assignment search looks like:
 

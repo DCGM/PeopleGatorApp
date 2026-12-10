@@ -54,7 +54,7 @@ https://github.com/DCGM/PeopleGatorApp/blob/main/docs/DEVELOPMENT.md#readiness-a
 scenario and documentation updates, rollout/operator steps and limitations.
 Use brief, explained "Not applicable" responses for conditional items.
 Seed requirements: https://github.com/DCGM/PeopleGatorApp/blob/main/AGENTS.md#keeping-pull-request-previews-representative
-Seed scenarios: https://github.com/DCGM/PeopleGatorApp/blob/main/people-gator-api/docs/PREVIEW-SEEDING.md -->
+Seed scenarios: https://github.com/DCGM/PeopleGatorApp/blob/main/docs/PREVIEW_SEEDING.md -->
 
 ## Completion checklist
 

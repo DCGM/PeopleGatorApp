@@ -63,7 +63,7 @@ screenshots when required, and applicable seed/contract/documentation updates.
 Describe the final change so reviewers can assess it without reading the
 conversation or reconstructing it from commits. Use the
 [testing strategy](docs/TEST.md), [seed requirements](AGENTS.md#keeping-pull-request-previews-representative)
-and [seed guide](people-gator-api/docs/PREVIEW-SEEDING.md) for detailed policies.
+and [seed guide](docs/PREVIEW_SEEDING.md) for detailed policies.
 
 ### Frontend screenshot evidence
 

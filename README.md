@@ -54,7 +54,7 @@ people-gator-app/           Browser app, generated SDK and frontend tests
     ├── viewmodels/        Screen state, filters and annotation logic
     ├── views/             Documents, page editor, People, person profile and login
     └── __tests__/         Frontend contract and component tests
-people-gator-api/           API package, migrations, backend tests and focused docs
+people-gator-api/           API package, migrations and backend tests
 ├── alembic/versions/      Reviewed schema migrations
 └── src/people_gator_api/
     ├── app.py             FastAPI entry point and application lifecycle
@@ -72,7 +72,7 @@ people-gator-api/           API package, migrations, backend tests and focused d
     ├── seeding/           Deterministic synthetic preview fixtures
     ├── services/          Authentication, shared clients and external services
     └── utils/             Logging, telemetry, hashing and other helpers
-docs/                      Project and operator guides
+docs/                      All guides: user, developer, API and deployment
 ├── wiki/                  Wiki sources: manuals, User Manual pages and publisher
 └── evidence/              PR screenshot evidence
 deploy/                    Deployment entry points and operator files
@@ -126,14 +126,15 @@ previews, staging from `main` and `v*` release tags in the same run with
 
 ## Documentation
 
-The [project wiki](https://github.com/DCGM/PeopleGatorApp/wiki) has three manuals.
+The [project wiki](https://github.com/DCGM/PeopleGatorApp/wiki) has four manuals.
 Their pages are generated from this repository ([how](docs/wiki/README.md)).
 
 | Manual | For |
 | --- | --- |
 | [User Manual](docs/wiki/USER_MANUAL.md) · [Uživatelská příručka](docs/wiki/UZIVATELSKA_PRIRUCKA.md) | Searching documents and people, linking faces and mentions, similar faces, merging and verification |
 | [Deploy Manual](docs/wiki/DEPLOY_MANUAL.md) | Deployment, configuration, CI/CD, backups, data maintenance and observability |
-| [Development Manual](docs/wiki/DEVELOPMENT_MANUAL.md) | Setup, architecture, database, search filters, testing and contribution workflow |
+| [Developer Manual](docs/wiki/DEVELOPER_MANUAL.md) | Setup, architecture, database, migrations, seeding, testing and contribution workflow |
+| [API Manual](docs/wiki/API_MANUAL.md) | HTTP API: authentication, resources, search filters, pagination and import order |
 
 Read [Contributing](CONTRIBUTING.md) and the [agent instructions](AGENTS.md) before
 changing anything: issue → branch → commits → PR workflow, PR template and review

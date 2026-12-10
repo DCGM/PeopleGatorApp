@@ -198,7 +198,7 @@ one, are published to the GitHub wiki. After changing one, run
 runs the same check (see [Wiki publishing](wiki/README.md)).
 
 For the disposable media-upload concurrency investigation, see
-[Reproduce media upload connection starvation](../people-gator-api/docs/MEDIA-UPLOAD-CONCURRENCY.md).
+[Reproduce media upload connection starvation](MEDIA_UPLOAD_CONCURRENCY.md).
 It starts its own PostgreSQL container and local S3 endpoint and checks the
 connection-pool saturation threshold without using the development store.
 

@@ -50,15 +50,16 @@ Never use a retained development or project store for destructive schema tests.
   [Search filters](../docs/SEARCH_FILTERS.md) describe current implementation.
 - [Persistence contracts](src/people_gator_api/persistence/README.md) and
   [Filesystem](src/people_gator_api/filesystem/README.md) describe adapter boundaries.
-- [Database migrations](docs/DATABASE-MIGRATIONS.md) cover bootstrap adoption;
-  [production startup](docs/PRODUCTION-STARTUP.md) covers validation and roles.
-- [Preview seeding](docs/PREVIEW-SEEDING.md) describes repeatable synthetic data
+- [Database migrations](../docs/DATABASE_MIGRATIONS.md) cover bootstrap adoption;
+  [production startup](../docs/PRODUCTION_STARTUP.md) covers validation and roles.
+- [Preview seeding](../docs/PREVIEW_SEEDING.md) describes repeatable synthetic data
   and feature maintenance.
-- [API-key authentication](docs/API-KEYS.md),
-  [processing filters](docs/ENTITY-PROCESSING-FILTERS.md),
-  [aligned face crops](docs/ALIGNED-FACE-CROPS.md),
-  [person portraits](docs/PERSON-THUMBNAILS.md) and
-  [media upload concurrency](docs/MEDIA-UPLOAD-CONCURRENCY.md) provide focused
+- [API overview](../docs/API.md) is the entry point for API clients;
+  [API-key authentication](../docs/API_KEYS.md),
+  [processing filters](../docs/ENTITY_PROCESSING_FILTERS.md),
+  [aligned face crops](../docs/ALIGNED_FACE_CROPS.md),
+  [person portraits](../docs/PERSON_THUMBNAILS.md) and
+  [media upload concurrency](../docs/MEDIA_UPLOAD_CONCURRENCY.md) provide focused
   references.
 - [Deployment](../docs/DEPLOYMENT.md), [Observability](../docs/OBSERVABILITY.md) and
   [Data maintenance](../docs/DATA_MAINTENANCE.md) cover operations;

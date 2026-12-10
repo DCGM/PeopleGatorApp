@@ -277,7 +277,7 @@ and `thumbnail_mode` is `automatic` or `manual`. Checks require a face in manual
 mode and keep non-person entities automatic without a face. Triggers fill and
 validate the choice (`select_thumbnail`), repair it after face inserts
 (`thumbnail_face_insert`) and reassignments (`thumbnail_reassignment`), using
-`pg_demo_repair_thumbnail`. See [person portraits](../people-gator-api/docs/PERSON-THUMBNAILS.md).
+`pg_demo_repair_thumbnail`. See [person portraits](PERSON_THUMBNAILS.md).
 
 ## Ingestion order
 
@@ -300,7 +300,7 @@ fields. Use validated schemas instead of ORM shortcuts for ingestion.
 The synthetic seeder follows these same contracts, adds missing fixtures and
 preserves review edits/checkpoints. It needs migrated PostgreSQL and local
 storage, but no inference services. See
-[preview seeding](../people-gator-api/docs/PREVIEW-SEEDING.md).
+[preview seeding](PREVIEW_SEEDING.md).
 
 ## Schema lifecycle
 
@@ -314,7 +314,7 @@ uv run --locked python -m people_gator_api.cli.database check
 Use `schema_mode=validate` for migration-managed stores. `bootstrap` creates
 missing objects for development but does not upgrade existing columns. Existing
 bootstrap stores require the reviewed `migrate --adopt-bootstrap` procedure in
-[Database migrations](../people-gator-api/docs/DATABASE-MIGRATIONS.md).
+[Database migrations](DATABASE_MIGRATIONS.md).
 Never stamp `head` to suppress schema drift. Test migration changes in a separate
 disposable store before applying them to retained data.
 

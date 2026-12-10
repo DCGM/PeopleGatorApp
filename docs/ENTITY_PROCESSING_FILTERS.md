@@ -87,7 +87,7 @@ a time or actor criterion. No migration invents historical attribution.
 replacement name. They must not silently change meaning. The browser renames
 same-meaning `evidence_*` URL keys, removes obsolete origin context and shows a
 notice when it drops annotation-edit criteria on a resource list. See the complete
-[filter reference and URL compatibility policy](../../docs/SEARCH_FILTERS.md).
+[filter reference and URL compatibility policy](SEARCH_FILTERS.md).
 
 Material annotation changes, including merges, unassignments and embedding edits,
 update annotation time/actor. Identical writes and reads do not. JWT changes clear

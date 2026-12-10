@@ -9,7 +9,8 @@ processing tool (LIBCAS).
 | --- | --- |
 | [User Manual](USER_MANUAL.md) · [Uživatelská příručka](UZIVATELSKA_PRIRUCKA.md) | People who search documents and people, link evidence and verify it |
 | [Deploy Manual](DEPLOY_MANUAL.md) | Operators who run previews, staging and production |
-| [Development Manual](DEVELOPMENT_MANUAL.md) | Contributors to the application and API |
+| [Developer Manual](DEVELOPER_MANUAL.md) | Contributors to the application and API |
+| [API Manual](API_MANUAL.md) | Developers of clients and pipelines that use the HTTP API |
 
 Try the current release at [peoplegator.dev](https://peoplegator.dev) or browse the
 [source code](../../README.md).

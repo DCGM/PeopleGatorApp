@@ -132,7 +132,7 @@ flowchart LR
 | --- | --- |
 | `python -m people_gator_api.cli.database migrate [--adopt-bootstrap]` | Apply reviewed Alembic migrations; adopt a store created by bootstrap mode |
 | `python -m people_gator_api.cli.database check [--schema-only]` | Validate the PostgreSQL schema, triggers and constraints |
-| `python -m people_gator_api.cli.seed` | Check the schema, then add the synthetic preview data, keeping review edits (see [Preview seeding](../people-gator-api/docs/PREVIEW-SEEDING.md)) |
+| `python -m people_gator_api.cli.seed` | Check the schema, then add the synthetic preview data, keeping review edits (see [Preview seeding](PREVIEW_SEEDING.md)) |
 | `people-gator-init-db` | Create the configured backend's schema without migrations (development) |
 | `people-gator-version` | Write the package's build version file |
 | `python -m people_gator_api.backup publish\|restore\|schedule` | Standalone PostgreSQL backup worker; imports nothing from the application (see [Database backups](../deploy/backup/README.md)) |
@@ -140,7 +140,7 @@ flowchart LR
 
 Run them from `people-gator-api` with the same settings as the API; the container
 entry point wraps `migrate`, `seed` and `check` (see
-[Production startup](../people-gator-api/docs/PRODUCTION-STARTUP.md)).
+[Production startup](PRODUCTION_STARTUP.md)).
 
 Routes receive `DatabaseDependency`; services and seeds use repositories rather
 than exposing SQLAlchemy sessions or backend clients across that boundary.
@@ -188,7 +188,7 @@ Scopes are explicit; do not assume admin automatically grants every other scope.
 Consult each route's dependency for the precise requirement. Mutation actors
 carry the database user ID and optional registered API-key ID. API-key hashes and
 secrets stay in the credential file, never in the SQL registry; see
-[API-key authentication](../people-gator-api/docs/API-KEYS.md).
+[API-key authentication](API_KEYS.md).
 
 The browser signs in without requesting scopes, so its token carries every
 scope the account holds, and hides controls the token's scopes do not allow.

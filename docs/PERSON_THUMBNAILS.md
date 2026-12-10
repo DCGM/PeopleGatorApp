@@ -8,7 +8,7 @@ Clients load the saved reference through authenticated
 initials. Media failures do not change the saved choice. A person profile
 without a saved portrait shows its first loaded face instead.
 Stored landmarks that cannot be aligned return the recoverable HTTP 422
-`invalid_face_keypoints` error; see [aligned face crops](ALIGNED-FACE-CROPS.md).
+`invalid_face_keypoints` error; see [aligned face crops](ALIGNED_FACE_CROPS.md).
 
 On a person's **Faces** tab, select one face and choose **Use as portrait** in
 the bottom action bar; the face is then marked **Profile photo**. To reset a
@@ -53,7 +53,7 @@ Repairs are part of the evidence transaction; existing repository code attribute
 the responsible mutation. Triggers and reads never invent actors or advance touch
 times. Media bytes are neither copied nor stored on entities.
 
-Run migrations before starting this revision. See [migration guidance](DATABASE-MIGRATIONS.md).
+Run migrations before starting this revision. See [migration guidance](DATABASE_MIGRATIONS.md).
 The migration adds nullable references plus an automatic policy and backfills
 without changing identity IDs, evidence, link verification, creation metadata or
 last-change metadata. Downgrade removes portrait preferences only; back up before

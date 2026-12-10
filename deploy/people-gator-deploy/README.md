@@ -326,7 +326,7 @@ boto3 and application dependencies; no real operator source is read.
 
 ## Browser RUM and API trace correlation
 
-See [OpenObserve runtime configuration](../../docs/OPENOBSERVE-RUM.md) for the
+See [OpenObserve runtime configuration](../../docs/OPENOBSERVE_RUM.md) for the
 `OTEL_*` and `RUM_*` settings of each environment, collector
 networking, credential boundaries and rollout. The browser receives a
 dedicated RUM client token through the API; backend OTLP authorization stays

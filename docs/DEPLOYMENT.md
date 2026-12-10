@@ -20,7 +20,7 @@ debug, seed or development mounts, separate migration and runtime roles,
 external PostgreSQL/storage/proxy. `compose.live-preview.yaml` uses development images/reload and a fixed hostname;
 it is not a production release template. It needs the existing `web` network,
 Traefik/TLS and S3 settings. Its startup migrates/adopts before API validation;
-see [Database migrations](../people-gator-api/docs/DATABASE-MIGRATIONS.md).
+see [Database migrations](DATABASE_MIGRATIONS.md).
 
 ## Self-contained production Compose
 
@@ -64,7 +64,7 @@ before the API starts.
 The database sits on an internal network reachable only by `migrate` and
 `backend`. The API uses the database owner role for migrations and runtime; for a
 restricted runtime role, use the [release stack](#choose-a-deployment-workflow)
-or the [production startup guide](../people-gator-api/docs/PRODUCTION-STARTUP.md).
+or the [production startup guide](PRODUCTION_STARTUP.md).
 Back up both volumes as described in [Data maintenance](DATA_MAINTENANCE.md). The
 browser sign-in below applies to this stack too.
 
@@ -109,7 +109,7 @@ the real routed origin. Migration jobs must not run concurrently per replica.
 Face-model registration creates indexes and needs DDL privileges: provision models
 before runtime use with a restricted role. Seed only intentionally synthetic
 demo/preview stores, not a real release database. Follow the
-[production startup guide](../people-gator-api/docs/PRODUCTION-STARTUP.md) for
+[production startup guide](PRODUCTION_STARTUP.md) for
 privileges and exact validation limits and [Data maintenance](DATA_MAINTENANCE.md)
 for backup/restore review.
 
@@ -150,7 +150,7 @@ explicitly set the unused object to null, as in [Development](DEVELOPMENT.md).
 | `EMBEDDING_SERVICE__*` | Optional external embedding endpoints and request timeout |
 | `OPENROUTER__API_KEY/MODEL/BASE_URL` | Optional translation service configuration; keep key in secret storage |
 | `OTEL__ENABLED`, `OTEL__TRACES_ENDPOINT`, `OTEL__LOGS_ENDPOINT`, `OTEL__METRICS_ENDPOINT` | SDK opt-in and complete HTTP endpoint URLs; standard per-signal `OTEL_EXPORTER_OTLP_*_ENDPOINT` aliases are also accepted; see [Observability](OBSERVABILITY.md) |
-| `RUM__ENABLED`, `RUM__CLIENT_TOKEN`, `RUM__SITE`, `RUM__*_SAMPLE_RATE` | Browser RUM, off by default; served by `/api/v1/rum-config`; see [OpenObserve RUM](OPENOBSERVE-RUM.md) |
+| `RUM__ENABLED`, `RUM__CLIENT_TOKEN`, `RUM__SITE`, `RUM__*_SAMPLE_RATE` | Browser RUM, off by default; served by `/api/v1/rum-config`; see [OpenObserve RUM](OPENOBSERVE_RUM.md) |
 | `DEPLOYMENT__ENVIRONMENT/VERSION/COMMIT/PR_NUMBER` | Deployment identity for telemetry; set by each Compose stack |
 
 For local storage in `runtime.env`, for example:
@@ -164,7 +164,7 @@ are read through the selected filesystem. Preserve their keys and JWK material
 across deployments. A missing users file is initialized empty, not with a built-in
 account. The shipped example supplies demo `test` / `test`. Refresh sessions live
 in memory and do not survive API restarts. See
-[API-key authentication](../people-gator-api/docs/API-KEYS.md).
+[API-key authentication](API_KEYS.md).
 
 Frontend `VITE_API_BASE_URL` is a
 browser-visible build-time variable. `ALLOWED_VITE_HOSTS` affects the development

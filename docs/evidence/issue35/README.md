@@ -24,8 +24,8 @@ controlled HTTP 404 interception. The real application handles both. Dark-mode
 captures enable the existing `.dark` theme. No private data or inference service
 was used. The real seed CLI ran twice against the isolated store and local media.
 
-See the [portrait contract](../../../people-gator-api/docs/PERSON-THUMBNAILS.md)
-and [preview guide](../../../people-gator-api/docs/PREVIEW-SEEDING.md).
+See the [portrait contract](../../PERSON_THUMBNAILS.md)
+and [preview guide](../../PREVIEW_SEEDING.md).
 
 ## Use as portrait in the bottom action bar
 

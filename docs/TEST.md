@@ -35,7 +35,7 @@ every endpoint, browser journey or deployment works.
 | Authentication and scopes | Service tests use temporary credential files and real token signing/verification for login, refresh and failure cases. HTTP API-key tests exercise credential selection, revocation and scope failures with fake repositories. Bearer HTTP tests sign real tokens and fail on any database access. | [JWT service](../people-gator-api/tests/services/test_auth_service.py), [HTTP authentication](../people-gator-api/tests/services/test_api_key_auth.py), [bearer HTTP](../people-gator-api/tests/services/test_bearer_auth_http.py) |
 | PostgreSQL behavior | Opt-in integration tests exercise real repositories, search, filters, cursors, evidence changes, processing metadata and transaction rollback. Concurrency examples include API-key registration and annotation updates. Separate SQL-shape tests use mocked sessions to inspect bounded search/HNSW queries; those are not performance benchmarks. | [Repository round trip](../people-gator-api/tests/services/persistence/test_postgres_integration.py), [processing metadata](../people-gator-api/tests/services/persistence/test_entity_touch_integration.py), [merge rollback](../people-gator-api/tests/services/persistence/test_postgres_entity_merge.py), [HNSW query tests](../people-gator-api/tests/services/persistence/test_postgres_hnsw.py) |
 | Migrations and schema validation | Opt-in tests migrate disposable PostgreSQL stores, repeat migration, detect drift, preserve bootstrap data and exercise rollback. Schema validation is also tested with a restricted runtime role. | [Schema validation](../people-gator-api/tests/services/persistence/test_postgres_schema_validation.py), [bootstrap adoption](../people-gator-api/tests/services/persistence/test_bootstrap_adoption.py) |
-| Synthetic preview and media | Seed tests migrate isolated schemas, use real local files and query repositories/media services. They cover vectors, filters, OCR spans, crops, rerun/edit preservation and interrupted checkpoints. Selected HTTP tests use real PostgreSQL with an overridden authentication context. Media unit tests use generated image bytes and fake storage to exercise cache/error paths. | [Preview seed suite](../people-gator-api/tests/services/persistence/test_preview_seed.py), [page images](../people-gator-api/tests/services/media/test_page_image.py), [OCR spans](../people-gator-api/tests/services/media/test_text_mention_span_service.py), [seed guide](../people-gator-api/docs/PREVIEW-SEEDING.md) |
+| Synthetic preview and media | Seed tests migrate isolated schemas, use real local files and query repositories/media services. They cover vectors, filters, OCR spans, crops, rerun/edit preservation and interrupted checkpoints. Selected HTTP tests use real PostgreSQL with an overridden authentication context. Media unit tests use generated image bytes and fake storage to exercise cache/error paths. | [Preview seed suite](../people-gator-api/tests/services/persistence/test_preview_seed.py), [page images](../people-gator-api/tests/services/media/test_page_image.py), [OCR spans](../people-gator-api/tests/services/media/test_text_mention_span_service.py), [seed guide](PREVIEW_SEEDING.md) |
 | Storage and optional adapters | Local filesystem tests use temporary files; S3 tests use mocked clients. Weaviate repository/client tests use fakes, with a separate opt-in test against a disposable live Weaviate server. Passing mock tests does not establish live S3 or Weaviate compatibility. | [Local storage](../people-gator-api/tests/services/filesystem/test_local.py), [S3 adapter](../people-gator-api/tests/services/filesystem/test_s3.py), [live Weaviate](../people-gator-api/tests/services/persistence/test_weaviate_link_integration.py) |
 | Deployment utility and observability | unittest checks PR/staging/release lifecycles with scripted GitHub responses and recording Docker adapters, real files, locks and ordering. Configuration tests cover the `DEPLOY_*` settings and the private files generated from secrets. Workflow tests parse `ci.yml`, execute every deploy step against a stub executable and parse the recorded commands with the real CLI; runner-guard tests run the job-started hook against a disposable Git origin; adapter tests use a fake Docker binary for context, credential and cancellation cleanup. Compose files, including the operator-run `deploy/infrastructure` stack, are rendered by the real CLI. Database isolation, the shared-PostgreSQL prerequisite check against a real daemon and database-only snapshot preservation run in CI. S3 snapshot restore and the database runtime image gate are local opt-in Docker checks; CI uses no secrets or external services. No tests deploy to a real host. | [Package tests](../deploy/people-gator-deploy/tests/), [utility guide](../deploy/people-gator-deploy/README.md#development) |
 
@@ -158,7 +158,7 @@ A run seeds the preview once into a template database and storage copy; a
 preview-seed case that starts with a seed call gets a copy, and that first call
 returns the template's result (later calls seed for real). Other cases, and
 those decorated with `@fresh_seed`, seed an empty schema for real. See
-[preview seeding](../people-gator-api/docs/PREVIEW-SEEDING.md#ci-and-deployment).
+[preview seeding](PREVIEW_SEEDING.md#ci-and-deployment).
 This needs `CREATEDB` even with `-n 0`.
 
 The suite's `conftest.py` spaces preview-seed cases evenly through the run, so
@@ -202,9 +202,9 @@ time uv run --locked pytest -q -n 4 --dist=worksteal --durations=0
 ```
 
 `--durations=0` includes setup, call and teardown timings. Repeat the chosen full
-run to check cleanup and ordering. The [issue #81 measurements](TEST-PERFORMANCE.md)
+run to check cleanup and ordering. The [issue #81 measurements](TEST_PERFORMANCE.md)
 record the baseline, profiling evidence and worker-count comparison; the
-[issue #156 measurements](TEST-PERFORMANCE.md#ci-runner-speed-up-156) compare
+[issue #156 measurements](TEST_PERFORMANCE.md#ci-runner-speed-up-156) compare
 the CI options.
 
 ### What CI runs
@@ -218,7 +218,7 @@ The [CI workflow](../.github/workflows/ci.yml) runs for pull requests, pushes to
 3. The backend pytest suite as six parallel shards (`--shard=1/6` … `6/6`),
    each on its own runner and PostgreSQL service with four isolated workers,
    tmpfs `--basetemp` and durability disabled on the throwaway server. Each
-   shard takes about 2–3 minutes; see [test performance](TEST-PERFORMANCE.md).
+   shard takes about 2–3 minutes; see [test performance](TEST_PERFORMANCE.md).
 4. In parallel, the `tools` part: real CLI migration → seed → seed → schema
    check using disposable local storage, then the deployment utility tests from
    the same checkout, including the workflow and runner-guard tests, with live

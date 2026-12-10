@@ -5,7 +5,7 @@ The production `Dockerfile` uses `scripts/container-entrypoint.sh`. It supports
 (`--schema-only` skips the revision-history check). This flow requires PostgreSQL. Development
 Compose continues to use `Dockerfile.dev` and its automatic schema bootstrap.
 The CI release stack and `compose.prod.yaml` follow this flow
-([Deployment](../../docs/DEPLOYMENT.md)).
+([Deployment](DEPLOYMENT.md)).
 
 The entrypoint forces debug/reload off and PostgreSQL `schema_mode=validate`.
 The API lifespan waits for database connectivity, then checks the exact Alembic
@@ -97,7 +97,7 @@ docker run --rm --network production --env-file runtime.env people-gator-api:rel
 ```
 
 Resolve rejected drift with a reviewed repair instead of manually stamping the
-current head. See [Database migrations](DATABASE-MIGRATIONS.md) for recognized
+current head. See [Database migrations](DATABASE_MIGRATIONS.md) for recognized
 snapshots, constraints and recovery details. Never stamp an empty database.
 
 ## Verification

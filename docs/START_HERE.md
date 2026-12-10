@@ -32,7 +32,7 @@ on `main` as described in [Contributing](../CONTRIBUTING.md).
 5. On disposable data, change an identity field or assignment and inspect its
    last-processing metadata. Try link-state filters and the mobile filter toggle.
    Review fixture details in the
-   [seed guide](../people-gator-api/docs/PREVIEW-SEEDING.md).
+   [seed guide](PREVIEW_SEEDING.md).
 
 ## Check the API without printing credentials
 

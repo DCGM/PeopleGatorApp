@@ -136,7 +136,7 @@ This requires no database or external service and does not establish live sink
 retention or availability.
 
 Profiling and a Prometheus `/metrics` endpoint are not provided. Browser RUM and W3C trace
-propagation are configured through the [OpenObserve RUM guide](OPENOBSERVE-RUM.md).
+propagation are configured through the [OpenObserve RUM guide](OPENOBSERVE_RUM.md).
 
 ## Add signals safely and validate them
 
