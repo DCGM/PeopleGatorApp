@@ -1,6 +1,6 @@
 # PeopleGatorApp
 
-People Gator helps researchers and annotators find people in digitized library
+PeopleGatorApp helps researchers and annotators find people in digitized library
 documents and connect identities to evidence. The Vue application brings scanned
 pages, detected faces and OCR mentions together for search, annotation and review;
 the API stores those relationships with their provenance and processing actor.

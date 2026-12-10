@@ -1,7 +1,9 @@
-# PeopleGator
+# PeopleGatorApp
 
-PeopleGator helps researchers and annotators find people in digitized library
-documents and link faces and text mentions to their identities.
+PeopleGatorApp helps researchers and annotators find people in digitized library
+documents and link faces and text mentions to their identities. Faces and
+proposed names come from the separate [PeopleGator](https://github.com/LIBCAS/PeopleGator)
+processing tool (LIBCAS).
 
 | Manual | For |
 | --- | --- |
