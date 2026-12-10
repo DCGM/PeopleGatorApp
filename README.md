@@ -111,7 +111,7 @@ previews, staging from `main` and `v*` release tags in the same run with
 
 | Guide | Topic |
 | --- | --- |
-| [User tutorial / Uživatelský návod](TUTORIAL.md) | Czech and English guide to search, filters, face assignments, discovery, merging and verification |
+| [User Manual](docs/wiki/User-Manual.md), [Uživatelská příručka](docs/wiki/Uzivatelska-prirucka.md) | English and Czech guide to documents, people, linking faces and mentions, similar faces, merging and verification |
 | [Vision](docs/VISION.md) | Users, current scope and proposed roadmap |
 | [Architecture](docs/ARCHITECTURE.md) | Modules, access rules, search, annotations and frontend |
 | [Database](docs/DATABASE.md) | PostgreSQL tables, relationships and ingestion |
