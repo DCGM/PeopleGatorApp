@@ -102,7 +102,7 @@ model's search index, 404 `not_found` for an unknown stub, 409
 the model.
 
 ```sh
-curl -s -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" \
+curl -s -X DELETE -H "Authorization: Bearer $TOKEN" \
   "$API/api/v1/face-models/vit_small_patch8_gap_112.cosface_ms1mv3"
 ```
 
