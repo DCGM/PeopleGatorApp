@@ -1,9 +1,14 @@
-# People Gator
+# PeopleGatorApp
 
 People Gator helps researchers and annotators find people in digitized library
 documents and connect identities to evidence. The Vue application brings scanned
 pages, detected faces and OCR mentions together for search, annotation and review;
 the API stores those relationships with their provenance and processing actor.
+
+Faces and proposed names come from the separate
+[PeopleGator](https://github.com/LIBCAS/PeopleGator) processing tool (LIBCAS),
+which detects faces on scanned pages, proposes person names from image and text
+context and sends the results to this API.
 
 ## Capabilities
 
