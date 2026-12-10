@@ -7,11 +7,11 @@
 | Native API/Vite and Docker database | [Development](DEVELOPMENT.md) | Local coding and disposable tests |
 | Compose Watch | `compose.dev.yaml` | Local reload; schema bootstrap and sample users |
 | Live preview | `compose.live-preview.yaml` | Older developer-managed host (`live-preview.peoplegator.dev`) with external Traefik and S3; not deployed by CI |
-| PR preview | [`people-gator-deploy pr`](../deploy/people-gator-deploy/README.md) | Isolated synthetic review environment per same-repository PR at `https://pr-<N>.<PREVIEW_HOST>` |
-| Staging | [`people-gator-deploy staging`](../deploy/people-gator-deploy/README.md) | Every successful `main` build at `https://staging.peoplegator.dev`, on a retained database; storage managed externally |
-| Tagged release | [`people-gator-deploy release`](../deploy/people-gator-deploy/README.md) | Production stack at `https://peoplegator.dev` for `v*` tags on tested `main` commits |
 | Self-contained production | [`compose.prod.yaml`](#self-contained-production-compose) | Production images with bundled PostgreSQL, deployed to any host with external Traefik |
 | Production-format images | `people-gator-api/Dockerfile`, `people-gator-app/Dockerfile` | Building blocks for a separately configured deployment |
+
+PR previews, staging and production releases are deployed by CI; see
+[CI/CD deployments](#cicd-deployments).
 
 The release stack,
 [`compose.release.yaml`](../deploy/people-gator-deploy/src/people_gator_deploy/assets/compose.release.yaml),
@@ -172,7 +172,13 @@ server only. Development Compose uses root `.env` values `POSTGRES_*`,
 `HTTP_HOST`, `HTTP_PORT`, `PUBLIC_ORIGIN`, `HTTP_API_BASE_URL`, `DOCKER_SOCKET` and
 optional `OPENROUTER_API_KEY`; it maps them to container settings.
 
-## CI and deployment lifecycle
+## CI/CD deployments
+
+| Environment | Deployed when | Address | Deployed by |
+| --- | --- | --- | --- |
+| PR preview | A same-repository pull request is opened or updated; removed when it closes | `https://pr-<N>.<PREVIEW_HOST>` | [`people-gator-deploy pr`](../deploy/people-gator-deploy/README.md), with an isolated synthetic database and storage per PR |
+| Staging | Every successful build of `main`; manual runs on `main` choose `update`, `snapshot-init` or `refresh` | `https://staging.peoplegator.dev` | [`people-gator-deploy staging`](../deploy/people-gator-deploy/README.md), on a retained database; storage managed externally |
+| Production | A `v*` tag on a tested `main` commit | `https://peoplegator.dev` | [`people-gator-deploy release`](../deploy/people-gator-deploy/README.md), with the production release stack |
 
 One workflow, [`ci.yml`](../.github/workflows/ci.yml), runs tests, publishes
 images and deploys, with the deploy jobs gated by the event. Tests and image

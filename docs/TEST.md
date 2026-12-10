@@ -238,7 +238,7 @@ The [CI workflow](../.github/workflows/ci.yml) runs for pull requests, pushes to
 There is no automated browser journey, performance threshold or coverage
 percentage gate in that workflow. Image publication and deployment have their
 own failure modes; passing behavioral tests alone does not mean a preview has
-deployed successfully. See [Deployment](DEPLOYMENT.md#ci-and-deployment-lifecycle).
+deployed successfully. See [Deployment](DEPLOYMENT.md#cicd-deployments).
 
 ## When to write each kind of test
 
