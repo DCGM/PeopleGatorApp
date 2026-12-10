@@ -9,16 +9,16 @@ a výsledek ověřují.
 Aplikace má anglické rozhraní; názvy ovládacích prvků uvádíme tučně tak,
 jak se zobrazují.
 
-[English version](User-Manual.md)
+[English version](USER_MANUAL.md)
 
 | Kapitola | Naučíte se |
 | --- | --- |
-| [Začínáme](user-manual/cs/zaciname.md) | Přihlásit se, přecházet mezi Documents a People, číst horní lištu |
-| [Dokumenty a stránky](user-manual/cs/dokumenty-a-stranky.md) | Najít dokument, filtrovat seznam a pracovat v editoru stránky |
-| [Osoby a profily](user-manual/cs/osoby-a-profily.md) | Najít osobu a projít její tváře, zmínky, údaje a statistiky |
-| [Propojení tváří a zmínek](user-manual/cs/propojeni-tvari-a-zminek.md) | Přiřadit, přeřadit, odpojit či smazat doklad a založit novou osobu |
-| [Podobné tváře a slučování](user-manual/cs/podobne-tvare-a-slucovani.md) | Přiřadit podobné tváře a sloučit duplicitní osoby |
-| [Ověřování a opravy](user-manual/cs/overovani-a-opravy.md) | Rozumět stavům přiřazení a ověřovat tváře, zmínky a stránky |
+| [Začínáme](user-manual/cs/ZACINAME.md) | Přihlásit se, přecházet mezi Documents a People, číst horní lištu |
+| [Dokumenty a stránky](user-manual/cs/DOKUMENTY_A_STRANKY.md) | Najít dokument, filtrovat seznam a pracovat v editoru stránky |
+| [Osoby a profily](user-manual/cs/OSOBY_A_PROFILY.md) | Najít osobu a projít její tváře, zmínky, údaje a statistiky |
+| [Propojení tváří a zmínek](user-manual/cs/PROPOJENI_TVARI_A_ZMINEK.md) | Přiřadit, přeřadit, odpojit či smazat doklad a založit novou osobu |
+| [Podobné tváře a slučování](user-manual/cs/PODOBNE_TVARE_A_SLUCOVANI.md) | Přiřadit podobné tváře a sloučit duplicitní osoby |
+| [Ověřování a opravy](user-manual/cs/OVEROVANI_A_OPRAVY.md) | Rozumět stavům přiřazení a ověřovat tváře, zmínky a stránky |
 
 ## Vyzkoušejte živou ukázku
 

@@ -31,7 +31,7 @@ dokumentem a poslední změnou. Kliknutím tvář otevřete na její stránce.
 ![Záložka Faces osoby Ada Novak s filtry a kartami tváří](../../images/user-manual/18-person-faces.png)
 
 Pod tvářemi navrhují **Found faces** a **Similar people** další doklady
-a možné duplicity; viz [Podobné tváře a slučování](podobne-tvare-a-slucovani.md).
+a možné duplicity; viz [Podobné tváře a slučování](PODOBNE_TVARE_A_SLUCOVANI.md).
 
 **Mentions** vypisuje textové zmínky. **Flat** ukazuje jednotlivé zmínky;
 **Document**, **Page** a **Mention** je seskupují. **Expand** a **Compact** mění
@@ -53,4 +53,4 @@ naposledy změnil.
 Filtry nad **Faces** a **Mentions** omezují doklady podle knihovny, dokumentu,
 stránky, stavu, uživatele, API klíče nebo data, stejně jako u dokumentů.
 
-Dále: [Propojení tváří a zmínek](propojeni-tvari-a-zminek.md).
+Dále: [Propojení tváří a zmínek](PROPOJENI_TVARI_A_ZMINEK.md).

@@ -1,10 +1,11 @@
 """Build the GitHub wiki from the repository's Markdown.
 
-`_Sidebar.md` in this directory is the wiki's table of contents. Every Markdown
-file it links becomes a wiki page named after the link text; `Home.md` becomes
-the wiki's front page. Relative links are rewritten for the wiki: links to
-published files become page links, images in this directory are copied, and
-anything else points at the file on GitHub. Broken files and anchors fail.
+`SIDEBAR.md` in this directory is the wiki's table of contents (published as
+`_Sidebar`). Every Markdown file it links becomes a wiki page named after the
+link text; `HOME.md` becomes the wiki's front page, `Home`. Relative links are
+rewritten for the wiki: links to published files become page links, images in
+this directory are copied, and anything else points at the file on GitHub.
+Broken files and anchors fail.
 
     python3 docs/wiki/publish.py check          # validate only
     python3 docs/wiki/publish.py build <dir>    # write the wiki into <dir>
@@ -92,8 +93,8 @@ class Wiki:
     @classmethod
     def load(cls) -> "Wiki":
         wiki = cls()
-        wiki.pages[WIKI / "Home.md"] = "Home"
-        sidebar = WIKI / "_Sidebar.md"
+        wiki.pages[WIKI / "HOME.md"] = "Home"
+        sidebar = WIKI / "SIDEBAR.md"
         for line, in_code in outside_code(sidebar.read_text(encoding="utf-8")):
             for match in [] if in_code else LINK.finditer(line):
                 target = match.group(3).strip("<>").split("#")[0]
@@ -102,12 +103,12 @@ class Wiki:
                 source = (sidebar.parent / unquote(target)).resolve()
                 name = page_name(match.group(2))
                 if not source.is_file():
-                    wiki.errors.append(f"_Sidebar.md: {target} does not exist")
+                    wiki.errors.append(f"SIDEBAR.md: {target} does not exist")
                 elif wiki.pages.setdefault(source, name) != name:
-                    wiki.errors.append(f"_Sidebar.md: {target} is listed under two titles")
+                    wiki.errors.append(f"SIDEBAR.md: {target} is listed under two titles")
         names = list(wiki.pages.values())
         for name in {name for name in names if names.count(name) > 1}:
-            wiki.errors.append(f"_Sidebar.md: page name {name} is used by more than one file")
+            wiki.errors.append(f"SIDEBAR.md: page name {name} is used by more than one file")
         return wiki
 
     def anchors_of(self, path: Path) -> set[str]:
@@ -181,7 +182,7 @@ class Wiki:
 
     def build(self, out: Path) -> None:
         outputs = {name + ".md": self.render(source) for source, name in self.pages.items()}
-        outputs["_Sidebar.md"] = self.render(WIKI / "_Sidebar.md")
+        outputs["_Sidebar.md"] = self.render(WIKI / "SIDEBAR.md")  # the name GitHub wikis require
         if self.errors:
             raise WikiError("\n".join(sorted(set(self.errors))))
         out.mkdir(parents=True, exist_ok=True)

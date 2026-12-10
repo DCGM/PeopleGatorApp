@@ -65,4 +65,4 @@ the page strip and can be hidden with **Not verified only**.
 | The box is not a face, or the mention is not a name | **Delete detection** or delete the mention (administrators). |
 
 After a correction the link is **Manual**; verify it again when it is right.
-See [Linking faces and mentions](linking-faces-and-mentions.md) for the steps.
+See [Linking faces and mentions](LINKING_FACES_AND_MENTIONS.md) for the steps.

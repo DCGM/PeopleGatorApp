@@ -54,6 +54,6 @@ Správci mohou slučovat i ze seznamu **People**: vyberou dvě a více karet a z
 zda zůstane osoba **First selected**, nebo **Last selected**.
 
 Pro přesun jediné tváře k jiné osobě použijte na stránce **Reassign**
-(viz [Propojení tváří a zmínek](propojeni-tvari-a-zminek.md)).
+(viz [Propojení tváří a zmínek](PROPOJENI_TVARI_A_ZMINEK.md)).
 
-Dále: [Ověřování a opravy](overovani-a-opravy.md).
+Dále: [Ověřování a opravy](OVEROVANI_A_OPRAVY.md).

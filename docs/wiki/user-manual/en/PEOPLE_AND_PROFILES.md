@@ -31,7 +31,7 @@ document and last change. Click a face to open it on its page.
 ![Faces tab of Ada Novak with filters and face cards](../../images/user-manual/18-person-faces.png)
 
 Below the faces, **Found faces** and **Similar people** suggest more evidence and
-possible duplicates; see [Similar faces and merging](similar-faces-and-merging.md).
+possible duplicates; see [Similar faces and merging](SIMILAR_FACES_AND_MERGING.md).
 
 **Mentions** lists the text mentions. **Flat** shows each mention; **Document**,
 **Page** and **Mention** group them. **Expand** and **Compact** change the row size.
@@ -53,4 +53,4 @@ and who changed the profile last.
 The filters above **Faces** and **Mentions** limit the evidence by library,
 document, page, link state, user, API key or date, as on Documents.
 
-Next: [Linking faces and mentions](linking-faces-and-mentions.md).
+Next: [Linking faces and mentions](LINKING_FACES_AND_MENTIONS.md).

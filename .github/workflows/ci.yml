@@ -229,7 +229,7 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
 
-  # The GitHub wiki is built from docs/wiki/_Sidebar.md and the files it lists
+  # The GitHub wiki is built from docs/wiki/SIDEBAR.md and the files it lists
   # (docs/wiki/README.md). Every run checks the build; publish-wiki pushes it.
   wiki:
     if: github.event.action != 'closed' && github.event_name != 'schedule'

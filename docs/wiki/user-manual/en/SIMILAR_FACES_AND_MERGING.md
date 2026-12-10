@@ -54,6 +54,6 @@ Administrators can also merge from the **People** list: select two or more cards
 then choose whether the **First selected** or **Last selected** person stays.
 
 To move a single face to another person, use **Reassign** on the page instead
-(see [Linking faces and mentions](linking-faces-and-mentions.md)).
+(see [Linking faces and mentions](LINKING_FACES_AND_MENTIONS.md)).
 
-Next: [Verifying and correcting](verifying-and-correcting.md).
+Next: [Verifying and correcting](VERIFYING_AND_CORRECTING.md).

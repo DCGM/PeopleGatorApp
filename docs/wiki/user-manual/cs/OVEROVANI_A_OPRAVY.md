@@ -65,4 +65,4 @@ Ověřené stránky jsou označené v pásu stránek a lze je skrýt volbou
 | Rámeček není tvář nebo zmínka není jméno | **Delete detection** nebo smazání zmínky (správci). |
 
 Po opravě je přiřazení **Manual**; až bude správné, znovu je ověřte.
-Postupy popisuje kapitola [Propojení tváří a zmínek](propojeni-tvari-a-zminek.md).
+Postupy popisuje kapitola [Propojení tváří a zmínek](PROPOJENI_TVARI_A_ZMINEK.md).

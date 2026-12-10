@@ -43,5 +43,5 @@ library; clicking the **document** opens its first page.
 
 ## Where to go next
 
-- To find a document and open a page, read [Documents and pages](documents-and-pages.md).
-- To find a person, read [People and profiles](people-and-profiles.md).
+- To find a document and open a page, read [Documents and pages](DOCUMENTS_AND_PAGES.md).
+- To find a person, read [People and profiles](PEOPLE_AND_PROFILES.md).

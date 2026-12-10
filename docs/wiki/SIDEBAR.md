@@ -1,25 +1,25 @@
-**[Home](Home.md)**
+**[Home](HOME.md)**
 
 **User Manual**
 
-- [User Manual](User-Manual.md)
-  - [Getting started](user-manual/en/getting-started.md)
-  - [Documents and pages](user-manual/en/documents-and-pages.md)
-  - [People and profiles](user-manual/en/people-and-profiles.md)
-  - [Linking faces and mentions](user-manual/en/linking-faces-and-mentions.md)
-  - [Similar faces and merging](user-manual/en/similar-faces-and-merging.md)
-  - [Verifying and correcting](user-manual/en/verifying-and-correcting.md)
-- [Uživatelská příručka](Uzivatelska-prirucka.md)
-  - [Začínáme](user-manual/cs/zaciname.md)
-  - [Dokumenty a stránky](user-manual/cs/dokumenty-a-stranky.md)
-  - [Osoby a profily](user-manual/cs/osoby-a-profily.md)
-  - [Propojení tváří a zmínek](user-manual/cs/propojeni-tvari-a-zminek.md)
-  - [Podobné tváře a slučování](user-manual/cs/podobne-tvare-a-slucovani.md)
-  - [Ověřování a opravy](user-manual/cs/overovani-a-opravy.md)
+- [User Manual](USER_MANUAL.md)
+  - [Getting started](user-manual/en/GETTING_STARTED.md)
+  - [Documents and pages](user-manual/en/DOCUMENTS_AND_PAGES.md)
+  - [People and profiles](user-manual/en/PEOPLE_AND_PROFILES.md)
+  - [Linking faces and mentions](user-manual/en/LINKING_FACES_AND_MENTIONS.md)
+  - [Similar faces and merging](user-manual/en/SIMILAR_FACES_AND_MERGING.md)
+  - [Verifying and correcting](user-manual/en/VERIFYING_AND_CORRECTING.md)
+- [Uživatelská příručka](UZIVATELSKA_PRIRUCKA.md)
+  - [Začínáme](user-manual/cs/ZACINAME.md)
+  - [Dokumenty a stránky](user-manual/cs/DOKUMENTY_A_STRANKY.md)
+  - [Osoby a profily](user-manual/cs/OSOBY_A_PROFILY.md)
+  - [Propojení tváří a zmínek](user-manual/cs/PROPOJENI_TVARI_A_ZMINEK.md)
+  - [Podobné tváře a slučování](user-manual/cs/PODOBNE_TVARE_A_SLUCOVANI.md)
+  - [Ověřování a opravy](user-manual/cs/OVEROVANI_A_OPRAVY.md)
 
 **Deploy Manual**
 
-- [Deploy Manual](Deploy-Manual.md)
+- [Deploy Manual](DEPLOY_MANUAL.md)
   - [Deployment](../DEPLOYMENT.md)
   - [Deployment entry points](../../deploy/README.md)
   - [Deployment setup](../../deploy/GITHUB-SETUP.md)
@@ -33,7 +33,7 @@
 
 **Development Manual**
 
-- [Development Manual](Development-Manual.md)
+- [Development Manual](DEVELOPMENT_MANUAL.md)
   - [Start here](../START_HERE.md)
   - [Contributing](../../CONTRIBUTING.md)
   - [Development setup](../DEVELOPMENT.md)

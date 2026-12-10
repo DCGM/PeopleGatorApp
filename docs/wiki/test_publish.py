@@ -15,7 +15,7 @@ class WikiTestCase(unittest.TestCase):
         self.wiki = self.root / "docs/wiki"
         self.saved = publish.ROOT, publish.WIKI, publish.REPOSITORY
         publish.ROOT, publish.WIKI, publish.REPOSITORY = self.root, self.wiki, "owner/repo"
-        self.write("docs/wiki/Home.md", "# Home\n\nSee [the guide](../GUIDE.md).\n")
+        self.write("docs/wiki/HOME.md", "# Home\n\nSee [the guide](../GUIDE.md).\n")
         self.write("docs/wiki/images/shot.png", "png")
         self.write("docs/GUIDE.md", "# Guide\n\n## Set up `uv`, then run!\n\nText.\n")
         self.write("docs/wiki/manual/en/start.md", "# Začínáme\n\n![Shot](../../images/shot.png)\n")
@@ -33,7 +33,7 @@ class WikiTestCase(unittest.TestCase):
         return path
 
     def sidebar(self, text):
-        self.write("docs/wiki/_Sidebar.md", text)
+        self.write("docs/wiki/SIDEBAR.md", text)
 
     def build(self):
         out = self.root / "out"
@@ -70,9 +70,9 @@ class BuildTests(WikiTestCase):
     def test_links_are_rewritten_for_the_wiki(self):
         self.write("docs/GUIDE.md", "\n".join([
             "# Guide",
-            "[home](wiki/Home.md) [part](GUIDE.md#guide) [self](#guide) [code](../src/app.py)",
+            "[home](wiki/HOME.md) [part](GUIDE.md#guide) [self](#guide) [code](../src/app.py)",
             "[folder](../src/) [web](https://example.com/x.md) ![remote](../src/app.py)",
-            "`[kept](../src/app.py)` and <a href=\"wiki/Home.md\">html</a>",
+            "`[kept](../src/app.py)` and <a href=\"wiki/HOME.md\">html</a>",
             "```sh",
             "[kept](nowhere.md)",
             "```",
@@ -98,8 +98,8 @@ class BuildTests(WikiTestCase):
         self.assertFails("docs/GUIDE.md: missing.md does not exist")
 
     def test_missing_anchors_fail(self):
-        self.write("docs/wiki/Home.md", "# Home\n\n[guide](../GUIDE.md#nothing-here)\n")
-        self.assertFails("docs/wiki/Home.md: ../GUIDE.md#nothing-here has no anchor #nothing-here")
+        self.write("docs/wiki/HOME.md", "# Home\n\n[guide](../GUIDE.md#nothing-here)\n")
+        self.assertFails("docs/wiki/HOME.md: ../GUIDE.md#nothing-here has no anchor #nothing-here")
 
     def test_duplicate_page_names_fail(self):
         self.write("docs/OTHER.md", "# Other\n")
@@ -108,7 +108,7 @@ class BuildTests(WikiTestCase):
 
     def test_missing_sidebar_entries_fail(self):
         self.sidebar("- [Guide](../NOPE.md)\n")
-        self.assertFails("_Sidebar.md: ../NOPE.md does not exist")
+        self.assertFails("SIDEBAR.md: ../NOPE.md does not exist")
 
     def test_nothing_is_written_when_the_check_fails(self):
         self.write("docs/GUIDE.md", "# Guide\n\n[gone](missing.md)\n")

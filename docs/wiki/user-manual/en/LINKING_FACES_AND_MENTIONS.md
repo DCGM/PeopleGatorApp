@@ -1,7 +1,7 @@
 # Linking faces and mentions
 
 A **link** says that a face or a mention belongs to a person. You work with links
-in the page editor (see [Documents and pages](documents-and-pages.md)).
+in the page editor (see [Documents and pages](DOCUMENTS_AND_PAGES.md)).
 
 ## Select a face
 
@@ -14,7 +14,7 @@ Click a face box on the scan. A card opens next to it with the linked person, or
 | Link — **Link to an existing profile** | Starts linking the face to a person. Shown as **Reassign to another profile** when the face is linked. |
 | Person with plus — **Create and assign a new profile** | Creates a person for this face. |
 | Broken link — **Unassign current profile** | Removes the link; the face stays on the page. |
-| Check badge — **Verify this link** | Confirms the link (see [Verifying and correcting](verifying-and-correcting.md)). |
+| Check badge — **Verify this link** | Confirms the link (see [Verifying and correcting](VERIFYING_AND_CORRECTING.md)). |
 | Bin — **Delete detection** | Deletes the face box itself. Administrators only. |
 | **×** — **Close** | Closes the card. |
 
@@ -84,4 +84,4 @@ selection overlaps one mention, the button offers **Change mention** to correct
 its extent; over several mentions it offers **Merge mentions**. Creating mentions needs the ingest permission; merging needs an
 administrator.
 
-Next: [Similar faces and merging](similar-faces-and-merging.md).
+Next: [Similar faces and merging](SIMILAR_FACES_AND_MERGING.md).

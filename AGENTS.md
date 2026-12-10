@@ -192,7 +192,7 @@ a decision or error recovery, and keep it to one short sentence.
 # Documentation wiki
 
 The GitHub wiki is generated from `docs/wiki/` and the guides listed in
-`docs/wiki/_Sidebar.md`; never edit the wiki directly. List a new user, deploy or
+`docs/wiki/SIDEBAR.md`; never edit the wiki directly. List a new user, deploy or
 development guide in the sidebar under its manual and on that manual's overview
 page. When user-visible behavior changes, update the English and Czech User
 Manual pages together, with desktop screenshots of synthetic data, and run

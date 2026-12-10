@@ -43,5 +43,5 @@ knihovnu; kliknutí na **dokument** otevře jeho první stránku.
 
 ## Kam dál
 
-- Jak najít dokument a otevřít stránku, popisuje kapitola [Dokumenty a stránky](dokumenty-a-stranky.md).
-- Jak najít osobu, popisuje kapitola [Osoby a profily](osoby-a-profily.md).
+- Jak najít dokument a otevřít stránku, popisuje kapitola [Dokumenty a stránky](DOKUMENTY_A_STRANKY.md).
+- Jak najít osobu, popisuje kapitola [Osoby a profily](OSOBY_A_PROFILY.md).

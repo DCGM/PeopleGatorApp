@@ -68,7 +68,7 @@ Editor stránky ukazuje jednu naskenovanou stránku s jejími tvářemi a textem
 | --- | --- |
 | **Přepis** (vlevo) | Text stránky po řádcích. Zvýrazněná jména jsou zmínky; kliknutím zmínku vyberete. Volbou **All**, **Annotated** nebo **Person** určíte zobrazené řádky a tlačítky stavů, které zmínky zvýraznit. |
 | **Sken** (uprostřed) | Kliknutím na rámeček tváře ji vyberete. **−**/**+** mění zvětšení, terčík stránku vycentruje, **Names** zobrazí či skryje jmenovky a tlačítka stavů určují, které tváře ukázat. |
-| **‹ ›** a **Verify** (nad skenem) | Předchozí či další stránka; potvrzení celé stránky (viz [Ověřování a opravy](overovani-a-opravy.md)). |
+| **‹ ›** a **Verify** (nad skenem) | Předchozí či další stránka; potvrzení celé stránky (viz [Ověřování a opravy](OVEROVANI_A_OPRAVY.md)). |
 | **Pás stránek** (pod skenem) | Náhledy stránek dokumentu; kliknutím stránku otevřete. **Not verified only** skryje ověřené stránky; **Expand pages** zobrazí všechny stránky v mřížce. |
 | **Pravý panel** | **People** hledá osoby k přiřazení, **Faces** a **Mentions** vypisují doklady stránky, **Info** zobrazí údaje o stránce. |
 
@@ -80,4 +80,4 @@ a uložit tlačítkem **Save**), počty tváří a zmínek podle stavu a **Lates
 
 ![Záložka Info s ověřením stránky, statistikou a posledními změnami](../../images/user-manual/08-page-info.png)
 
-Dále: [Propojení tváří a zmínek](propojeni-tvari-a-zminek.md).
+Dále: [Propojení tváří a zmínek](PROPOJENI_TVARI_A_ZMINEK.md).

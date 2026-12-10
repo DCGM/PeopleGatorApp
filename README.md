@@ -115,9 +115,9 @@ Their pages are generated from this repository ([how](docs/wiki/README.md)).
 
 | Manual | For |
 | --- | --- |
-| [User Manual](docs/wiki/User-Manual.md) · [Uživatelská příručka](docs/wiki/Uzivatelska-prirucka.md) | Searching documents and people, linking faces and mentions, similar faces, merging and verification |
-| [Deploy Manual](docs/wiki/Deploy-Manual.md) | Deployment, configuration, CI/CD, backups, data maintenance and observability |
-| [Development Manual](docs/wiki/Development-Manual.md) | Setup, architecture, database, search filters, testing and contribution workflow |
+| [User Manual](docs/wiki/USER_MANUAL.md) · [Uživatelská příručka](docs/wiki/UZIVATELSKA_PRIRUCKA.md) | Searching documents and people, linking faces and mentions, similar faces, merging and verification |
+| [Deploy Manual](docs/wiki/DEPLOY_MANUAL.md) | Deployment, configuration, CI/CD, backups, data maintenance and observability |
+| [Development Manual](docs/wiki/DEVELOPMENT_MANUAL.md) | Setup, architecture, database, search filters, testing and contribution workflow |
 
 Read [Contributing](CONTRIBUTING.md) and the [agent instructions](AGENTS.md) before
 changing anything: issue → branch → commits → PR workflow, PR template and review

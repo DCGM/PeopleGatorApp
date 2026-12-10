@@ -1,7 +1,7 @@
 # Propojení tváří a zmínek
 
 **Přiřazení** říká, že tvář nebo zmínka patří určité osobě. S přiřazeními
-pracujete v editoru stránky (viz [Dokumenty a stránky](dokumenty-a-stranky.md)).
+pracujete v editoru stránky (viz [Dokumenty a stránky](DOKUMENTY_A_STRANKY.md)).
 
 ## Vybrat tvář
 
@@ -15,7 +15,7 @@ uvidíte po najetí myší):
 | Řetěz — **Link to an existing profile** | Zahájí přiřazení tváře k osobě. U přiřazené tváře jako **Reassign to another profile**. |
 | Postava s plusem — **Create and assign a new profile** | Založí pro tvář novou osobu. |
 | Přerušený řetěz — **Unassign current profile** | Zruší přiřazení; tvář na stránce zůstane. |
-| Odznak s fajfkou — **Verify this link** | Potvrdí přiřazení (viz [Ověřování a opravy](overovani-a-opravy.md)). |
+| Odznak s fajfkou — **Verify this link** | Potvrdí přiřazení (viz [Ověřování a opravy](OVEROVANI_A_OPRAVY.md)). |
 | Koš — **Delete detection** | Smaže samotný rámeček tváře. Jen pro správce. |
 | **×** — **Close** | Zavře kartu. |
 
@@ -85,4 +85,4 @@ na dalším řádku. Klikněte na **Create mention**; nová zmínka začíná ja
 **Merge mentions**. Vytváření zmínek vyžaduje oprávnění vkládání, slučování
 správce.
 
-Dále: [Podobné tváře a slučování](podobne-tvare-a-slucovani.md).
+Dále: [Podobné tváře a slučování](PODOBNE_TVARE_A_SLUCOVANI.md).
