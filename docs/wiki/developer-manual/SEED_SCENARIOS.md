@@ -1691,6 +1691,29 @@ as their period start, so sorts and ranges compare `1868` as 1868-01-01.
   `birth_date_precision: 9`; `PATCH` accepts the same value back, or a date
   with an explicit `*_precision` that is no finer than its format.
 
+## Face model deletion (#215)
+
+The seed registers `preview-removable/face-2d-v1` (2 dimensions) and never
+stores a vector for it. Every other `preview-*` model has vectors. The
+removable model sorts after `preview-discovery-8d-v1`, so profiles keep that
+model as their fallback default; `gaunernst/vit_small_patch8_gap_112.cosface_ms1mv3`
+is not registered in previews.
+
+With an admin token on a preview (`$API` is its origin):
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE -H "Authorization: Bearer $TOKEN" \
+  "$API/api/v1/face-models/preview-removable/face-2d-v1"   # 204, index dropped
+curl -s -X DELETE -H "Authorization: Bearer $TOKEN" \
+  "$API/api/v1/face-models/preview-synthetic-8d-v1"        # 409 face_model_in_use
+```
+
+After the 204, `GET /api/v1/face-models` and a profile's **Face model**
+selectors no longer list it. The next seed run registers it again, with its
+index, so every deployment can repeat the check; it changes no faces. The
+integration test checks the index and vector counts through `pg_indexes`,
+the refused 409 and the rerun.
+
 ## Scan mention editing (#176)
 
 The additive **Mention editing practice** document (`mention-editing`,

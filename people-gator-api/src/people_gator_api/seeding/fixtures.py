@@ -9,6 +9,9 @@ MODEL = "preview-synthetic-8d-v1"
 SECOND_MODEL = "preview-synthetic-4d-v1"
 DISCOVERY_MODEL = "preview-discovery-8d-v1"
 DISCOVERY_OTHER_MODEL = "preview-discovery-other-4d-v1"
+# Registered without vectors so an administrator can unregister it (#215);
+# the '/' matches real timm identifiers. Models with vectors return 409.
+REMOVABLE_MODEL = "preview-removable/face-2d-v1"
 
 
 def fixture_id(key: str) -> UUID:

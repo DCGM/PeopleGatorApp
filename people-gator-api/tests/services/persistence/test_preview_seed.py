@@ -5953,3 +5953,45 @@ async def test_life_date_upgrade_fills_older_people_once_and_keeps_review_edits(
     assert await db.entities.get_person(old.entities["ada"]) == cleared
     upgrades = preview.SeedUpgrades.model_validate_json(await filesystem.read_bytes(preview.UPGRADES_KEY))
     assert all(edit.complete for edit in upgrades.person_details.values())
+
+
+@pytest.mark.asyncio
+async def test_removable_face_model_can_be_unregistered_and_reruns_restore_it(seed_target):
+    """#215: an unused model is deletable with its index; models with vectors are not."""
+    from sqlalchemy import text
+    from people_gator_api.persistence.contracts import FaceModelInUseError
+    from people_gator_api.persistence.postgres.models import face_embedding_hnsw_index
+    from people_gator_api.seeding.fixtures import REMOVABLE_MODEL
+
+    db, filesystem, engine = seed_target
+    first = await preview.seed_preview(db, filesystem)
+    removable_index = face_embedding_hnsw_index(REMOVABLE_MODEL, 2).name
+    used_index = face_embedding_hnsw_index(MODEL, 8).name
+
+    async def state():
+        async with engine.connect() as connection:
+            indexes = set((await connection.scalars(text(
+                "SELECT indexname FROM pg_indexes WHERE indexname = ANY(:names)"
+            ), {"names": [removable_index, used_index]})).all())
+            vectors = await connection.scalar(text(
+                "SELECT count(*) FROM pg_demo_face_embeddings WHERE model_id = :model"
+            ), {"model": MODEL})
+        models = [item.model_stub for item in (await db.face_models.list()).items]
+        return models, indexes, vectors
+
+    models, indexes, vectors = await state()
+    assert REMOVABLE_MODEL in models and "/" in REMOVABLE_MODEL
+    # Profiles fall back to the first registered model; the removable one is not it.
+    assert models[0] != REMOVABLE_MODEL
+    assert indexes == {removable_index, used_index} and vectors > 0
+
+    with pytest.raises(FaceModelInUseError):
+        await db.face_models.delete(MODEL)
+    assert await state() == (models, indexes, vectors)
+
+    assert await db.face_models.delete(REMOVABLE_MODEL) is True
+    assert await state() == ([item for item in models if item != REMOVABLE_MODEL], {used_index}, vectors)
+
+    second = await preview.seed_preview(db, filesystem)
+    assert second.faces == first.faces
+    assert await state() == (models, {removable_index, used_index}, vectors)

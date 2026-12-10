@@ -44,7 +44,7 @@ from people_gator_api.schemas.sources import DocumentCreateRequest, PageCreateRe
 from people_gator_api.schemas.users import UserCreateRequest
 from people_gator_api.services.auth_service import AuthContext
 
-from .fixtures import BREADCRUMB_PAGES, BREADCRUMB_PERSON, DOCUMENTS, LIFE_DATE_PEOPLE, MODEL, PAGES, PEOPLE, SECOND_MODEL, DISCOVERY_MODEL, DISCOVERY_OTHER_MODEL, ISSUE8_IMAGE_URL, ISSUE8_IMAGE_PAGE, SIDEBAR_LEGACY_MENTIONS, VERIFIED_PAGES, Face, fixture_entity_id
+from .fixtures import BREADCRUMB_PAGES, BREADCRUMB_PERSON, DOCUMENTS, LIFE_DATE_PEOPLE, MODEL, PAGES, PEOPLE, SECOND_MODEL, DISCOVERY_MODEL, DISCOVERY_OTHER_MODEL, REMOVABLE_MODEL, ISSUE8_IMAGE_URL, ISSUE8_IMAGE_PAGE, SIDEBAR_LEGACY_MENTIONS, VERIFIED_PAGES, Face, fixture_entity_id
 from .media import face_box, face_keypoints, page_image, page_layout, png_image
 
 MANIFEST_KEY = "peoplegator_api/preview-seed.json"
@@ -194,7 +194,9 @@ async def seed_preview(database: Database, filesystem: Filesystem) -> SeedResult
             authentication_method="api_key" if api_key_id else "bearer",
             scopes={"people-gator:ingest", "people-gator:annotate"},
         )
-    for model, dimension in ((MODEL, 8), (SECOND_MODEL, 4), (DISCOVERY_MODEL, 8), (DISCOVERY_OTHER_MODEL, 4)):
+    # REMOVABLE_MODEL never gets vectors. A rerun re-registers it after an
+    # administrator deletes it, so every deployment can demonstrate deletion.
+    for model, dimension in ((MODEL, 8), (SECOND_MODEL, 4), (DISCOVERY_MODEL, 8), (DISCOVERY_OTHER_MODEL, 4), (REMOVABLE_MODEL, 2)):
         await database.face_models.register(
             FaceModelRegisterRequest(model_stub=model, embedding_dim=dimension)
         )
