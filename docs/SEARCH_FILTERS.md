@@ -565,6 +565,8 @@ is disabled.
 state, unassigned included (`filter.min_annotations_total_count=1`,
 URL `gallery_annotated=on`). It combines with the person and not-verified
 filters and survives strip navigation, previous/next, reload and history.
+Document entry links that carry strip filters open the first page those filters
+keep, or the first page when none match.
 
 The header shows document name, current/total page position, face and mention
 verification progress, then the filters and Sort. From 58rem of header width

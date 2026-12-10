@@ -1,6 +1,6 @@
 import type { LocationQuery, LocationQueryRaw, RouteLocationRaw } from 'vue-router'
 import type { DocumentResponse, PageResponse } from '@/client'
-import { fetchDocuments, fetchPages } from '@/query/media'
+import { fetchDocuments, fetchPages, type PageListParams } from '@/query/media'
 import {
   GALLERY_ANNOTATED_KEY,
   GALLERY_NOT_VERIFIED_KEY,
@@ -23,6 +23,18 @@ export function documentBrowseQuery(query: LocationQuery): LocationQueryRaw {
       keys.flatMap((key) => (typeof query[key] === 'string' ? [[key, query[key]]] : [])),
     ),
     [GALLERY_VIEW_KEY]: 'expanded',
+  }
+}
+
+/** The page-strip filters an entry link carries, as page-list filters. */
+export function stripPageFilters(query: LocationQuery): PageListParams {
+  const person = query[GALLERY_PERSON_KEY] === 'on' ? single(query.selectedPerson) : undefined
+  return {
+    ...(person ? { 'filter.entity_id': [person] } : {}),
+    ...(query[GALLERY_NOT_VERIFIED_KEY] === 'on'
+      ? { 'filter.verification_state': ['not_verified' as const] }
+      : {}),
+    ...(query[GALLERY_ANNOTATED_KEY] === 'on' ? { 'filter.min_annotations_total_count': 1 } : {}),
   }
 }
 
@@ -61,11 +73,15 @@ export type DocumentEntryResult = {
   page?: PageResponse
 }
 
-/** Resolve one document, including archive IDs in old library-scoped links. */
+/**
+ * Resolve one document, including archive IDs in old library-scoped links, and
+ * the first page kept by the strip filters the link carries.
+ */
 export async function resolveDocumentEntry(
   entry: DocumentEntry,
   legacyLibrary?: string,
   signal?: AbortSignal,
+  pageFilters: PageListParams = {},
 ): Promise<DocumentEntryResult> {
   let document: DocumentResponse | undefined
   let library: string | undefined
@@ -97,16 +113,23 @@ export async function resolveDocumentEntry(
     )
     document = result.items.find((item) => item.library === library && item.document_id === archive)
   }
-  const result = await fetchPages(
-    {
-      'filter.library': [library],
-      'filter.document_id': [archive],
-      sort: 'page_number',
-      sort_direction: 'asc',
-      limit: 1,
-    },
-    signal,
-  )
-  const page = result.items.find((item) => item.library === library && item.document_id === archive)
+  const firstPage = async (filters: PageListParams) =>
+    (
+      await fetchPages(
+        {
+          'filter.library': [library],
+          'filter.document_id': [archive],
+          ...filters,
+          sort: 'page_number',
+          sort_direction: 'asc',
+          limit: 1,
+        },
+        signal,
+      )
+    ).items.find((item) => item.library === library && item.document_id === archive)
+  // Open the first page the strip filters keep; without one, the first page.
+  const page =
+    (Object.keys(pageFilters).length ? await firstPage(pageFilters) : undefined) ??
+    (await firstPage({}))
   return { document, page }
 }
