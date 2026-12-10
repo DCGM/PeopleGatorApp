@@ -12,22 +12,22 @@ The historical `pg_demo_` table prefix remains in the active application schema.
 | --- | --- |
 | `pg_demo_users` | Actor identities; referenced users cannot be deleted |
 | `pg_demo_api_keys` | Stable API-key identifier/display name and owning user; no credentials |
-| `pg_demo_entities` | Person/entity profile, original owner and nullable last-touch actor/time |
-| `pg_demo_persons` | Person subtype keyed by `entity_id`: optional first/middle/surname and birth/death dates (death not before birth); cascades with its entity. A deferred `ensure_person` trigger adds the row for any person inserted without it, and schema validation rejects people lacking one (#123) |
+| `pg_demo_entities` | Shared identity base: `kind` (`person` for people), name, description, short description, Wikidata/NLCR authority IDs, owner (`user_id`), portrait face reference and creation/last-touch metadata |
+| `pg_demo_persons` | Person subtype keyed by `entity_id`: optional first/middle/surname and birth/death dates with their precisions; cascades with its entity. A deferred `ensure_person` trigger adds the row for any person inserted without it, and schema validation rejects people lacking one (#123) |
 | `pg_demo_aliases` | Entity aliases; cascade when their identity is deleted |
-| `pg_demo_sources` | Unique canonical URL, source kind and processing attribution |
+| `pg_demo_sources` | Unique canonical URL, source type and creation/last-touch metadata |
 | `pg_demo_documents` | Source subtype: library, archive document UUID and optional name |
-| `pg_demo_pages` | Source subtype: library, document UUID and page UUID |
+| `pg_demo_pages` | Source subtype: library, document UUID, page UUID, page number and verification |
 | `pg_demo_images` | Source subtype for arbitrary image URLs |
-| `pg_demo_text_mentions` | Text/OCR occurrence, source, optional entity and link-review metadata |
-| `pg_demo_image_occurrences` | Visual occurrence base, source and optional entity/link-review metadata |
-| `pg_demo_faces` | Visual subtype: geometry, creator and face-specific attributes |
+| `pg_demo_text_mentions` | Text/OCR occurrence and context, source, optional entity, link state/verification and creation/last-touch metadata |
+| `pg_demo_image_occurrences` | Visual occurrence base (type, ROI), source, optional entity, link state/verification and creation/last-touch metadata |
+| `pg_demo_faces` | Visual subtype: confidence, optional identifier, five 2-D keypoints with their types, and detecting user |
 | `pg_demo_face_models` | Registered model stub and fixed embedding dimension |
 | `pg_demo_face_embeddings` | One vector per face/model pair; cascades with the face |
 | `alembic_version` | Migration history marker used during runtime validation |
 
-Sources and visual occurrences use joined-table inheritance: subtype IDs are
-also foreign keys to their base rows. A page's archive `document_id` is not a
+Entities, sources and visual occurrences use joined-table inheritance: subtype
+IDs are also foreign keys to their base rows. A page's archive `document_id` is not a
 foreign key to a registered document row. Pages can exist before document
 registration; document evidence is scoped by `(library, document_id)`.
 
@@ -35,7 +35,20 @@ registration; document evidence is scoped by `(library, document_id)`.
 erDiagram
   USERS ||--o{ ENTITIES : owns
   USERS ||--o{ API_KEYS : identifies
+  USERS |o--o{ ENTITIES : "creates, touches"
+  USERS |o--o{ SOURCES : "creates, touches"
+  USERS |o--o{ PAGES : verifies
+  USERS |o--o{ TEXT_MENTIONS : "creates, touches, verifies link"
+  USERS |o--o{ IMAGE_OCCURRENCES : "creates, touches, verifies link"
+  USERS ||--o{ FACES : detects
+  API_KEYS |o--o{ ENTITIES : "creates, touches"
+  API_KEYS |o--o{ SOURCES : "creates, touches"
+  API_KEYS |o--o{ PAGES : verifies
+  API_KEYS |o--o{ TEXT_MENTIONS : "creates, touches"
+  API_KEYS |o--o{ IMAGE_OCCURRENCES : "creates, touches"
+  ENTITIES ||--o| PERSONS : subtype
   ENTITIES ||--o{ ALIASES : has
+  ENTITIES o|--o| FACES : portrait
   SOURCES ||--o| DOCUMENTS : subtype
   SOURCES ||--o| PAGES : subtype
   SOURCES ||--o| IMAGES : subtype
@@ -58,17 +71,55 @@ idempotent and returns created/existing outcomes without changing these identiti
 Deleting an entity unassigns its evidence rather than deleting the source.
 Deleting a source cascades its faces and mentions. Link constraints require a
 state exactly when assigned and verification actor/time exactly when verified.
-Touch fields permit historical unknown metadata; missing history must not be
-invented during repair. See [Data maintenance](DATA_MAINTENANCE.md).
+A `clear_entity_link` trigger on mentions and image occurrences clears the link
+state and verification whenever `entity_id` becomes null, including through the
+foreign key's `SET NULL`. Faces need exactly five 2-D keypoints and five keypoint
+types. Each face has at most one embedding per registered model; embeddings must
+be nonempty and nonzero (#134), and a model with stored vectors cannot be deleted.
 
-Normalized names use `demo_unaccent(text)` and trigram indexes; text retrieval
-also uses PostgreSQL full-text primitives. Documents index normalized nullable
-names and archive identifiers. Model registration creates a partial cosine HNSW
+Normalized names use `demo_unaccent(text)` and trigram indexes on entity names,
+aliases and mentions; entities and aliases also carry full-text `search_document`
+columns. Face identifiers have a trigram index for discovery text matching (#58).
+Documents index normalized nullable names and archive identifiers. Entity `kind`,
+`wikidata_id` and `nlcr_authority_id`, person birth/death dates and all creation
+and touch columns are indexed. Model registration creates a partial cosine HNSW
 index casting each model's vectors to its fixed dimension. Vectors must be finite
 and match that dimension. Dynamic model indexes are owned by registration, not
 ordinary Alembic autogeneration. See the
 [persistence contract](../people-gator-api/src/people_gator_api/persistence/README.md)
 for bounded candidate search and backend-specific guarantees.
+
+### Creation and change metadata (#128)
+
+Entities, sources, text mentions and image occurrences record creation
+(`created_at`, `created_by_user_id`, `created_by_api_key_id`) and their latest
+change (`last_touched_at`, `last_touched_by_user_id`, `last_touched_by_api_key_id`).
+The API key is set only for key requests. Records stored before these columns
+existed keep null creation and touch values. On sources, mentions and image
+occurrences a `*_touch` check allows either all-null touch fields or a time with
+its user. Missing history must not be invented during repair. See
+[Data maintenance](DATA_MAINTENANCE.md).
+
+### Person life dates (#213)
+
+`birth_date` and `death_date` store the start of their period, with
+`birth_date_precision` and `death_date_precision` on Wikidata's 0–11 scale
+(9 year, 10 month, 11 day). Checks require a date and its precision to be set
+together within that range. The life-date check compares the death date with the
+birth date truncated to the death's precision, so a death known only to its year
+or month may fall in the same period as a precise birth. A `person_date_precision`
+BEFORE INSERT OR UPDATE trigger keeps older writers working: a date stored without
+a precision, or one that is not its period's start, becomes a day; a cleared date
+clears its precision. Schema validation compares these checks and the trigger.
+
+### Person portraits (#35)
+
+`thumbnail_face_id` references the person's portrait face (`ON DELETE SET NULL`)
+and `thumbnail_mode` is `automatic` or `manual`. Checks require a face in manual
+mode and keep non-person entities automatic without a face. Triggers fill and
+validate the choice (`select_thumbnail`), repair it after face inserts
+(`thumbnail_face_insert`) and reassignments (`thumbnail_reassignment`), using
+`pg_demo_repair_thumbnail`. See [person portraits](../people-gator-api/docs/PERSON-THUMBNAILS.md).
 
 ## Ingestion order
 

@@ -1,19 +1,21 @@
 # Person portraits
 
 PostgreSQL stores `thumbnail_face_id` and `thumbnail_mode` on each entity.
-Every entity response (including search results and nested merge results) carries
-these fields. `automatic` with a null reference means no eligible portrait.
+Every entity and person response (including search results and nested merge
+results) carries these fields. `automatic` with a null reference means no eligible portrait.
 Clients load the saved reference through authenticated
 `GET /api/v1/faces/{thumbnail_face_id}/aligned_crop`; failed media requests use
-initials. Media failures do not change the saved choice.
+initials. Media failures do not change the saved choice. A person profile
+without a saved portrait shows its first loaded face instead.
 Stored landmarks that cannot be aligned return the recoverable HTTP 422
 `invalid_face_keypoints` error; see [aligned face crops](ALIGNED-FACE-CROPS.md).
 
-In a person's evidence grid, select one face and choose **Use as portrait** in
-its bottom action bar. To reset, select the face marked **Portrait** and choose
-**Use automatic** in the same bar.
+On a person's **Faces** tab, select one face and choose **Use as portrait** in
+the bottom action bar; the face is then marked **Profile photo**. To reset a
+manual choice, select that face and choose **Use automatic** in the same bar.
 
-PATCH `/api/v1/entities/{entity_id}` and `/api/v1/entities:batch` accept:
+PATCH `/api/v1/entities/{entity_id}`, `/api/v1/entities:batch`,
+`/api/v1/people/{entity_id}` and `/api/v1/people:batch` accept:
 
 - Omitted `thumbnail_face_id`: preserve the current choice and policy.
 - A linked face UUID: select that face in `manual` mode.
@@ -23,8 +25,9 @@ PATCH `/api/v1/entities/{entity_id}` and `/api/v1/entities:batch` accept:
 
 Selection requires the existing annotate permission. PostgreSQL validates the
 entire batch before mutation and rolls failures back. Missing/foreign faces and
-non-person selections return 422. Missing entities retain the existing single
-404/batch-null behavior. Repeating an unchanged selection is a no-op, including
+non-person selections on the entity routes return 422; the people routes treat
+non-people as missing. Missing entities retain the existing single
+404/batch-null behavior. PUT replacement keeps the saved choice. Repeating an unchanged selection is a no-op, including
 its last-change metadata. A mode change is a real edit even if the image is the
 same. User/API-key attribution follows existing entity mutation rules.
 

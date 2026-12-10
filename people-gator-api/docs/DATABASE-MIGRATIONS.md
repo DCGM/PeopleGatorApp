@@ -35,7 +35,7 @@ docker compose -f compose.live-preview.yaml exec backend uv run python -m people
 docker compose -f compose.live-preview.yaml exec backend uv run python -m people_gator_api.cli.database check
 ```
 
-Live-preview now runs `migrate --adopt-bootstrap` before starting the API and
+Live-preview runs `migrate --adopt-bootstrap` before starting the API and
 uses `schema_mode: validate`. A failed migration prevents API startup. This
 preserves the database and applies missing columns and backfills on each backend
 start; bootstrap alone only creates missing tables. For an already running
@@ -72,7 +72,10 @@ and replaces bootstrap's link-cleanup triggers with the migration definitions.
 It still applies the columns, historical automatic backfill, constraints, and
 indexes normally. A conflicting enum is rejected without advancing the revision.
 Per-model HNSW indexes remain owned by model
-registration and are excluded from comparison.
+registration and are excluded from comparison. Snapshot matching also ignores
+`pg_demo_persons`, which a newer application in bootstrap mode can create beside
+the snapshot tables; the person migrations reuse that table and its columns, and
+final validation checks them.
 
 Only a complete matching snapshot can advance the Alembic marker. Missing
 migrations then run normally. For example, a database with the API-key table but
@@ -94,8 +97,7 @@ schema changes explicit instead of relying on bootstrap to create missing tables
 
 After the frozen bootstrap snapshots, an existing known Alembic revision remains
 unchanged by `--adopt-bootstrap`; normal migrations advance it to the new head.
-This includes upgrading revision `d34a021b0004` to the source processing and
-document search migrations. The resulting schema is validated before the same
+This includes any store at `d34a021b0004` or a later revision. The resulting schema is validated before the same
 transaction commits. Unknown or conflicting revision histories still fail.
 
 The annotation metadata upgrade (`d34a021b0008`) preserves recorded creation and
@@ -115,6 +117,29 @@ starting this application revision; bootstrap alone cannot upgrade retained tabl
 Back up the retained database and matching storage first. Downgrade discards
 portrait preferences but preserves people and evidence. See
 [person portraits](PERSON-THUMBNAILS.md) for PATCH, selection and lifecycle details.
+
+Later revisions change retained data as follows; all preserve record identities:
+
+- `d34a021b0010`, `d34a021b0011`: replace the portrait face-insert trigger and
+  repair function so bulk face inserts repair each owner once and already
+  resolved owners are skipped.
+- `d34a021b0012`: adds the face identifier trigram index used by discovery.
+- `d34a021b0013`, `d34a021b0014`: add nullable `page_number` (existing pages stay
+  NULL) with its check and index, then drop the page document index it covers.
+- `d34a021b0015`: deletes zero face embeddings and refuses new ones (#134). The
+  faces remain without a vector for that model; downgrade does not restore them.
+- `d34a021b0016`: adds page verification; existing pages start not verified.
+- `d34a021b0017`, `d34a021b0018`: add source creation columns (NULL for existing
+  sources) and index creation metadata on entities, sources, mentions and image
+  occurrences. A store recorded at `d34a021b0017` without page verification gets
+  `d34a021b0016` applied here.
+- `d34a021b0019`, `d34a021b0020`: add `pg_demo_persons` with an empty row for each
+  existing person, the deferred `ensure_person` trigger and a backfill, so people
+  written by the previous backend during a release stay readable (#123).
+- `d34a021b0021`, `d34a021b0022`: add life-date precisions (existing dates become
+  day precision, 11) with their checks, then the `person_date_precision` trigger
+  that keeps older writers working (#213). Downgrade drops the precisions and
+  moves a death whose period start precedes the birth to the birth day.
 
 ## Checks after archive restoration
 
