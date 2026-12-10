@@ -1,21 +1,27 @@
 # Production PostgreSQL startup
 
 The production `Dockerfile` uses `scripts/container-entrypoint.sh`. It supports
-`api` (default), `migrate`, `seed`, and `check`. This flow requires PostgreSQL. Development
+`api` (default), `migrate [--adopt-bootstrap]`, `seed`, and `check [--schema-only]`
+(`--schema-only` skips the revision-history check). This flow requires PostgreSQL. Development
 Compose continues to use `Dockerfile.dev` and its automatic schema bootstrap.
+The CI release stack and `compose.prod.yaml` follow this flow
+([Deployment](../../docs/DEPLOYMENT.md)).
 
-The API entrypoint forces debug/reload off and PostgreSQL `schema_mode=validate`.
+The entrypoint forces debug/reload off and PostgreSQL `schema_mode=validate`.
 The API lifespan waits for database connectivity, then checks the exact Alembic
-head revision, required extensions, `demo_unaccent(text)`, and structural drift
-against SQLAlchemy metadata. A failed check exits startup before serving requests.
+head revision, required extensions (`vector`, `pg_trgm`, `unaccent`),
+`demo_unaccent(text)`, and structural drift against SQLAlchemy metadata. A failed check exits startup before serving requests.
 The schema check runs in a read-only transaction and never creates or updates
 tables, extensions, indexes, or functions. Every API worker performs its own check.
 
 Alembic comparison covers tables, columns, types, nullability, foreign keys,
 unique constraints, and static indexes. Generated-expression comparison warnings
-also fail validation. Model-specific HNSW indexes are managed by model registration
+also fail validation. The check also compares the source touch constraint, the
+person life-date and precision constraints, the person subtype and life-date
+precision triggers, and the portrait thumbnail triggers, functions and checks
+with the current definitions. Model-specific HNSW indexes are managed by model registration
 and excluded, as in migration autogeneration. Other applications' tables are
-ignored. This is not a comprehensive comparison of CHECK/primary-key constraints,
+ignored. This is not a comprehensive comparison of other CHECK/primary-key constraints,
 function bodies, extension versions, runtime privileges, or model-specific indexes;
 exercise those in migration and application integration tests.
 

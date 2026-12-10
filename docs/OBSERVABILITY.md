@@ -78,20 +78,23 @@ archive. Preserve maintenance outcomes separately.
 
 The SDK is disabled by default in the application; the deployment enables it
 when the environment has `OTEL_ENDPOINT` (and optionally `OTEL_HEADERS`),
-rendering these settings (unset it to turn the SDK off):
+rendering these settings into the API's private `telemetry.env` (unset it to turn
+the SDK off):
 
 ```dotenv
 PEOPLE_GATOR_API__OTEL__ENABLED=true
-OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://lgtm:4318/v1/traces
-OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://lgtm:4318/v1/logs
-OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=http://lgtm:4318/v1/metrics
+PEOPLE_GATOR_API__OTEL__TRACES_ENDPOINT=http://lgtm:4318/v1/traces
+PEOPLE_GATOR_API__OTEL__LOGS_ENDPOINT=http://lgtm:4318/v1/logs
+PEOPLE_GATOR_API__OTEL__METRICS_ENDPOINT=http://lgtm:4318/v1/metrics
+# Only with OTEL_HEADERS:
+OTEL_EXPORTER_OTLP_HEADERS=Authorization=Basic …
 ```
 
 Each setting is a complete HTTP endpoint URL and is passed unchanged to its
-exporter. Defaults are the three URLs shown above. The project names
-`PEOPLE_GATOR_API__OTEL__TRACES_ENDPOINT`, `PEOPLE_GATOR_API__OTEL__LOGS_ENDPOINT`
-and `PEOPLE_GATOR_API__OTEL__METRICS_ENDPOINT` are also accepted; they take priority
-when both environment names are supplied. There are no base/path or gRPC settings.
+exporter. Defaults are the three URLs shown above. The standard names
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` and
+`OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` are also accepted; the project names take
+priority when both are supplied. There are no base/path or gRPC settings.
 
 FastAPI, aiohttp, asyncpg, SQLAlchemy,
 Weaviate and system metrics instrumentation are initialized in

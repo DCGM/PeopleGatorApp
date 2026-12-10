@@ -34,8 +34,8 @@ rendered file or Compose configuration into CI logs.
 | Deployment | `env` | `version` | Global browser context |
 | --- | --- | --- | --- |
 | PR preview | `preview` | Commit SHA | `commit`, `pr_number` |
-| Staging | `staging` | Commit SHA | `commit` |
-| Tagged release | `release` | Release tag | `commit` |
+| Staging | `staging` | Commit SHA | `commit`, empty `pr_number` |
+| Tagged release | `release` | Release tag | `commit`, empty `pr_number` |
 
 Frontend service is `people-gator-app`; backend service is `people-gator-api`.
 Backend resource attributes include `deployment.environment.name`,
@@ -75,8 +75,8 @@ The backend SDK exports traces, metrics and structured application logs directly
 to `http://lgtm:4318` when OTEL is enabled in every deployment mode. The locked
 logging instrumentor installs and preserves the root OTLP handler, including
 trace/span correlation and exception attributes. Container stdout/stderr collection
-is separate; see [backend versus container logs](OBSERVABILITY.md#direct-backend-otlp-traces-metrics-and-logs)
-for duplicate copies and the release diagnostic-log path. The collector must
+is separate; see [backend versus container logs](OBSERVABILITY.md#direct-backend-otlp-traces-metrics-and-logs).
+The collector must
 accept all configured signals. If server-side authorization is required,
 put the standard `OTEL_EXPORTER_OTLP_HEADERS` value in the `OTEL_HEADERS` secret. Endpoint settings contain complete URLs, passed unchanged to the
 exporters:
@@ -88,9 +88,8 @@ exporters:
 | `PEOPLE_GATOR_API__OTEL__METRICS_ENDPOINT` | `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | `http://lgtm:4318/v1/metrics` |
 
 Settings resolve the aliases; exporters do not read or combine endpoint parts.
-The API setting takes priority when both environment names are supplied. The
-former `HTTP_ENDPOINT` plus signal paths, unused gRPC/profile settings and generic
-backend base-URL expansion are removed. The deployment derives the three URLs
+The API setting takes priority when both environment names are supplied. There
+are no base-URL, gRPC or profiling settings; the deployment derives the three URLs
 from `OTEL_ENDPOINT`. Prefer the existing LGTM collector for routing and
 OpenObserve credentials.
 Never use the browser RUM token as OTLP credentials.
@@ -108,9 +107,9 @@ Never use the browser RUM token as OTLP credentials.
 4. In browser DevTools, confirm `/api/v1/rum-config` has the right environment and
    version, then API requests have `traceparent` and RUM ingestion succeeds.
    Do not share unredacted response bodies, HAR files or collector headers.
-5. Navigate synthetic Documents and search for **Ada Novak** in a PR preview.
+5. In a PR preview, open the synthetic Documents list, then search **People** for **Ada Novak**.
    In OpenObserve RUM, filter service/environment/version and inspect its API
-   resources. With both sampling rates at 100, open the seed manifest's
+   resources. With both sampling rates at their default of 100, open the seed manifest's
    `openobserve-replay-person` (Ada Novak), then `openobserve-replay-page`
    (her linked synthetic face page). Inspect the session's replay for navigation
    and interactions with content masked. Repeat in another new browser session
@@ -118,9 +117,9 @@ Never use the browser RUM token as OTLP credentials.
    Find the matching `trace_id` in backend traces and confirm the
    server span continues the browser parent span. Check a second PR to verify
    PR-number separation, then staging and a tagged release for their metadata.
-6. Check failed telemetry does not prevent application navigation. To disable,
-   set RUM enabled to false and recreate the API runtime through the reviewed
-   lifecycle; disable backend OTEL separately if desired.
+6. Check failed telemetry does not prevent application navigation. To disable
+   RUM, remove the environment's `RUM_*` settings and redeploy; remove `OTEL_*`
+   separately to disable backend OTEL.
 
 Local tests cover public-config isolation, real FastAPI parent continuation,
 SDK configuration/URL boundaries, and rendered Compose settings for all three

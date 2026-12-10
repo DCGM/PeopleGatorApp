@@ -3,8 +3,8 @@
 The deployment utility for **PR previews**, **staging from `main`** and
 **tagged releases**. It is a Python package (`people-gator-deploy` command and
 the equivalent `people_gator_deploy.environments.Environment` API) with a pinned
-boto3 S3 client. Compose files, the collector
-configuration and the database validator ship inside the package.
+boto3 S3 client. The Compose files, the demo users file and the snapshot
+database validator ship inside the package (`assets/`).
 
 The [CI workflow](../../.github/workflows/ci.yml) runs it **from the checkout of
 the commit being deployed**: a PR preview uses the PR's own deploy code, staging
@@ -31,6 +31,7 @@ application code never selects backups or receives backup credentials.
 | --- | --- | --- | --- |
 | `frontend`, `backend` | every push and PR (not `closed`, not the schedule) | hosted | tests, seed smoke test, this utility's tests |
 | `images` | after tests | hosted | build both images; push `sha-<commit>` tags to GHCR for same-repository events |
+| `wiki`, `publish-wiki` | every push and PR (not `closed`, not the schedule); publication only on pushes to `main` | hosted | check the wiki build; replace the GitHub wiki with the build of `main` |
 | `deploy-preview` | same-repository PR opened/updated | `people-gator-preview` | `pr preflight`, `pr update --pr N --sha <commit>` |
 | `remove-preview` | PR closed | `people-gator-preview` | `pr cleanup --pr N` |
 | `deploy-staging` | push to `main`; manual run on `main` with `operation` | `people-gator-staging` | `staging preflight`, `staging update\|snapshot-init\|refresh --sha <commit>` |
@@ -107,11 +108,11 @@ overrides it for unusual hosts).
 | Operation | pr | staging | release | Meaning |
 | --- | --- | --- | --- | --- |
 | `preflight` | ✓ | ✓ | ✓ | Settings, secret files, Docker/Compose, networks and the shared PostgreSQL/collector; no changes |
-| `status` | ✓ (`--pr`) | ✓ | ✓ | Read-only: configured / running / healthy, recorded SHA/images |
-| `check` | ✓ (`--pr`) | ✓ | ✓ | Runtime-role database check and routed readiness; nonzero when unhealthy |
+| `status` | ✓ (`[--pr]`) | ✓ | ✓ | Read-only: configured / running / healthy, recorded SHA/images; all previews without `--pr` |
+| `check` | ✓ (`[--pr]`) | ✓ | ✓ | Runtime-role database check and routed readiness; nonzero when unhealthy. `pr check` without `--pr` checks GitHub access only |
 | `update` | `--pr --sha` | `--sha` | `--tag [--sha] [--backup-record]` | Deploy the tested commit's images; a release backs up before migrating |
-| `start` / `stop` | `--pr` | ✓ | ✓ | Same images; `start` repeats the check and readiness gates |
-| `logs` | `--pr` | ✓ | ✓ | Private operator output (`--tail`) |
+| `start` / `stop` | `--pr` (`stop` without it stops all) | ✓ | ✓ | Same images; `start` repeats the check and readiness gates |
+| `logs` | `--pr` | ✓ | ✓ | Private operator output (`--tail`, default 200) |
 | `cleanup` / `reconcile` | ✓ | | | Remove one closed preview / all previews GitHub reports closed |
 | `snapshot-init` / `refresh` | | `--sha` | | Populate once / replace with `--backup-record` |
 | `database-migrate` | | | ✓ | Backup, migration role, then runtime check (`[--backup-record]`) |
@@ -119,7 +120,7 @@ overrides it for unusual hosts).
 
 `people-gator-deploy deployments supersede <preview|staging|production> [--ref <branch>]`,
 `deployments retire --ref <branch>` and `deployments prune` maintain GitHub
-Deployments (below). Exit codes: `0` success, `1` actionable failure, `2` invalid
+Deployments (below). Operations print a JSON result (`logs` prints the log text). Exit codes: `0` success, `1` actionable failure, `2` invalid
 usage, `130` cancelled. Secret values and raw service output are never printed;
 failed service output is kept in the environment's private `last-error.log`.
 
@@ -161,7 +162,7 @@ leave the current deployment alone. Expect downtime during preparation; a
 failed migration or seed leaves the preview stopped until a successful retry.
 `pr cleanup --pr N` removes one closed preview including its database;
 `pr reconcile` repeats that for every preview GitHub reports closed (API errors
-never imply closure). `pr stop` stops all previews but keeps their data.
+never imply closure). `pr stop` without `--pr` stops all previews but keeps their data.
 
 **Staging.** `staging update --sha <commit>` deploys the current `main` build
 and retains the database; it never reads a snapshot, restores or seeds. The

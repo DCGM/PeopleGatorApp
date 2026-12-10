@@ -6,17 +6,18 @@
 | --- | --- | --- |
 | Native API/Vite and Docker database | [Development](DEVELOPMENT.md) | Local coding and disposable tests |
 | Compose Watch | `compose.dev.yaml` | Local reload; schema bootstrap and sample users |
-| Existing live preview | `compose.live-preview.yaml` | Developer-managed shared host with external Traefik and S3 |
-| PR preview | [`people-gator-deploy pr`](../deploy/people-gator-deploy/README.md) | Isolated synthetic review environment per same-repository PR |
-| Staging | [`people-gator-deploy staging`](../deploy/people-gator-deploy/README.md) | Every successful `main` build on retained database snapshot; storage managed externally |
-| Tagged release | [`people-gator-deploy release`](../deploy/people-gator-deploy/README.md) | Production stack for `v*` tags on tested `main` commits |
+| Live preview | `compose.live-preview.yaml` | Older developer-managed host (`live-preview.peoplegator.dev`) with external Traefik and S3; not deployed by CI |
+| PR preview | [`people-gator-deploy pr`](../deploy/people-gator-deploy/README.md) | Isolated synthetic review environment per same-repository PR at `https://pr-<N>.<PREVIEW_HOST>` |
+| Staging | [`people-gator-deploy staging`](../deploy/people-gator-deploy/README.md) | Every successful `main` build at `https://staging.peoplegator.dev`, on a retained database; storage managed externally |
+| Tagged release | [`people-gator-deploy release`](../deploy/people-gator-deploy/README.md) | Production stack at `https://peoplegator.dev` for `v*` tags on tested `main` commits |
 | Self-contained production | [`compose.prod.yaml`](#self-contained-production-compose) | Production images with bundled PostgreSQL, deployed to any host with external Traefik |
 | Production-format images | `people-gator-api/Dockerfile`, `people-gator-app/Dockerfile` | Building blocks for a separately configured deployment |
 
-The packaged release stack (`compose.release.yaml`) is the supplied production
-template: no reload, debug, seed or development mounts, separate migration and
-runtime roles, external PostgreSQL/storage/proxy. See its access-boundary
-prerequisite below. `compose.live-preview.yaml` uses development images/reload and a fixed hostname;
+The release stack,
+[`compose.release.yaml`](../deploy/people-gator-deploy/src/people_gator_deploy/assets/compose.release.yaml),
+ships inside the deployment utility, which renders its env files: no reload,
+debug, seed or development mounts, separate migration and runtime roles,
+external PostgreSQL/storage/proxy. `compose.live-preview.yaml` uses development images/reload and a fixed hostname;
 it is not a production release template. It needs the existing `web` network,
 Traefik/TLS and S3 settings. Its startup migrates/adopts before API validation;
 see [Database migrations](../people-gator-api/docs/DATABASE-MIGRATIONS.md).
@@ -50,10 +51,11 @@ before the API starts.
 | --- | --- |
 | `APP_NAME` | Compose project and Traefik router prefix; unique per environment on a host (`people-gator`) |
 | `APP_HOST`, `APP_SCHEME` | Routed hostname (required) and scheme (`https`); set CORS origin, token issuer and audience |
-| `IMAGE_REGISTRY`, `IMAGE_TAG`, `COMMIT_SHA` | Images `<registry>/people-gator-api:<tag>` and `<registry>/people-gator-app:<tag>` and reported deployment version |
+| `IMAGE_REGISTRY`, `IMAGE_TAG`, `COMMIT_SHA` | Images `<registry>/people-gator-api:<tag>` and `<registry>/people-gator-app:<tag>`; the tag and commit are the reported deployment version and commit |
+| `DEPLOY_ENVIRONMENT` | Reported deployment environment (`production`) |
 | `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT` | External Traefik network (`web`) and entrypoint (`websecure`) |
 | `TRAEFIK_TLS`, `TRAEFIK_CERTRESOLVER` | Router TLS (`true`) and resolver (`tlschallenge`); use `false` and empty for HTTP-only entrypoints |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_IMAGE` | Bundled database; password required |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_IMAGE` | Bundled database (`people_gator`, image `pgvector/pgvector:pg16`); password required |
 | `USERS_FILE` | Optional users file written to the configured storage (local or S3) on every start; relative paths resolve from the repository root |
 | `API_STORAGE` | Storage JSON; defaults to local `/data` in the `api-data` volume, set an S3 object instead |
 | `API_ENV_FILE` | Optional dotenv file with other `PEOPLE_GATOR_API__*` settings (OpenRouter, OTEL, embeddings); values cannot override the stack's fixed settings |
@@ -61,7 +63,7 @@ before the API starts.
 
 The database sits on an internal network reachable only by `migrate` and
 `backend`. The API uses the database owner role for migrations and runtime; for a
-restricted runtime role, use [`compose.release.yaml`](#choose-a-deployment-workflow)
+restricted runtime role, use the [release stack](#choose-a-deployment-workflow)
 or the [production startup guide](../people-gator-api/docs/PRODUCTION-STARTUP.md).
 Back up both volumes as described in [Data maintenance](DATA_MAINTENANCE.md). The
 browser sign-in below applies to this stack too.
@@ -77,8 +79,9 @@ docker build --build-arg VITE_API_BASE_URL=/ \
 ```
 
 The API image installs locked runtime dependencies, packages Alembic revisions
-and runs as UID/GID `10001:10001`. Its entrypoint supports `api`, `migrate`, `seed`
-and `check`; `api` forces reload/debug off and PostgreSQL validation on.
+and runs as UID/GID `10001:10001`. Its entrypoint supports `api` (default),
+`migrate`, `seed` and `check [--schema-only]`; every command forces reload/debug
+off and PostgreSQL schema validation on.
 The frontend serves built assets through unprivileged nginx on port 8080 with
 `/healthz`. API base URL is a **build-time** argument. `/` uses same-origin routing:
 your proxy must send `/api`, `/token/`, `/.well-known/`, `/docs`, `/redoc` and
@@ -113,9 +116,10 @@ for backup/restore review.
 The app signs users in on its login page (`/login`) with an account from the
 users file and keeps the tokens for the browser tab. An API restart ends the
 session, and the user signs in again. Serve the app over HTTPS only. To let
-anyone browse without the login page, set `PUBLIC_LOGIN` to an account from the
+anyone browse without the login page, set `PEOPLE_GATOR_API__PUBLIC_LOGIN__USERNAME`
+and `__PASSWORD` (for `compose.prod.yaml`, in `API_ENV_FILE`) to an account from the
 users file: the app signs in as it by itself and offers **Sign in** for personal
-accounts. That username and password are served to every browser, so the account
+accounts. `https://peoplegator.dev` opens this way as a browse-only `public` account. That username and password are served to every browser, so the account
 is public; give it browse-only scopes where data must not be edited.
 
 ## Configuration reference
@@ -132,20 +136,22 @@ explicitly set the unused object to null, as in [Development](DEVELOPMENT.md).
 | `HOST`, `PORT`, `RELOAD`, `DEBUG`, `LOG_LEVEL` | API listen address/8000, reload and debug false, INFO logging |
 | `PERSISTENCE__POSTGRES__HOST/PORT/USER/PASSWORD/DATABASE` | Required PostgreSQL connection fields; avoid configuring Weaviate alongside it |
 | `PERSISTENCE__POSTGRES__SCHEMA_MODE` | `bootstrap` by default; use `validate` for migrated stores |
-| `PERSISTENCE__POSTGRES__STARTUP_TIMEOUT_SECONDS` | Connectivity timeout 60 seconds; retry interval 2 seconds |
+| `PERSISTENCE__POSTGRES__STARTUP_TIMEOUT_SECONDS`, `STARTUP_RETRY_INTERVAL_SECONDS` | Connectivity timeout 60 seconds; retry interval 2 seconds |
 | `STORAGE__LOCAL__ROOT` | Local filesystem root; default `./storage`; volume must be writable by API UID |
-| `STORAGE__S3__ACCESS_KEY_ID/SECRET_ACCESS_KEY/BUCKET_NAME/REGION/ENDPOINT_URL` | S3 backend, mutually exclusive with local configuration |
+| `STORAGE__S3__ACCESS_KEY_ID/SECRET_ACCESS_KEY/BUCKET_NAME/REGION/ENDPOINT_URL/TIMEOUT_SECONDS` | S3 backend, mutually exclusive with local configuration; 30-second timeout |
 | `JWK__USERS_PATH`, `JWK__KEY_PATH` | Relative storage keys `peoplegator_api/users.json`, `peoplegator_api/jwks.json` |
-| `JWK__ISSUER`, `JWK__AUDIENCE` | Match the intended application origin/identity namespace; defaults target the historical preview host |
+| `JWK__ISSUER`, `JWK__AUDIENCE` | Match the application origin and host; defaults `https://preview.peoplegator.dev` and `preview.peoplegator.dev` |
 | `PUBLIC_LOGIN__USERNAME`, `PUBLIC_LOGIN__PASSWORD` | One setting, unset by default: the account the browser app opens as without its login page. Served publicly by `/api/v1/app-config`; PR previews and development Compose set `test` / `test`; staging and production take it from `STAGING_PUBLIC_LOGIN` / `PRODUCTION_PUBLIC_LOGIN` ([Logins](../deploy/GITHUB-SETUP.md#logins)). Never set it where data is private |
 | `JWK__ACCESS_TOKEN_LIFETIME_SECONDS` | Access-token lifetime, default 7200; also the longest a disabled user's issued token stays usable |
 | `API_KEYS__KEYS_PATH` | API-key credential file key, default `peoplegator_api/api-keys.json` |
 | `CORS__ALLOW_ORIGINS`, `CORS__ALLOW_ORIGIN_REGEX` | JSON list and regex; default regex permits loopback HTTP(S) |
 | `BATCH__MAX_*_BATCH_SIZE` | Entity, face, text-mention and media limits; each defaults to 10,000 |
-| `PAGE_IMAGE_CACHE`, `ALIGNED_FACE_CROP`, `PAGE_LAYOUT`, `IMAGE_CONTENT` | Media/cache prefixes, sizes and rendering controls |
+| `PAGE_IMAGE`, `PAGE_IMAGE_CACHE`, `ALIGNED_FACE_CROP`, `PAGE_LAYOUT`, `IMAGE_CONTENT` | Media/cache prefixes, sizes and rendering controls |
 | `EMBEDDING_SERVICE__*` | Optional external embedding endpoints and request timeout |
 | `OPENROUTER__API_KEY/MODEL/BASE_URL` | Optional translation service configuration; keep key in secret storage |
 | `OTEL__ENABLED`, `OTEL__TRACES_ENDPOINT`, `OTEL__LOGS_ENDPOINT`, `OTEL__METRICS_ENDPOINT` | SDK opt-in and complete HTTP endpoint URLs; standard per-signal `OTEL_EXPORTER_OTLP_*_ENDPOINT` aliases are also accepted; see [Observability](OBSERVABILITY.md) |
+| `RUM__ENABLED`, `RUM__CLIENT_TOKEN`, `RUM__SITE`, `RUM__*_SAMPLE_RATE` | Browser RUM, off by default; served by `/api/v1/rum-config`; see [OpenObserve RUM](OPENOBSERVE-RUM.md) |
+| `DEPLOYMENT__ENVIRONMENT/VERSION/COMMIT/PR_NUMBER` | Deployment identity for telemetry; set by each Compose stack |
 
 For local storage in `runtime.env`, for example:
 
@@ -173,18 +179,23 @@ images and deploys, with the deploy jobs gated by the event. Tests and image
 builds run on ephemeral GitHub-hosted `ubuntu-24.04` runners using the exact PR
 head commit:
 
-1. Frontend: Node 24, `npm ci`, type-check and Vitest.
-2. Backend: Python 3.14/uv locked sync, isolated PostgreSQL test databases,
-   migration → seed → seed → check CLI smoke test, pytest, the database-only
-   snapshot suite, and the deployment utility tests (lifecycles, workflow steps,
-   runner guard, DB isolation) from the same checkout, plus an install of the
-   utility exactly as the deploy jobs perform it. CI uses no secrets or external
-   services; the S3 backup and snapshot-restore suites run locally only.
+1. `frontend`: Node 24, `npm ci`, type-check and Vitest.
+2. `backend`: Python 3.14/uv locked sync and isolated PostgreSQL test databases;
+   pytest runs as six parallel shards. A seventh `tools` part runs the
+   migration → seed → seed → check CLI smoke test in a separate `ci_seed`
+   database, the database-only snapshot suite and the deployment utility tests
+   (lifecycles, workflow steps, runner guard, DB isolation) from the same
+   checkout, plus an install of the utility exactly as the deploy jobs perform
+   it. CI uses no secrets or external services; the S3 backup and
+   snapshot-restore suites run locally only.
 3. `images`: both production Dockerfiles are built with the Actions layer cache
    and labeled with the tested commit; same-repository events publish them to
    GHCR as `sha-<commit>`. Fork PRs receive tests and a build but no publication
    or deployment.
-4. Deploy jobs (`needs: images`) run on the self-hosted runners in the same run:
+4. `wiki`: unit-tests and checks the GitHub wiki build (`docs/wiki/publish.py
+   check`); `publish-wiki` then replaces the wiki with the build of `main` on
+   pushes to `main`.
+5. Deploy jobs (`needs: images`) run on the self-hosted runners in the same run:
    `deploy-preview` for same-repository PRs, `deploy-staging` for pushes to
    `main` (and manual runs on `main` with an `operation` input),
    `deploy-release` for `v*` tags on `main`. `remove-preview` runs when a PR
@@ -199,7 +210,7 @@ temporary directory, runs `<environment> preflight`, then one operation with
 therefore deploys with the deploy code of its own branch; staging uses `main`
 and releases the tagged commit. Each environment is configured by a short list
 of repository variables and secrets (`PREVIEW_*`, `STAGING_*`, `PRODUCTION_*`:
-host, database URL, storage, OTel, RUM, users), listed in
+host, database URL, storage, OTel, RUM, users or public login), listed in
 [GitHub setup](../deploy/GITHUB-SETUP.md); everything else is a convention. Hosts keep only state directories and the self-hosted runners' [job-started
 guard](../deploy/runner/job-started.sh), which admits only this repository's
 events for the runner's environment and refuses fork pull requests

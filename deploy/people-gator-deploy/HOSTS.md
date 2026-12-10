@@ -1,7 +1,7 @@
 # Host prerequisites
 
 Everything the deploy jobs expect on a host and never create. The GitHub side and
-the three configuration secrets are in [GITHUB-SETUP.md](../GITHUB-SETUP.md);
+the configuration variables and secrets are in [GITHUB-SETUP.md](../GITHUB-SETUP.md);
 commands and operations in the [utility guide](README.md).
 
 ## Docker, proxy and networks
@@ -17,8 +17,9 @@ commands and operations in the [utility guide](README.md).
   resolver issues a certificate per host name), `db` for PostgreSQL (both
   created by the shared stack), and `logging` with the OTLP collector when
   `OTEL_ENDPOINT` is set.
-- DNS: `*.<preview host>`, the staging host and the production host point at
-  the Traefik host. The preview wildcard does not cover staging.
+- DNS: `*.<preview host>`, the staging host (`staging.peoplegator.dev`) and the
+  production host (`peoplegator.dev`) point at the Traefik host or the edge
+  proxy in front of it. The preview wildcard does not cover staging.
 
 ## Shared PostgreSQL and Traefik
 
@@ -73,9 +74,9 @@ PR-only connection uses role/database `preview_pr_<N>` and the password in
 
 ## GitHub runners
 
-The `frontend`, `backend` and `images` jobs run on GitHub-hosted `ubuntu-24.04`
-runners; self-hosted runners serve only the deploy jobs of same-repository
-events:
+The `frontend`, `backend`, `images`, `wiki` and `publish-wiki` jobs run on
+GitHub-hosted `ubuntu-24.04` runners; self-hosted runners serve only the deploy
+jobs of same-repository events:
 
 | Runner label | Jobs | `PEOPLE_GATOR_RUNNER_ENVIRONMENT` |
 | --- | --- | --- |
@@ -102,7 +103,9 @@ hour; a `gh` login with admin rights works instead), then run from anywhere:
 ref=main; t=$(mktemp -d) && git clone -q --depth 1 --branch $ref https://github.com/DCGM/PeopleGatorApp.git $t && RUNNER_TOKEN=<token> $t/deploy/runner/install.sh preview,staging; rm -rf $t
 ```
 
-Use `release` instead of `preview,staging` on the production host. The script
+Use `preview` alone when staging has its own account
+([staging host](../GITHUB-SETUP.md#staging-host)) and `release` on the
+production host. The script
 checks the prerequisites (Docker with Compose on the current context, Python with
 venv, git, lingering, a user session), downloads the latest official runner and
 verifies its SHA-256, registers it as `<host>-<environments>` with the matching
@@ -121,7 +124,8 @@ Also set
 **Settings → Actions → General → Fork pull request workflows** to require
 approval for all outside contributors, and protect `v*` tags with a ruleset.
 Deploy jobs use only `GITHUB_TOKEN` (contents, pull-requests and packages read,
-deployments write; `images` needs packages write); grant the repository's Actions
+deployments write; `images` needs packages write and `publish-wiki` contents
+write); grant the repository's Actions
 access to the `peoplegatorapp-frontend` and `peoplegatorapp-backend` packages if
 they are private.
 
@@ -149,7 +153,8 @@ and deployment jobs cannot reach your files or containers:
 ## Staging and releases
 
 Staging uses the PostgreSQL of its own host account through the admin URL and
-creates its own database there; the first deploy starts it empty. Its media,
+creates its own database there; without a `STAGING_BACKUP_S3_*` source, the first
+deploy starts it empty. Its media,
 users and keys live in the `STAGING_S3_BUCKET`. The app's login page asks for one of
 the accounts in that bucket's `peoplegator_api/users.json`. Optionally, `snapshot-init`/`refresh` replace the
 database with the latest production backup ([backup gathering](README.md#backup-gathering)).
@@ -160,5 +165,6 @@ a separate migration role from `PRODUCTION_MIGRATION_DATABASE_URL`; private
 object storage holding users,
 API keys and JWKs, preserved across releases; and disk space in the state
 directory's `backups/` for the database dump each migrating release takes
-([releases](README.md#environments)). The frontend embeds demo auto-login
-credentials: put the release behind a reviewed access boundary.
+([releases](README.md#environments)). The login page asks for an account from
+`peoplegator_api/users.json` in `PRODUCTION_S3_BUCKET`; `PRODUCTION_PUBLIC_LOGIN`
+opens the app as one of them for everyone ([Logins](../GITHUB-SETUP.md#logins)).

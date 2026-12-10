@@ -14,7 +14,9 @@ scripts should be reviewed as issue changes, not improvised against retained dat
    Preserve migration history, face-model registrations, JWT keys and credential
    files securely. Verify restoration in an isolated environment before relying
    on that backup. The [backup worker](../deploy/backup/README.md) publishes
-   consistent PostgreSQL custom archives using independent backup credentials.
+   consistent PostgreSQL 16 custom archives using independent backup credentials;
+   a migrating release also dumps its database first
+   ([releases](../deploy/people-gator-deploy/README.md#environments)).
 3. Use a read-only session or browse-scoped API to collect evidence. From the API
    project, run `uv run --locked python -m people_gator_api.cli.database check`
    against the selected store; it validates migration/schema readiness without
@@ -51,6 +53,8 @@ is correct; review the source evidence.
 | Provenance | Faces/mentions reference existing sources; internal and archive IDs remain distinct |
 | Source identity | Canonical URL and typed identity remain unique and immutable |
 | Link state | Unassigned implies no link state/verifier; verified implies actor and UTC time |
+| Persons | Every person entity has its subtype row; life dates and their Year/Month/Day precision agree |
+| Page verification | Verified pages record actor and time; unverified pages record neither |
 | Actor attribution | Original owner is preserved; real changes update last-touch atomically; no-op writes preserve it |
 | Embeddings | Registered model stub, finite vectors and matching fixed dimension |
 | Media | Keys resolve inside the selected filesystem and agree with image/layout dimensions |
@@ -58,8 +62,9 @@ is correct; review the source evidence.
 
 Constraints prevent many SQL integrity failures, but do not prove correct
 provenance, image geometry or historical identity resolution. The startup checker
-also does not comprehensively validate every constraint, function body, privilege
-or dynamic HNSW index; use the corresponding integration tests and targeted audit.
+validates selected person, source and thumbnail constraints and triggers, but not
+every constraint, function body, privilege or dynamic HNSW index; use the
+corresponding integration tests and targeted audit.
 
 ## Prepare and execute a repair
 

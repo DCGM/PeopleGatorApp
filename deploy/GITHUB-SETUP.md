@@ -30,7 +30,9 @@ secrets.
 | `USERS_JSON` | secret | optional | | | Preview login accounts in the format of `people-gator-api/example.users.json`; that file (`test` / `test`) is the default. Previews open as `test` without the login page while it exists |
 | `PUBLIC_LOGIN` | variable | | optional | optional | `{"username": "…", "password": "…"}` of a `users.json` account the app opens as without the login page ([Logins](#logins)). Served to every browser |
 
-Omitting `OTEL_*` or `RUM_*` leaves that feature off. For example:
+Omitting `OTEL_*` or `RUM_*` leaves that feature off. Staging runs at
+`staging.peoplegator.dev` and production at `peoplegator.dev`; the production
+values below are placeholders. For example:
 
 ```sh
 gh variable set PREVIEW_HOST --body preview.peoplegator.dev
@@ -106,7 +108,8 @@ gh variable set PRODUCTION_PUBLIC_LOGIN --body '{"username": "guest", "password"
   ref=main; t=$(mktemp -d) && git clone -q --depth 1 --branch $ref https://github.com/DCGM/PeopleGatorApp.git $t && RUNNER_TOKEN=<token> $t/deploy/runner/install.sh preview,staging; rm -rf $t
   ```
 
-  Use `release` on the production host. Settings → Actions → General: require
+  Use `preview` alone when staging has its own account ([Staging host](#staging-host))
+  and `release` on the production host. Settings → Actions → General: require
   approval for all outside collaborators.
 
 Then open a pull request or push to `main`. A deploy job's `preflight`

@@ -33,7 +33,7 @@ stdin so private host file ownership need not match the container UID:
 
 ```sh
 docker run --rm -i --read-only --cap-drop ALL --security-opt no-new-privileges \
-  --network people-gator-live-preview_default \
+  --network <source database network> \
   --tmpfs /tmp:size=2g,mode=1777 --log-driver none \
   people-gator-backup publish --config - < /private/publisher.json
 ```
@@ -42,6 +42,11 @@ Choose temporary storage capacity for the full compressed archive plus overhead.
 The worker runs without a Docker socket, application storage or shared volumes.
 Native use needs PostgreSQL **16** client tools and the API's locked dependencies:
 `python -m people_gator_api.backup publish --config /private/publisher.json`.
+The worker refuses other client versions, and `pg_dump` 16 cannot dump a newer
+PostgreSQL server, so the source must run PostgreSQL 16. The shared
+[`deploy/infrastructure`](../infrastructure/compose.yaml) server is PostgreSQL 18;
+releases there take their own pre-migration dumps
+([releases](../people-gator-deploy/README.md#environments)).
 
 The database identity must read all required tables/sequences and schema metadata;
 grant read-only database access for backups (including future objects) rather than
@@ -85,9 +90,8 @@ restore download paths use this behavior.
 Publisher permissions: prefix-scoped ListBucket, GetObject (HEAD verification),
 PutObject, AbortMultipartUpload. No bucket creation, final-object deletion or
 application-bucket access is required. Private configuration and dumps must stay
-outside Git, public CI artifacts and general application logs. Unit and disposable
-roundtrip checks are described in the implementation PR; no real dataset is used
-in automated checks.
+outside Git, public CI artifacts and general application logs. The unit and
+disposable roundtrip checks at the end of this guide use no real dataset.
 
 ## Restore original data into a new database
 
@@ -168,8 +172,8 @@ These files do not create buckets/accounts or apply provider policy automaticall
 Copy the publisher/restore JSON examples into those private paths, mode 600 in
 the runner's mode-700 directory, and supply independent credentials. The restore
 file also needs explicit database provisioning/target-owner connection settings.
-Do not put backup credentials in root `.env`: live-preview's API imports that
-entire file. No backup operation inherits the app's storage settings or AWS
+Do not put backup credentials in root `.env`: the development and live-preview
+APIs import that entire file. No backup operation inherits the app's storage settings or AWS
 credentials.
 
 For staging initialization/refresh, put the restore-reader storage settings
@@ -250,9 +254,9 @@ The API and restore process need no restart when the publisher identity rotates.
 
 The same image and service work in a production deployment with independently
 provisioned database-reader/publisher credentials and its explicit source network.
-There is no existing production Compose stack in this repository to install into.
-After reviewing source connectivity, bucket policy and capacity, an operator can
-use the agent file standalone from the repository root:
+Neither the release stack nor `compose.prod.yaml` includes the agent. After
+reviewing source connectivity, PostgreSQL version, bucket policy and capacity, an
+operator can use the agent file standalone from the repository root:
 
 ```sh
 docker compose --project-directory . -p people-gator-production-backup \
