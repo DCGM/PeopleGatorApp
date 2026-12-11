@@ -1,5 +1,7 @@
 # PeopleGatorApp
 
+> PeopleGator is output of the project Orbis Pictus – book revival for cultural and creative sectors (ID:DH23P03OVV033) funded by Ministry of Culture of the Czech Republic from research programme NAKI III. More info at [Orbis Pictus – Oživení knihy pro kulturní a kreativní odvětví](https://orbis.lib.cas.cz).
+ 
 PeopleGatorApp helps researchers and annotators find people in digitized library
 documents and connect identities to evidence. The Vue application brings scanned
 pages, detected faces and OCR mentions together for search, annotation and review;
