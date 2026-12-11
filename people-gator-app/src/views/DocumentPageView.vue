@@ -66,9 +66,11 @@ import DocumentControls from '@/components/custom/DocumentControls.vue'
 import PanelBar from '@/components/custom/PanelBar.vue'
 import PageReviewControls from '@/components/custom/PageReviewControls.vue'
 import {
+  GALLERY_ANNOTATED_KEY,
   GALLERY_NOT_VERIFIED_KEY,
   GALLERY_PERSON_KEY,
   LEGACY_GALLERY_PERSON_KEY,
+  useGalleryAnnotated,
   useGalleryNotVerified,
   useGalleryPerson,
 } from '@/viewmodels/gallery-person'
@@ -219,6 +221,7 @@ const peopleScope = computed({
 const faceSort = setting('faceSort')
 const { personId: galleryPerson, only: galleryPersonOnly } = useGalleryPerson(selectedPersonId)
 const galleryNotVerified = useGalleryNotVerified()
+const galleryAnnotated = useGalleryAnnotated()
 const gallerySelectedPerson = useEntityQuery(computed(() => selectedPersonId.value || ''))
 const galleryExpanded = useGalleryView()
 const gallerySort = useRouteSort(GALLERY_SORT_KEYS, GALLERY_SORTS, GALLERY_DEFAULT)
@@ -254,6 +257,7 @@ const gallery = useDocumentPageGallery(
   galleryPerson,
   selectedPersonId,
   galleryNotVerified,
+  galleryAnnotated,
 )
 function galleryLocation(item: PageGalleryItem) {
   return {
@@ -264,6 +268,7 @@ function galleryLocation(item: PageGalleryItem) {
       ...scanSettingsQuery(route.query),
       [GALLERY_PERSON_KEY]: galleryPersonOnly.value ? 'on' : undefined,
       [GALLERY_NOT_VERIFIED_KEY]: galleryNotVerified.value ? 'on' : undefined,
+      [GALLERY_ANNOTATED_KEY]: galleryAnnotated.value ? 'on' : undefined,
       selectedPerson: selectedPersonId.value || undefined,
       [GALLERY_SORT_KEYS.field]: route.query[GALLERY_SORT_KEYS.field],
       [GALLERY_SORT_KEYS.direction]: route.query[GALLERY_SORT_KEYS.direction],
@@ -1581,6 +1586,7 @@ onBeforeUnmount(() => {
                 :selected-person-name="gallerySelectedPerson.data.value?.name"
                 v-model:person-only="galleryPersonOnly"
                 v-model:not-verified-only="galleryNotVerified"
+                v-model:annotated-only="galleryAnnotated"
                 :document-url="documentQuery.data.value?.url"
                 :page-url="page?.url"
                 :link-stats="documentQuery.data.value?.entity_link_stats"

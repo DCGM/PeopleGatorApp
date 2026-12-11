@@ -588,19 +588,27 @@ to the selected person. Turn it off to restore all pages. Without a selected
 person it reads **Person only** and is disabled. **Not verified only** limits the
 strip to pages that are not verified.
 
+**With annotations** keeps pages with at least one face or text mention in any
+state, unassigned included (`filter.min_annotations_total_count=1`,
+URL `gallery_annotated=on`). It combines with the person and not-verified
+filters. Document entry links that carry strip filters open the first page
+those filters keep, or the first page when none match.
+
 The header shows the page verification ring, the document name, the
 current/total page position and face and mention verification progress, then
-the person-only and Not verified only toggles and **Sort pages**; **Expand
-pages** sits at the end. The name opens the document, and the position the
-current page, in the digital library in a new tab. The header wraps in narrow
-panes. The position uses the stored page number and complete registered-page
+the filters and **Sort pages**; **Expand pages** sits at the end. From 58rem of
+header width the filters are inline toggles; below that they collapse into one
+**Filters** menu listing every option, with the active count on its button.
+Each option has the same icon in both presentations. The name opens the
+document, and the position the current page, in the digital library in a new
+tab. The header wraps in narrow panes. The position uses the stored page number and complete registered-page
 count, even while filtering.
 
 The filter stays within the current library/document and runs before pagination
 and counting. `selectedPerson` identifies the right-panel selection and
 `gallery_person_only=on` enables the strip scope; both survive page-strip
-navigation, reload and history alongside `gallery_not_verified`, `gallery_sort` and
-`gallery_dir`. A `gallery_person=<id>` link restores that person in the right
+navigation, previous/next, reload and history alongside `gallery_not_verified`,
+`gallery_annotated`, `gallery_sort` and `gallery_dir`. A `gallery_person=<id>` link restores that person in the right
 panel with the scope enabled. A filtered-out current page stays open; the strip
 does not fetch every batch trying to find it.
 

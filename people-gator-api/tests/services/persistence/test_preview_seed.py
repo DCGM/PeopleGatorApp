@@ -5417,14 +5417,14 @@ async def test_page_strip_highlights_person_matching_pagination_and_preservation
     person = seed.entities["strip-person"]
     actor = GenericActor(user_id=seed.users["reviewer"])
 
-    async def pages(person_id=None):
+    async def pages(person_id=None, **filters):
         cursor = None
         batches = []
         while True:
             result = await database.sources.list_pages(PageListRequest(
                 limit=12, cursor=cursor, return_total_count=True,
                 sort="page_number", sort_direction="asc",
-                filter_=PageListFilter(library=[spec.library], document_id=[spec.document_id],
+                filter_=PageListFilter(library=[spec.library], document_id=[spec.document_id], **filters,
                                       **({"entity_id": [person_id]} if person_id else {})),
             ))
             batches.append(result)
@@ -5451,6 +5451,16 @@ async def test_page_strip_highlights_person_matching_pagination_and_preservation
         with Image.open(io.BytesIO(thumbnail.content)) as image:
             assert image.width == 256
     assert parse_qs(urlsplit(seed.filter_examples["page-strip-person"]).query) == {"selectedPerson": [str(person)], "gallery_person_only": ["on"]}
+
+    # #211: "With annotations" keeps pages with a face or a mention, assigned or
+    # not, and drops only the empty page 6.
+    annotated = await pages(min_annotations_total_count=1)
+    assert [len(batch.items) for batch in annotated] == [12, 5]
+    assert {batch.total_count for batch in annotated} == {17}
+    assert {page.source_id for batch in annotated for page in batch.items} == {
+        seed.pages[f"page-strip-{i}"] for i in range(1, 19) if i != 6
+    }
+    assert parse_qs(urlsplit(seed.filter_examples["page-strip-annotated"]).query) == {"gallery_annotated": ["on"]}
 
     # Unfiltered highlights use the same person predicate, restricted to loaded
     # source IDs. A selected/assigned page has no unassigned-face counter.

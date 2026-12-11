@@ -70,7 +70,7 @@ The page editor shows one scanned page with its faces and text.
 | **Transcription** (left) | The page text by line. Highlighted names are mentions; click one to select it. Choose **All**, **Annotated** or **Person** lines, and which link states to highlight. |
 | **Scan** (middle) | Click a face box to select it. **−**/**+** zoom, the target button centres the page, **Names** shows or hides name labels, and the state buttons choose which faces to show. |
 | **‹ ›** and **Verify** (above the scan) | Go to the previous or next page; confirm the whole page (see [Verifying and correcting](VERIFYING_AND_CORRECTING.md)). |
-| **Page strip** (below the scan) | Thumbnails of the document's pages. Click one to open it. **Not verified only** hides verified pages; **Expand pages** shows all pages as a grid. |
+| **Page strip** (below the scan) | Thumbnails of the document's pages. Click one to open it. **Not verified only** hides verified pages and **With annotations** pages without faces or mentions; in a narrow strip these sit in the **Filters** menu. **Expand pages** shows all pages as a grid. |
 | **Right panel** | **People** searches people to link, **Faces** and **Mentions** list this page's evidence, **Info** shows page details. |
 
 The buttons at the edges of the toolbar hide or show the transcription and the

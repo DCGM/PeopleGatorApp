@@ -16,7 +16,11 @@ import { useCanAnnotate } from '@/composables/can-annotate'
 import { usePagePatchMutation } from '@/query/media'
 import { usePeopleFilterOptions } from '@/query/people-filter-options'
 import { useAdjacentPages } from '@/viewmodels/adjacent-pages'
-import { GALLERY_NOT_VERIFIED_KEY, GALLERY_PERSON_KEY } from '@/viewmodels/gallery-person'
+import {
+  GALLERY_ANNOTATED_KEY,
+  GALLERY_NOT_VERIFIED_KEY,
+  GALLERY_PERSON_KEY,
+} from '@/viewmodels/gallery-person'
 import { GALLERY_SORT_KEYS } from '@/viewmodels/sort-options'
 import { GALLERY_VIEW_KEY } from '@/viewmodels/gallery-view'
 import { scanSettingsQuery } from '@/viewmodels/scan-sidebar'
@@ -46,6 +50,7 @@ const adjacent = useAdjacentPages(
 const KEPT = [
   GALLERY_PERSON_KEY,
   GALLERY_NOT_VERIFIED_KEY,
+  GALLERY_ANNOTATED_KEY,
   GALLERY_VIEW_KEY,
   'selectedPerson',
   GALLERY_SORT_KEYS.field,

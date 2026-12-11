@@ -9,6 +9,7 @@ import { documentTitle } from '@/viewmodels/document-list'
 import {
   documentBrowseQuery,
   resolveDocumentEntry,
+  stripPageFilters,
   type DocumentEntry,
 } from '@/viewmodels/document-navigation'
 
@@ -22,9 +23,11 @@ const entry = computed<DocumentEntry>(() =>
 const legacyLibrary = computed(() =>
   typeof route.query.library === 'string' ? route.query.library : undefined,
 )
+const pageFilters = computed(() => stripPageFilters(route.query))
 const result = useQuery({
-  queryKey: computed(() => ['document-entry', entry.value, legacyLibrary.value]),
-  queryFn: ({ signal }) => resolveDocumentEntry(entry.value, legacyLibrary.value, signal),
+  queryKey: computed(() => ['document-entry', entry.value, legacyLibrary.value, pageFilters.value]),
+  queryFn: ({ signal }) =>
+    resolveDocumentEntry(entry.value, legacyLibrary.value, signal, pageFilters.value),
   retry: retryUnlessClientError,
 })
 const document = computed(() => result.data.value?.document)

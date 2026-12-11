@@ -1,6 +1,10 @@
 import type { LocationQuery } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { legacyScanLocation, resolveDocumentEntry } from '@/viewmodels/document-navigation'
+import {
+  legacyScanLocation,
+  resolveDocumentEntry,
+  stripPageFilters,
+} from '@/viewmodels/document-navigation'
 const media = vi.hoisted(() => ({ fetchDocuments: vi.fn(), fetchPages: vi.fn() }))
 vi.mock('@/query/media', () => media)
 beforeEach(() => {
@@ -15,13 +19,21 @@ describe('retired Scans entry links', () => {
         document: 'source',
         selectedPerson: 'ada',
         gallery_person_only: '1',
+        gallery_not_verified: 'on',
+        gallery_annotated: 'on',
         q: 'name',
         link_state: 'manual',
       }),
     ).toEqual({
       name: 'document-source',
       params: { documentSourceId: 'source' },
-      query: { selectedPerson: 'ada', gallery_person_only: '1', pages_view: 'expanded' },
+      query: {
+        selectedPerson: 'ada',
+        gallery_person_only: '1',
+        gallery_not_verified: 'on',
+        gallery_annotated: 'on',
+        pages_view: 'expanded',
+      },
     })
     expect(legacyScanLocation({ library: 'lib', archive_document: 'archive' })).toEqual({
       name: 'document-pages',
@@ -59,6 +71,34 @@ describe('document entry resolution', () => {
       sort_direction: 'asc',
       limit: 1,
     })
+  })
+  it('opens the first page the carried strip filters keep, else the first page', async () => {
+    const filters = stripPageFilters({
+      selectedPerson: 'ada',
+      gallery_person_only: 'on',
+      gallery_not_verified: 'on',
+      gallery_annotated: 'on',
+    })
+    expect(filters).toEqual({
+      'filter.entity_id': ['ada'],
+      'filter.verification_state': ['not_verified'],
+      'filter.min_annotations_total_count': 1,
+    })
+    // The person scope needs a selected person; other values are not "on".
+    expect(stripPageFilters({ gallery_person_only: 'on', gallery_annotated: '1' })).toEqual({})
+    media.fetchDocuments.mockResolvedValue({ items: [document] })
+    const later = { ...page, source_id: 'later', page_id: 'later' }
+    media.fetchPages.mockResolvedValueOnce({ items: [later] })
+    expect(
+      await resolveDocumentEntry({ sourceId: 'source' }, undefined, undefined, filters),
+    ).toEqual({ document, page: later })
+    expect(media.fetchPages.mock.lastCall![0]).toMatchObject(filters)
+    // Nothing matches: open the document's first page rather than nothing.
+    media.fetchPages.mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce({ items: [page] })
+    expect(
+      await resolveDocumentEntry({ sourceId: 'source' }, undefined, undefined, filters),
+    ).toEqual({ document, page })
+    expect(media.fetchPages.mock.lastCall![0]).not.toHaveProperty('filter.entity_id')
   })
   it('retains a registered empty document without inventing a page', async () => {
     media.fetchDocuments.mockResolvedValue({ items: [document] })

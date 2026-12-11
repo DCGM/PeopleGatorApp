@@ -69,7 +69,7 @@ Editor stránky ukazuje jednu naskenovanou stránku s jejími tvářemi a textem
 | **Přepis** (vlevo) | Text stránky po řádcích. Zvýrazněná jména jsou zmínky; kliknutím zmínku vyberete. Volbou **All**, **Annotated** nebo **Person** určíte zobrazené řádky a tlačítky stavů, které zmínky zvýraznit. |
 | **Sken** (uprostřed) | Kliknutím na rámeček tváře ji vyberete. **−**/**+** mění zvětšení, terčík stránku vycentruje, **Names** zobrazí či skryje jmenovky a tlačítka stavů určují, které tváře ukázat. |
 | **‹ ›** a **Verify** (nad skenem) | Předchozí či další stránka; potvrzení celé stránky (viz [Ověřování a opravy](OVEROVANI_A_OPRAVY.md)). |
-| **Pás stránek** (pod skenem) | Náhledy stránek dokumentu; kliknutím stránku otevřete. **Not verified only** skryje ověřené stránky; **Expand pages** zobrazí všechny stránky v mřížce. |
+| **Pás stránek** (pod skenem) | Náhledy stránek dokumentu; kliknutím stránku otevřete. **Not verified only** skryje ověřené stránky a **With annotations** stránky bez tváří a zmínek; v úzkém pásu jsou tyto volby v nabídce **Filters**. **Expand pages** zobrazí všechny stránky v mřížce. |
 | **Pravý panel** | **People** hledá osoby k přiřazení, **Faces** a **Mentions** vypisují doklady stránky, **Info** zobrazí údaje o stránce. |
 
 Tlačítka na okrajích lišty skryjí nebo zobrazí přepis a pravý panel. Klávesy
